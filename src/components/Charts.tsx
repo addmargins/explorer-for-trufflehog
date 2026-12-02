@@ -1,0 +1,200 @@
+import { useState } from "react";
+import type { TimelineBucket } from "../lib/summary.ts";
+import type { VerificationStatus } from "../lib/types.ts";
+import { formatDay, formatNumber, statusColors } from "./common.tsx";
+
+export interface Slice {
+  key: string;
+  label: string;
+  value: number;
+  color: string;
+}
+
+/** Donut with a legend; clicking a slice or legend row filters on it. */
+export const Donut = ({
+  onPick,
+  selected,
+  slices,
+}: {
+  slices: ReadonlyArray<Slice>;
+  selected: ReadonlyArray<string>;
+  onPick: (key: string) => void;
+}) => {
+  const total = slices.reduce((sum, slice) => sum + slice.value, 0);
+  const radius = 42;
+  const circumference = 2 * Math.PI * radius;
+  const lengths = slices.map((slice) => (total === 0 ? 0 : (slice.value / total) * circumference));
+  const offsets = lengths.map((_, index) =>
+    lengths.slice(0, index).reduce((sum, value) => sum + value, 0),
+  );
+  return (
+    <div className="donut">
+      <svg aria-hidden="true" viewBox="0 0 110 110">
+        <circle className="donut-track" cx="55" cy="55" r={radius} />
+        {slices.map((slice, index) => {
+          const length = lengths[index] ?? 0;
+          const dash = `${length} ${circumference - length}`;
+          return (
+            <circle
+              className={`donut-slice ${selected.length > 0 && !selected.includes(slice.key) ? "dim" : ""}`}
+              cx="55"
+              cy="55"
+              key={slice.key}
+              onClick={() => onPick(slice.key)}
+              r={radius}
+              stroke={slice.color}
+              strokeDasharray={dash}
+              strokeDashoffset={-(offsets[index] ?? 0)}
+            />
+          );
+        })}
+        <text className="donut-total" x="55" y="53">
+          {formatNumber(total)}
+        </text>
+        <text className="donut-caption" x="55" y="68">
+          findings
+        </text>
+      </svg>
+      <ul className="legend">
+        {slices.map((slice) => (
+          <li key={slice.key}>
+            <button
+              className={selected.includes(slice.key) ? "current" : ""}
+              onClick={() => onPick(slice.key)}
+              type="button"
+            >
+              <span className="swatch" style={{ background: slice.color }} />
+              <span className="legend-label">{slice.label}</span>
+              <span className="legend-value">{formatNumber(slice.value)}</span>
+            </button>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+};
+
+/** Horizontal bars, Splunk "top values" style. */
+export const BarList = ({
+  empty = "No data",
+  items,
+  onPick,
+  selected,
+}: {
+  items: ReadonlyArray<[string, number]>;
+  selected: ReadonlyArray<string>;
+  onPick: (value: string) => void;
+  empty?: string;
+}) => {
+  const max = Math.max(1, ...items.map(([, count]) => count));
+  if (items.length === 0) {
+    return <p className="empty">{empty}</p>;
+  }
+  return (
+    <ul className="barlist">
+      {items.map(([value, count]) => (
+        <li key={value}>
+          <button
+            className={selected.includes(value) ? "current" : ""}
+            onClick={() => onPick(value)}
+            title={value}
+            type="button"
+          >
+            <span className="bar-label">{value || "(empty)"}</span>
+            <span className="bar-track">
+              <span className="bar-fill" style={{ width: `${(count / max) * 100}%` }} />
+            </span>
+            <span className="bar-value">{formatNumber(count)}</span>
+          </button>
+        </li>
+      ))}
+    </ul>
+  );
+};
+
+const order: Array<VerificationStatus> = ["verified", "unknown", "unverified", "not_checked"];
+
+const bucketLabel = (bucket: TimelineBucket, unit: string) =>
+  unit === "day"
+    ? formatDay(bucket.start)
+    : `${formatDay(bucket.start)} – ${formatDay(bucket.end)}`;
+
+/** Stacked column chart over commit/event time. Click a column to zoom the date filter. */
+export const Timeline = ({
+  buckets,
+  onRange,
+  undated,
+  unit,
+}: {
+  buckets: ReadonlyArray<TimelineBucket>;
+  unit: string;
+  undated: number;
+  onRange: (start: number, end: number) => void;
+}) => {
+  const [hover, setHover] = useState<TimelineBucket | null>(null);
+  const max = Math.max(
+    1,
+    ...buckets.map((bucket) => order.reduce((sum, status) => sum + bucket.counts[status], 0)),
+  );
+  const width = 1000;
+  const height = 120;
+  const barWidth = buckets.length === 0 ? 0 : width / buckets.length;
+  return (
+    <div className="timeline">
+      <div className="timeline-meta">
+        <span>
+          {buckets.length === 0
+            ? "No dated findings"
+            : `${formatDay(buckets[0]?.start ?? null)} – ${formatDay(buckets.at(-1)?.end ?? null)} · 1 column = 1 ${unit}`}
+          {undated > 0 ? ` · ${formatNumber(undated)} without a date` : ""}
+        </span>
+        <span className="timeline-hover">
+          {hover
+            ? `${bucketLabel(hover, unit)}: ${order.map((status) => `${hover.counts[status]} ${status}`).join(", ")}`
+            : "Click a column to filter to its dates"}
+        </span>
+      </div>
+      <svg
+        aria-label="Findings over time"
+        preserveAspectRatio="none"
+        role="img"
+        viewBox={`0 0 ${width} ${height}`}
+      >
+        {buckets.map((bucket, index) => {
+          let y = height;
+          return (
+            <g
+              className="timeline-column"
+              key={bucket.start}
+              onClick={() => onRange(bucket.start, bucket.end)}
+              onMouseEnter={() => setHover(bucket)}
+              onMouseLeave={() => setHover(null)}
+            >
+              <rect
+                className="timeline-hit"
+                height={height}
+                width={barWidth}
+                x={index * barWidth}
+                y={0}
+              />
+              {order.map((status) => {
+                const barHeight = (bucket.counts[status] / max) * (height - 4);
+                y -= barHeight;
+                return (
+                  <rect
+                    fill={statusColors[status]}
+                    height={barHeight}
+                    key={status}
+                    width={Math.max(1, barWidth - 1)}
+                    x={index * barWidth}
+                    y={y}
+                  />
+                );
+              })}
+            </g>
+          );
+        })}
+      </svg>
+    </div>
+  );
+};

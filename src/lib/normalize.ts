@@ -1,0 +1,469 @@
+import { metadataEnumLabel, sourceTypeLabel } from "./enums.ts";
+import { sha256 } from "./hash.ts";
+import { asNumber, asString, asStringMap, getKey, isJsonObject } from "./json.ts";
+import { findingSchema, type TruffleHogFinding } from "./schema.ts";
+import type {
+  Finding,
+  Json,
+  JsonObject,
+  Occurrence,
+  StoredRecord,
+  UploadedFile,
+  VerificationStatus,
+} from "./types.ts";
+
+const repositoryKeys = [
+  "repository",
+  "project_name",
+  "project",
+  "repo",
+  "project_slug",
+  "package",
+  "image",
+  "bucket",
+  "container",
+  "pipeline",
+  "space",
+  "channel_name",
+  "collection_name",
+  "workspace_name",
+  "index",
+  "appname",
+  "hostname",
+];
+const orgKeys = [
+  "organization",
+  "project_owner",
+  "workspace",
+  "org",
+  "organization_slug",
+  "team_name",
+];
+const fileKeys = [
+  "file",
+  "filename",
+  "path",
+  "page",
+  "issue",
+  "document_id",
+  "request_name",
+  "secret_arn",
+  "locator",
+  "title",
+];
+const userKeys = ["email", "username", "author", "user", "user_id", "last_modified_by"];
+const timestampKeys = [
+  "timestamp",
+  "created_at",
+  "date_created",
+  "updated_at",
+  "uploaded",
+  "organization_date_created",
+];
+
+const pick = (metadata: JsonObject, keys: ReadonlyArray<string>): string => {
+  for (const key of keys) {
+    const value = asString(metadata[key]).trim();
+    if (value !== "") {
+      return value;
+    }
+  }
+  return "";
+};
+
+/**
+ * `SourceMetadata` is `{"Data": {"<Kind>": {...}}}`. Some kinds (Forager, Webhook)
+ * wrap one more oneof, such as `{"Forager": {"Metadata": {"Github": {...}}}}`.
+ */
+export interface SourceMetadataParts {
+  kind: string;
+  metadata: JsonObject;
+}
+
+export const unwrapSourceMetadata = (value: Json | undefined): SourceMetadataParts => {
+  const data = isJsonObject(value) ? getKey(value, "Data") : undefined;
+  let current: Json | undefined = data;
+  const kinds: Array<string> = [];
+  while (isJsonObject(current)) {
+    const entries = Object.entries(current);
+    const [key, inner] = entries[0] ?? [];
+    if (entries.length !== 1 || key === undefined || !isJsonObject(inner)) {
+      break;
+    }
+    if (key !== "Metadata" && key !== "Data") {
+      kinds.push(key);
+    }
+    current = inner;
+  }
+  return { kind: kinds.join(" / "), metadata: isJsonObject(current) ? current : {} };
+};
+
+const timeZonePattern =
+  /^(\d{4}-\d{2}-\d{2})[ T](\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?)\s*(Z|[+-]\d{2}:?\d{2})?/;
+
+/** Parses the timestamp shapes TruffleHog sources emit, returning epoch ms. */
+export const parseTimestamp = (value: Json | undefined): number | null => {
+  if (isJsonObject(value)) {
+    const seconds = asNumber(value.seconds);
+    return seconds === null ? null : seconds * 1000;
+  }
+  const text = asString(value).trim();
+  if (text === "") {
+    return null;
+  }
+  if (/^\d{9,11}(\.\d+)?$/.test(text)) {
+    return Math.round(Number(text) * 1000);
+  }
+  if (/^\d{12,14}$/.test(text)) {
+    return Number(text);
+  }
+  const match = timeZonePattern.exec(text);
+  if (match) {
+    const [, date, time, zone = "Z"] = match;
+    const offset = zone === "Z" ? zone : `${zone.slice(0, 3)}:${zone.slice(-2)}`;
+    const parsed = Date.parse(`${date}T${time}${offset}`);
+    return Number.isNaN(parsed) ? null : parsed;
+  }
+  const parsed = Date.parse(text);
+  return Number.isNaN(parsed) ? null : parsed;
+};
+
+export interface RepoUrl {
+  host: string;
+  segments: Array<string>;
+}
+
+const splitRepoUrl = (value: string): [host: string, path: string] | null => {
+  const scp = /^[\w.-]+@([\w.-]+):(.+)$/.exec(value);
+  if (scp) {
+    return [scp[1] ?? "", scp[2] ?? ""];
+  }
+  try {
+    const url = new URL(value);
+    return [url.host, url.pathname];
+  } catch {
+    return null;
+  }
+};
+
+/** Reads `https://host/a/b(.git)`, `ssh://git@host/a/b` and `git@host:a/b`. */
+export const parseRepoUrl = (value: string): RepoUrl | null => {
+  const location = splitRepoUrl(value);
+  if (!location) {
+    return null;
+  }
+  const [host, path] = location;
+  const segments = path
+    .replace(/\.git$/, "")
+    .split("/")
+    .filter((segment) => segment !== "");
+  return host === "" ? null : { host, segments };
+};
+
+/** `host/org/repo`, lower-cased so case differences do not split a repository. */
+const repositoryKey = (value: string): string => {
+  const parsed = parseRepoUrl(value);
+  return parsed ? [parsed.host, ...parsed.segments].join("/").toLowerCase() : value;
+};
+
+const hostOf = (metadata: JsonObject, repository: string): string =>
+  (parseRepoUrl(repository) ?? parseRepoUrl(asString(metadata.link)))?.host.toLowerCase() ?? "";
+
+interface OrgParts {
+  key: string;
+  name: string;
+}
+
+/**
+ * Organization: an explicit metadata field, else the first path segment of the
+ * repository URL. Keyed with the host, so `acme` on two forges stays apart.
+ * Sources with neither use their source type, such as `(Slack)`.
+ */
+const deriveOrg = (metadata: JsonObject, repository: string, fallback: string): OrgParts => {
+  const host = hostOf(metadata, repository);
+  let name = pick(metadata, orgKeys);
+  if (name === "") {
+    // Only the repository URL: links of chat or storage sources have no org in their path.
+    const parsed = parseRepoUrl(repository);
+    name = parsed && parsed.segments.length >= 2 ? (parsed.segments[0] ?? "") : "";
+  }
+  if (name === "") {
+    return { key: `(${fallback})`, name: `(${fallback})` };
+  }
+  return { key: host === "" ? name : `${host}/${name.toLowerCase()}`, name };
+};
+
+const sensitiveQueryParam =
+  /token|secret|key|sig|auth|pass|pwd|session|code|credential|x-amz-|x-goog-/i;
+
+/** Only http(s) links reach an href. Credentials in the URL are removed. */
+export const safeLink = (value: string): string => {
+  try {
+    const url = new URL(value);
+    if (url.protocol !== "https:" && url.protocol !== "http:") {
+      return "";
+    }
+    url.username = "";
+    url.password = "";
+    // Clicking a link sends its query string to that host, so drop parameters that carry
+    // tokens or signatures (presigned URLs, `?token=…`).
+    // A Set copy: deleting while iterating the live key list would skip entries.
+    for (const name of new Set(url.searchParams.keys())) {
+      if (sensitiveQueryParam.test(name)) {
+        url.searchParams.delete(name);
+      }
+    }
+    return url.toString();
+  } catch {
+    return "";
+  }
+};
+
+const forgeHosts = new Set(["github.com", "gitlab.com"]);
+
+const deriveLink = (metadata: JsonObject, repository: string): string => {
+  const link = asString(metadata.link);
+  if (link !== "") {
+    return safeLink(link);
+  }
+  const parsed = parseRepoUrl(repository);
+  const commit = asString(metadata.commit);
+  const file = asString(metadata.file);
+  if (!parsed || !forgeHosts.has(parsed.host) || commit === "" || file === "") {
+    return "";
+  }
+  const line = asNumber(metadata.line);
+  const base = `https://${parsed.host}/${parsed.segments.map(encodeURIComponent).join("/")}`;
+  const blob = parsed.host === "gitlab.com" ? "-/blob" : "blob";
+  const path = file.split("/").map(encodeURIComponent).join("/");
+  return safeLink(
+    `${base}/${blob}/${encodeURIComponent(commit)}/${path}${line ? `#L${line}` : ""}`,
+  );
+};
+
+const deriveVerification = (finding: TruffleHogFinding): VerificationStatus => {
+  if (finding.Verified === true) {
+    return "verified";
+  }
+  return (finding.VerificationError ?? "") === "" ? "unverified" : "unknown";
+};
+
+const leafToString = (key: string, value: Json): string => {
+  if (typeof value === "number") {
+    return metadataEnumLabel(key, value) ?? String(value);
+  }
+  return asString(value);
+};
+
+/** Every leaf as `dotted.path => text`. Arrays of scalars join into one value. */
+export const flattenRecord = (
+  value: Json,
+  prefix = "",
+  out: Record<string, string> = {},
+): Record<string, string> => {
+  if (Array.isArray(value)) {
+    if (value.every((item) => !isJsonObject(item) && !Array.isArray(item))) {
+      out[prefix] = value.map((item) => asString(item)).join(", ");
+      return out;
+    }
+    for (const [index, item] of value.entries()) {
+      flattenRecord(item, `${prefix}.${index}`, out);
+    }
+    return out;
+  }
+  if (isJsonObject(value)) {
+    for (const [key, item] of Object.entries(value)) {
+      flattenRecord(item, prefix === "" ? key : `${prefix}.${key}`, out);
+    }
+    return out;
+  }
+  if (value !== null && prefix !== "") {
+    out[prefix] = leafToString(prefix.slice(prefix.lastIndexOf(".") + 1), value);
+  }
+  return out;
+};
+
+const directoryOf = (path: string) => {
+  const index = path.lastIndexOf("/");
+  return index > 0 ? path.slice(0, index) : "";
+};
+
+const repositoryOf = (metadata: JsonObject, kind: string): string => {
+  const explicit = pick(metadata, repositoryKeys);
+  if (explicit !== "") {
+    return repositoryKey(explicit);
+  }
+  // Filesystem scans have no repository: group by folder.
+  return kind === "Filesystem" ? directoryOf(asString(metadata.file)) : "";
+};
+
+const locationOf = (metadata: JsonObject, kind: string, sourceLabel: string) => {
+  const rawRepository = pick(metadata, repositoryKeys);
+  const timestampKey = timestampKeys.find((key) => metadata[key] !== undefined);
+  const timestampValue = timestampKey === undefined ? undefined : metadata[timestampKey];
+  const org = deriveOrg(metadata, rawRepository, sourceLabel || kind || "unknown source");
+  return {
+    commit: asString(metadata.commit),
+    file: pick(metadata, fileKeys),
+    line: asNumber(metadata.line),
+    link: deriveLink(metadata, rawRepository),
+    org: org.key,
+    orgName: org.name,
+    repository: repositoryOf(metadata, kind),
+    timestamp: parseTimestamp(timestampValue),
+    timestampText: isJsonObject(timestampValue) ? "" : asString(timestampValue),
+    user: pick(metadata, userKeys),
+  };
+};
+
+type Location = ReturnType<typeof locationOf>;
+
+/**
+ * A finding is one secret at one place. The commit is left out on purpose: the same
+ * line seen on several commits or branches is one finding with several occurrences.
+ * Sources without a repository or file add their link, so distinct messages stay apart.
+ */
+const findingKeyOf = (
+  credentialKey: string,
+  kind: string,
+  location: Location,
+  sourceName: string,
+) => {
+  const parts = [credentialKey, kind, location.repository, location.file, location.line ?? ""];
+  if (location.repository === "" || location.file === "") {
+    parts.push(sourceName, location.link, location.timestampText);
+  }
+  return sha256(parts.join("\u0000"));
+};
+
+const detectorOf = (finding: TruffleHogFinding) => ({
+  decoder: finding.DecoderName ?? "",
+  detector:
+    finding.DetectorName ??
+    (finding.DetectorType === undefined ? "Unknown" : `Detector ${finding.DetectorType}`),
+  detectorDescription: finding.DetectorDescription ?? "",
+  detectorType: finding.DetectorType ?? null,
+});
+
+export const toOccurrence = (
+  stored: StoredRecord,
+  file: UploadedFile,
+  index: number,
+): Occurrence => {
+  const record = stored.data;
+  const finding: TruffleHogFinding = findingSchema.parse(record);
+  const { kind, metadata } = unwrapSourceMetadata(record.SourceMetadata);
+  const sourceTypeId = finding.SourceType ?? null;
+  const sourceType = sourceTypeLabel(sourceTypeId);
+  const location = locationOf(metadata, kind, sourceType);
+  const fields = flattenRecord(record);
+  const derived = [kind, location.orgName, location.repository, file.name, sourceType];
+  const sourceName = finding.SourceName ?? "";
+
+  return {
+    ...location,
+    ...detectorOf(finding),
+    credentialKey: stored.credentialKey,
+    extraData: asStringMap(record.ExtraData),
+    fields,
+    fileId: file.id,
+    fileName: file.name,
+    findingKey: findingKeyOf(stored.credentialKey, kind, location, sourceName),
+    id: `${file.id}:${index}`,
+    index,
+    metadata,
+    raw: finding.Raw ?? "",
+    rawV2: finding.RawV2 ?? "",
+    record,
+    redacted: finding.Redacted ?? "",
+    searchText: [...Object.values(fields), ...derived].join("\n").toLowerCase(),
+    secretParts: asStringMap(record.SecretParts),
+    sourceId: finding.SourceID ?? null,
+    sourceKind: kind,
+    sourceName,
+    sourceType,
+    sourceTypeId,
+    structuredData: isJsonObject(record.StructuredData) ? record.StructuredData : null,
+    uploadedAt: file.uploadedAt,
+    verification: file.notChecked ? "not_checked" : deriveVerification(finding),
+    verificationError: finding.VerificationError ?? "",
+    verificationFromCache: finding.VerificationFromCache === true,
+    weakCredential: stored.weakCredential,
+  };
+};
+
+/**
+ * True when no line carries any sign that verification ran: no Verified=true, no
+ * VerificationError and no VerificationFromCache. That is what `--no-verification` produces.
+ */
+export const lacksVerification = (records: ReadonlyArray<StoredRecord>): boolean =>
+  records.length > 0 &&
+  records.every(
+    ({ data }) =>
+      data.Verified !== true &&
+      (typeof data.VerificationError !== "string" || data.VerificationError === "") &&
+      data.VerificationFromCache !== true,
+  );
+
+export const buildOccurrences = (files: ReadonlyArray<UploadedFile>): Array<Occurrence> =>
+  files.flatMap((file) => file.records.map((record, index) => toOccurrence(record, file, index)));
+
+const newestFirst = (a: Occurrence, b: Occurrence) =>
+  b.uploadedAt.localeCompare(a.uploadedAt) || b.index - a.index;
+
+const unique = (values: Iterable<string>) => [...new Set(values)].filter((value) => value !== "");
+
+const timeBounds = (occurrences: ReadonlyArray<Occurrence>): [number | null, number | null] => {
+  const times = occurrences.flatMap((item) => (item.timestamp === null ? [] : [item.timestamp]));
+  return times.length === 0 ? [null, null] : [Math.min(...times), Math.max(...times)];
+};
+
+export const toFinding = (key: string, group: Array<Occurrence>): Finding => {
+  const occurrences = group.toSorted(newestFirst);
+  const [latest] = occurrences as [Occurrence, ...Array<Occurrence>];
+  const [firstSeen, lastSeen] = timeBounds(occurrences);
+  return {
+    commits: unique(occurrences.map((item) => item.commit)),
+    credentialKey: latest.credentialKey,
+    detector: latest.detector,
+    file: latest.file,
+    fileIds: unique(occurrences.map((item) => item.fileId)),
+    firstSeen,
+    key,
+    lastSeen,
+    latest,
+    line: latest.line,
+    link: latest.link,
+    occurrences,
+    org: latest.org,
+    orgName: latest.orgName,
+    redacted: latest.redacted,
+    repository: latest.repository,
+    searchText: unique(occurrences.map((item) => item.searchText)).join("\n"),
+    sources: unique(occurrences.map((item) => item.sourceType || item.sourceKind)),
+    users: unique(occurrences.map((item) => item.user)),
+    verification: latest.verification,
+    wasVerified: occurrences.some((item) => item.verification === "verified"),
+    weakCredential: latest.weakCredential,
+  };
+};
+
+/** Folds occurrences into findings. `byOccurrence` keeps one row per uploaded line. */
+export const groupFindings = (
+  occurrences: ReadonlyArray<Occurrence>,
+  byOccurrence = false,
+): Array<Finding> => {
+  if (byOccurrence) {
+    return occurrences.map((item) => toFinding(item.id, [item]));
+  }
+  const groups = new Map<string, Array<Occurrence>>();
+  for (const item of occurrences) {
+    const group = groups.get(item.findingKey);
+    if (group) {
+      group.push(item);
+    } else {
+      groups.set(item.findingKey, [item]);
+    }
+  }
+  return [...groups].map(([key, group]) => toFinding(key, group));
+};
