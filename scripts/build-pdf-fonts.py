@@ -28,6 +28,21 @@ from fontTools.ttLib import TTFont
 
 OUT = Path(__file__).resolve().parent.parent / "src" / "report" / "fonts"
 
+# Every upstream copyright notice, as in src/report/fonts/ofl.txt. The upstream fonts' own
+# nameID 0 lists only Kil Hyung-jin (Pretendard) or Adobe (Noto), so it is replaced.
+COPYRIGHT = {
+    "Report Sans": (
+        "Copyright (c) 2021, Kil Hyung-jin (https://github.com/orioncactus/pretendard), "
+        "with Reserved Font Name 'Pretendard'. "
+        "Copyright 2014-2021 Adobe (http://www.adobe.com/), with Reserved Font Name 'Source'. "
+        "Copyright (c) 2016 The Inter Project Authors (https://github.com/rsms/inter), "
+        "with Reserved Font Name 'Inter'. "
+        "Copyright 2021 The M+ FONTS Project Authors (https://github.com/coz-m/MPLUS_FONTS), "
+        "with Reserved Font Name 'M PLUS 1'."
+    ),
+    "Report CJK": "Copyright 2014-2021 Adobe (http://www.adobe.com/).",
+}
+
 
 def double_byte(encoding, rows):
     """Characters of a legacy double-byte code page, by lead-byte rows."""
@@ -82,11 +97,18 @@ def rename(font, family):
         (6, postscript),
     ):
         name.setName(text, name_id, 3, 1, 0x409)
+    name.setName(COPYRIGHT[family], 0, 3, 1, 0x409)
     cff = font["CFF "].cff
     cff.fontNames = [postscript]
     top = cff.topDictIndex[0]
     top.FullName = f"{family} {style}"
     top.FamilyName = family
+    top.Copyright = COPYRIGHT[family]
+    # The upstream Notice repeats nameID 0 (garbled in Pretendard); keep only the trademarks.
+    top.Notice = name.getDebugName(7)
+    # CID-keyed fonts name each font dict too, and those still said Pretendard or Noto.
+    for index, fd in enumerate(top.FDArray):
+        fd.FontName = postscript if len(top.FDArray) == 1 else f"{postscript}-{index}"
 
 
 def build(source, codes, target, family, units_per_em=None):
@@ -97,7 +119,8 @@ def build(source, codes, target, family, units_per_em=None):
     options.layout_features = []
     options.drop_tables += ["GSUB", "GPOS", "GDEF", "BASE", "JSTF", "DSIG", "meta", "vhea", "vmtx", "VORG"]
     options.notdef_outline = True
-    font = TTFont(source)
+    # Keep the upstream modified date so a rebuild from the same sources gives the same bytes.
+    font = TTFont(source, recalcTimestamp=False)
     codes &= set(font.getBestCmap())
     subsetter = subset.Subsetter(options)
     subsetter.populate(unicodes=codes)
