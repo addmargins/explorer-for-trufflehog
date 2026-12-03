@@ -174,11 +174,14 @@ export const EmptyState = ({
   onSample: () => void;
 }) => (
   <div className="empty-state">
-    <h1>Upload TruffleHog JSON. Explore the results.</h1>
-    <p className="tagline">No backend, no database, no credentials required.</p>
+    <h1>Load TruffleHog JSON. Explore every finding.</h1>
+    <p className="tagline">
+      Drill down by org and repo, group findings by credential, filter by verified status, detector
+      and date, then export CSVs and a PDF report.
+    </p>
     <p>
       Drop one or more files from <code>trufflehog … --json</code> anywhere on this page, or pick
-      them below. They are read in this browser and never sent anywhere.
+      them below. Everything runs in this browser.
     </p>
     <div className="empty-actions">
       <FilePicker label="Choose JSON files" onFiles={onFiles} />
@@ -192,15 +195,14 @@ export const EmptyState = ({
       trufflehog filesystem ./path --json &gt; fs.json
     </pre>
     <ul className="promises">
+      <li>Secrets are masked on load. Only the first few characters are kept, for search.</li>
       <li>
-        Secrets are masked as soon as a file is read. Only the first few characters are kept, for
-        search.
+        No backend, no analytics, no network requests. The page&apos;s security policy blocks them.
       </li>
       <li>
-        No analytics, no error reporting, no network requests. The page&apos;s security policy
-        blocks them.
+        Nothing is stored. Reloading clears everything; export a Credentials CSV, Findings CSV or
+        PDF report first.
       </li>
-      <li>Nothing is stored. Reloading the page clears it; export CSV, or a PDF summary.</li>
     </ul>
   </div>
 );
