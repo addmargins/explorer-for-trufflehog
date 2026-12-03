@@ -3,7 +3,7 @@ import react from "@vitejs/plugin-react";
 import { viteSingleFile } from "vite-plugin-singlefile";
 import { defineConfig, lazyPlugins } from "vite-plus";
 import { contentSecurityPolicy } from "./csp-plugin.ts";
-import { fontLicence } from "./font-licence-plugin.ts";
+import { licenceNotices } from "./licence-notices-plugin.ts";
 
 export default defineConfig({
   // Works from any GitHub Pages subpath.
@@ -29,7 +29,12 @@ export default defineConfig({
       "vite-plus/prefer-vite-plus-imports": "error",
     },
   },
-  plugins: lazyPlugins(() => [react(), fontLicence(), viteSingleFile(), contentSecurityPolicy()]),
+  plugins: lazyPlugins(() => [
+    react(),
+    licenceNotices(),
+    viteSingleFile(),
+    contentSecurityPolicy(),
+  ]),
   test: {
     dir: "src",
   },

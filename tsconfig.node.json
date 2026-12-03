@@ -20,5 +20,5 @@
     "erasableSyntaxOnly": true,
     "noFallthroughCasesInSwitch": true
   },
-  "include": ["vite.config.ts", "csp-plugin.ts", "font-licence-plugin.ts"]
+  "include": ["vite.config.ts", "csp-plugin.ts", "licence-notices-plugin.ts"]
 }
