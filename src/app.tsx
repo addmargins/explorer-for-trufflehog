@@ -1,5 +1,11 @@
 import { useCallback, useDeferredValue, useMemo, useReducer, useRef, useState } from "react";
-import { AppBar, EmptyState, NotCheckedBanner, type Tab } from "./components/app-bar.tsx";
+import {
+  AppBar,
+  EmptyState,
+  NotCheckedBanner,
+  SampleBanner,
+  type Tab,
+} from "./components/app-bar.tsx";
 import { FieldSidebar } from "./components/field-sidebar.tsx";
 import { FilterBar } from "./components/filter-bar.tsx";
 import { FindingDrawer } from "./components/finding-drawer.tsx";
@@ -99,7 +105,15 @@ export default function App() {
           for (const file of uploaded) {
             notify(describeUpload(file), file.records.length === 0 ? "error" : "info");
           }
-          dispatch({ files: uploaded.filter((file) => file.records.length > 0), type: "addFiles" });
+          const real = uploaded.filter((file) => file.records.length > 0);
+          const samples = state.files.filter((file) => file.sample);
+          if (real.length > 0 && samples.length > 0) {
+            for (const file of samples) {
+              dispatch({ id: file.id, type: "removeFile" });
+            }
+            notify("Sample data removed so it does not mix with your scan.");
+          }
+          dispatch({ files: real, type: "addFiles" });
         })
         .catch(() => notify("Could not read the file.", "error"));
     },
@@ -108,7 +122,7 @@ export default function App() {
   const addSample = () => {
     const sample = sampleFile();
     // Each load dates the sample from now, so a second copy would not fold into the first.
-    if (state.files.some((file) => file.name === sample.name)) {
+    if (state.files.some((file) => file.sample)) {
       notify(`${sample.name} is already loaded.`, "error");
       return;
     }
@@ -237,7 +251,6 @@ export default function App() {
           notify("All files cleared from this page.");
         }}
         onRemoveFile={(id) => dispatch({ id, type: "removeFile" })}
-        onSample={addSample}
         onTab={setTab}
         tab={tab}
       />
@@ -245,6 +258,10 @@ export default function App() {
         <EmptyState onFiles={addFiles} onSample={addSample} />
       ) : (
         <main className="main" id="main" inert={open !== null} tabIndex={-1}>
+          <SampleBanner
+            files={state.files}
+            onRemove={(id) => dispatch({ id, type: "removeFile" })}
+          />
           <NotCheckedBanner files={state.files} onNotChecked={onNotChecked} />
           <SearchBar filters={state.filters} inputRef={searchRef} onChange={setFilters} />
           <FilterBar

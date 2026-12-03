@@ -12,7 +12,7 @@ trufflehog git https://github.com/your-org/your-repo --json > repo.json
 trufflehog filesystem ./path --json > fs.json
 ```
 
-Drop the files on the page, or click **Sample data**.
+Drop the files on the page. To try it first, click **Load sample data** on the first screen; uploading a scan removes the sample.
 
 - **Input:** `--json` output, a JSON array, or a saved session. Log lines are skipped. **Max 512 MB per file.**
 - **Explore:** Organization › Repository › Finding. Filter by verification, detector, user, source, uploaded file, date, any field, or **in 2+ repositories**.

@@ -140,7 +140,6 @@ export const AppBar = ({
   onNotChecked,
   onRemoveFile,
   onReport,
-  onSample,
   onSaveSession,
   onTab,
   tab,
@@ -153,7 +152,6 @@ export const AppBar = ({
   onNotChecked: (id: string, notChecked: boolean) => void;
   onRemoveFile: (id: string) => void;
   onReport: () => void;
-  onSample: () => void;
   onSaveSession: () => void;
 }) => (
   <header className="appbar">
@@ -181,9 +179,6 @@ export const AppBar = ({
     </nav>
     <span className="spacer" />
     <FilePicker accept={resultFileTypes} label="Upload JSON" multiple onFiles={onFiles} primary />
-    <button onClick={onSample} type="button">
-      Sample data
-    </button>
     <button
       disabled={files.length === 0}
       onClick={onReport}
@@ -246,6 +241,38 @@ export const EmptyState = ({
     </ul>
   </div>
 );
+
+export const SampleBanner = ({
+  files,
+  onRemove,
+}: {
+  files: ReadonlyArray<UploadedFile>;
+  onRemove: (id: string) => void;
+}) => {
+  const samples = files.filter((file) => file.sample);
+  if (samples.length === 0) {
+    return null;
+  }
+  return (
+    <div className="banner" role="status">
+      <span>
+        <strong>Sample data: made-up findings, not from a real scan.</strong> Uploading a scan
+        removes it.
+      </span>
+      <button
+        className="link-button"
+        onClick={() => {
+          for (const file of samples) {
+            onRemove(file.id);
+          }
+        }}
+        type="button"
+      >
+        Remove sample
+      </button>
+    </div>
+  );
+};
 
 export const NotCheckedBanner = ({
   files,

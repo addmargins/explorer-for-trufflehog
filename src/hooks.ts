@@ -46,7 +46,7 @@ export const readResultFiles = async (files: ReadonlyArray<File>): Promise<Array
 
 export const sampleFile = (): UploadedFile => {
   const text = createSampleFile(240, 7);
-  return toUpload("sample-trufflehog.json", text.length, text);
+  return { ...toUpload("sample-trufflehog.json", text.length, text), sample: true };
 };
 
 export const describeUpload = (file: UploadedFile): string => {

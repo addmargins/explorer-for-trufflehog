@@ -25,6 +25,8 @@ export interface UploadedFile {
   errors: Array<string>;
   /** Scanned with `--no-verification`: results show "Not checked", not "Unverified". */
   notChecked: boolean;
+  /** Made-up demo data, removed when a real file is loaded. */
+  sample?: true;
 }
 
 export interface Occurrence {
