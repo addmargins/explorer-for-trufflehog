@@ -85,10 +85,56 @@ const maskStringMap = (value: Json | undefined): Json | undefined => {
   );
 };
 
-const maskKnown = (value: string, knownLongestFirst: ReadonlyArray<string>): string =>
-  knownLongestFirst.reduce((text, secret) => text.replaceAll(secret, maskSecret(secret)), value);
+const pieceLength = 8;
 
-const stripCredentialsDeep = (value: Json, known: ReadonlyArray<string>): Json => {
+/**
+ * Token-like runs only: a window such as `https://` or `.example` would mask ordinary links that
+ * merely share a host with a connection-string secret.
+ */
+const isTokenPiece = (piece: string) =>
+  /^[\w+/=-]+$/.test(piece) && /\d/.test(piece) && /[a-z]/i.test(piece);
+
+interface Known {
+  longestFirst: ReadonlyArray<string>;
+  pieces: ReadonlySet<string>;
+}
+
+const knownOf = (longestFirst: ReadonlyArray<string>): Known => {
+  const pieces = new Set<string>();
+  for (const secret of longestFirst) {
+    for (let index = 0; index + pieceLength <= secret.length; index += 1) {
+      const piece = secret.slice(index, index + pieceLength);
+      if (isTokenPiece(piece)) {
+        pieces.add(piece);
+      }
+    }
+  }
+  return { longestFirst, pieces };
+};
+
+/** Part of a secret quoted elsewhere, e.g. half of RawV2 in a note, is masked without a prefix. */
+const maskPieces = (text: string, pieces: ReadonlySet<string>): string => {
+  if (pieces.size === 0 || text.length < pieceLength) {
+    return text;
+  }
+  const covered = new Uint8Array(text.length);
+  for (let index = 0; index + pieceLength <= text.length; index += 1) {
+    if (pieces.has(text.slice(index, index + pieceLength))) {
+      covered.fill(1, index, index + pieceLength);
+    }
+  }
+  return text.replaceAll(/[^]/g, (character, index: number) =>
+    covered[index] === 1 ? (covered[index - 1] === 1 ? "" : maskTail) : character,
+  );
+};
+
+const maskKnown = (value: string, known: Known): string =>
+  maskPieces(
+    known.longestFirst.reduce((text, secret) => text.replaceAll(secret, maskSecret(secret)), value),
+    known.pieces,
+  );
+
+const stripCredentialsDeep = (value: Json, known: Known): Json => {
   if (typeof value === "string") {
     return stripUrlCredentials(maskKnown(value, known));
   }
@@ -171,7 +217,7 @@ const knownSecrets = (record: JsonObject): Array<string> => {
     .toSorted((a, b) => b.length - a.length);
 };
 
-const sanitizeField = (key: string, value: Json, known: ReadonlyArray<string>): Json => {
+const sanitizeField = (key: string, value: Json, known: Known): Json => {
   const lower = key.toLowerCase();
   if (secretFields.has(lower)) {
     return typeof value === "string" ? maskSecret(value) : null;
@@ -192,7 +238,7 @@ export const sanitizeRecord = (
 ): Omit<StoredRecord, "line"> => {
   const credential = exportedKey(record, upload) ?? credentialOf(finding);
   const { _explorer: _, ...rest } = record;
-  const known = knownSecrets(rest);
+  const known = knownOf(knownSecrets(rest));
   // fromEntries defines a "__proto__" key as data instead of replacing the prototype.
   const data: JsonObject = Object.fromEntries(
     Object.entries(rest).map(([key, value]) => [key, sanitizeField(key, value, known)]),

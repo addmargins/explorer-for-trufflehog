@@ -47,10 +47,14 @@ const toDateInput = (time: number) => {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
 };
 
-const exportCsv = (unit: "credentials" | "findings" | "lines", findings: ReadonlyArray<Finding>) =>
+const exportCsv = (
+  unit: "credentials" | "findings" | "lines",
+  findings: ReadonlyArray<Finding>,
+  all: ReadonlyArray<Finding>,
+) =>
   downloadText(
     `trufflehog-${unit}-${timestampForFile()}.csv`,
-    unit === "credentials" ? toCredentialCsvExport(findings) : toCsvExport(findings),
+    unit === "credentials" ? toCredentialCsvExport(findings, all) : toCsvExport(findings),
     "text/csv",
   );
 
@@ -295,6 +299,7 @@ export default function App() {
                   exportCsv(
                     perCredential ? "credentials" : byOccurrence ? "lines" : "findings",
                     rows,
+                    allFindings,
                   )
                 }
                 onOpen={(finding) => setOpenKey(finding.key)}

@@ -174,6 +174,19 @@ describe("secret protection", () => {
     expect(data?.Redacted).toBeUndefined();
   });
 
+  it("masks parts of a secret quoted in other fields, but not ordinary links", () => {
+    const record = {
+      ...gitResult,
+      ExtraData: { note: `part ${secret.slice(0, 14)}`, url: "https://github.com/Example-Org" },
+      VerificationError: `rejected …${secret.slice(5, 20)}…`,
+    };
+    const text = JSON.stringify(parseTruffleHogText(JSON.stringify(record)).records[0]?.data);
+    for (let index = 0; index + 8 <= secret.length; index += 1) {
+      expect(text).not.toContain(secret.slice(index, index + 8));
+    }
+    expect(text).toContain("https://github.com/Example-Org");
+  });
+
   it("does not put secrets in exports", () => {
     const findings = findingsOf(upload(text));
     expect(toJsonExport(findings)).not.toContain(secret);
@@ -590,7 +603,9 @@ describe("export", () => {
         line({ ...gitResult, SourceMetadata: { Data: { Git: moved } } }),
       ].join("\n"),
     );
-    for (const rows of [findingsOf(file), groupFindings(buildOccurrences([file]), true)]) {
+    const all = findingsOf(file);
+    expect(toCredentialCsvExport([all[0]], all)).toContain(",1,2,");
+    for (const rows of [all, groupFindings(buildOccurrences([file]), true)]) {
       const csv = toCredentialCsvExport(rows);
       expect(csv).not.toContain(secret);
       const [header, row, extra] = csv.slice(1).split("\r\n");

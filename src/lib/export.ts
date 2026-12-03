@@ -142,8 +142,16 @@ const credentialColumns: Array<Column<Array<Finding>>> = [
   ["rotation_guide", ([first]) => (first ? rotationGuide(first) : "")],
 ];
 
-/** One row per credential: the same secret at every location it was found. */
-export const toCredentialCsvExport = (findings: ReadonlyArray<Finding>): string => {
+/**
+ * One row per credential picked by the filters or selection, with every location it was found
+ * at, including locations the filters leave out.
+ */
+export const toCredentialCsvExport = (
+  picked: ReadonlyArray<Finding>,
+  all: ReadonlyArray<Finding> = picked,
+): string => {
+  const ids = new Set(picked.map((finding) => finding.credentialId));
+  const findings = all.filter((finding) => ids.has(finding.credentialId));
   const groups = [...Map.groupBy(findings, (finding) => finding.credentialId).values()].toSorted(
     (a, b) =>
       (a[0]?.credentialId ?? "").localeCompare(b[0]?.credentialId ?? "", "en", { numeric: true }),

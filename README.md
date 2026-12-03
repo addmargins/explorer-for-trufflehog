@@ -27,7 +27,7 @@ Drop the files on the page, or click **Sample data**.
 
 - **Credentials CSV:** one row per credential with every location it appears in, its organizations, users, commits, sources and TruffleHog's `rotation_guide` when given.
 - **Findings CSV:** one row per finding, or per uploaded line, with every field of the record (masked). Track tickets by `finding_key`; it is built from detector and location, so it is the same in every export.
-- Both follow the current filters, or only the selected rows.
+- Both follow the current filters, or only the selected rows. The Credentials CSV still lists every location of each picked credential.
 - **Credential IDs** (`C-001`: Verified first, then Unknown, then by repository count) match across the table, CSV and PDF from one page load. Search with `credential:C-001`. They change when the page reloads.
 - **PDF report:** a one-page summary, then appendices: findings, patterns, each organization and definitions. **No secrets, links or commit hashes.** Search terms on non-built-in fields print as "(hidden term)".
 - **PDF fonts:** Latin, Vietnamese, Greek, Cyrillic, common Hangul, Han and kana. Anything else prints as `[U+XXXX]`.
