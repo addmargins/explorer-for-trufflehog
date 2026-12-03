@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import type { Finding, Scope } from "../lib/types.ts";
-import { Popover } from "./Dropdown.tsx";
+import { Popover } from "./dropdown.tsx";
 
 interface Choice {
   key: string;
@@ -58,6 +58,7 @@ const ChoiceList = ({
         {visible.slice(0, 300).map((choice) => (
           <li key={choice.key}>
             <button
+              aria-current={choice.key === current ? "true" : undefined}
               className={`choice ${choice.key === current ? "current" : ""}`}
               onClick={() => onPick(choice.key)}
               type="button"
@@ -76,10 +77,6 @@ const ChoiceList = ({
   );
 };
 
-/**
- * The breadcrumb is the only scope control: All organizations › org › repository.
- * Each level is a single-choice list of its siblings.
- */
 export const ScopeBar = ({
   findings,
   onScope,
@@ -111,6 +108,7 @@ export const ScopeBar = ({
   return (
     <nav aria-label="Scope" className="scopebar">
       <button
+        aria-current={scope.org === null ? "page" : undefined}
         className={`crumb ${scope.org === null ? "current" : ""}`}
         onClick={() => onScope({ org: null, repository: null })}
         type="button"
@@ -125,10 +123,10 @@ export const ScopeBar = ({
           <span
             className={`crumb ${scope.org !== null && scope.repository === null ? "current" : ""}`}
           >
-            {scope.org === null ? `Organization (${orgs.length})` : orgLabel} ▾
+            {scope.org === null ? `Organization (${orgs.length})` : orgLabel}{" "}
+            <span aria-hidden="true">▾</span>
           </span>
         }
-        label="Choose organization"
       >
         {(close) => (
           <ChoiceList
@@ -151,10 +149,9 @@ export const ScopeBar = ({
             {scope.repository === null
               ? `Repository / location (${repositories.length})`
               : scope.repository || "(no repository)"}{" "}
-            ▾
+            <span aria-hidden="true">▾</span>
           </span>
         }
-        label="Choose repository"
       >
         {(close) => (
           <ChoiceList

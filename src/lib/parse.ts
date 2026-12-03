@@ -13,10 +13,6 @@ const maxErrors = 20;
 
 const looksLikeFinding = (value: JsonObject) => "DetectorName" in value || "DetectorType" in value;
 
-/** True when `value` passes the TruffleHog result schema. */
-export const isFindingRecord = (value: unknown): value is JsonObject =>
-  isJsonObject(value) && findingSchema.safeParse(value).success;
-
 const createCollector = () => {
   const result: ParseResult = { errors: [], records: [], skipped: 0 };
   const fail = (message: string) => {
@@ -25,15 +21,14 @@ const createCollector = () => {
       result.errors.push(message);
     }
   };
-  /** Keeps findings; counts log lines and other objects; records schema errors. */
-  const add = (value: unknown, label: string) => {
+  const add = (value: unknown, label: string, line: number) => {
     if (!isJsonObject(value) || !looksLikeFinding(value)) {
       result.skipped++;
       return;
     }
     const checked = findingSchema.safeParse(value);
     if (checked.success) {
-      result.records.push(sanitizeRecord(value, checked.data));
+      result.records.push({ ...sanitizeRecord(value, checked.data), line });
     } else {
       fail(`${label}: ${describeIssue(checked.error)}`);
     }
@@ -62,7 +57,6 @@ const documentItems = (value: unknown): Array<unknown> => {
   return [value];
 };
 
-/** A whole-file JSON array, single object, or `{ findings: [...] }`. */
 const tryWholeDocument = (text: string): ParseResult | null => {
   const trimmed = text.trim();
   if (!trimmed.startsWith("[") && !trimmed.startsWith("{")) {
@@ -74,7 +68,7 @@ const tryWholeDocument = (text: string): ParseResult | null => {
   }
   const collector = createCollector();
   for (const [index, item] of documentItems(parsed.value).entries()) {
-    collector.add(item, `Item ${index + 1}`);
+    collector.add(item, `Item ${index + 1}`, index + 1);
   }
   return collector.result;
 };
@@ -97,9 +91,12 @@ export const parseTruffleHogText = (text: string): ParseResult => {
     }
     const parsed = parseJson(trimmed);
     if (parsed.ok) {
-      collector.add(parsed.value, `Line ${index + 1}`);
-    } else {
+      collector.add(parsed.value, `Line ${index + 1}`, index + 1);
+    } else if (trimmed.startsWith("{")) {
       collector.fail(`Line ${index + 1}: not valid JSON`);
+    } else {
+      // TruffleHog's own log lines, when stderr was redirected into the file.
+      collector.result.skipped++;
     }
   }
   return collector.result;

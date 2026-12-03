@@ -1,0 +1,193 @@
+import { type RefObject, useState } from "react";
+import { compileQuery } from "../lib/query.ts";
+import type { DatePreset, Filters } from "../lib/types.ts";
+import { Popover } from "./dropdown.tsx";
+
+const presets: Array<[DatePreset, string]> = [
+  ["all", "All time"],
+  ["1d", "Last 24 hours"],
+  ["7d", "Last 7 days"],
+  ["30d", "Last 30 days"],
+  ["90d", "Last 90 days"],
+  ["365d", "Last year"],
+];
+
+const presetLabel = (filters: Filters) => {
+  if (filters.datePreset !== "custom") {
+    return presets.find(([value]) => value === filters.datePreset)?.[1] ?? "All time";
+  }
+  return `${filters.dateFrom || "…"} → ${filters.dateTo || "…"}`;
+};
+
+const TimePicker = ({
+  filters,
+  onChange,
+}: {
+  filters: Filters;
+  onChange: (filters: Partial<Filters>) => void;
+}) => {
+  const [from, setFrom] = useState(filters.dateFrom);
+  const [to, setTo] = useState(filters.dateTo);
+  return (
+    <Popover
+      align="right"
+      button={
+        <>
+          <span className="facet-label">Commit / event time</span>
+          <span className={`facet-value ${filters.datePreset === "all" ? "" : "active"}`}>
+            {presetLabel(filters)}
+          </span>
+          <span aria-hidden="true" className="caret">
+            <span aria-hidden="true">▾</span>
+          </span>
+        </>
+      }
+      className="timepicker"
+    >
+      {(close) => (
+        <div className="timepicker-panel">
+          <p className="hint">Time of the commit, message or object, not of the scan.</p>
+          <div className="preset-grid">
+            {presets.map(([value, label]) => (
+              <button
+                aria-pressed={filters.datePreset === value}
+                className={filters.datePreset === value ? "current" : ""}
+                key={value}
+                onClick={() => {
+                  onChange({ datePreset: value });
+                  close();
+                }}
+                type="button"
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+          <fieldset>
+            <legend>Between dates</legend>
+            <label>
+              From{" "}
+              <input onChange={(event) => setFrom(event.target.value)} type="date" value={from} />
+            </label>
+            <label>
+              To <input onChange={(event) => setTo(event.target.value)} type="date" value={to} />
+            </label>
+            {from !== "" && to !== "" && from > to ? (
+              <p className="search-error" role="status">
+                From is after To.
+              </p>
+            ) : null}
+            <button
+              className="primary"
+              disabled={from !== "" && to !== "" && from > to}
+              onClick={() => {
+                onChange({ dateFrom: from, datePreset: "custom", dateTo: to });
+                close();
+              }}
+              type="button"
+            >
+              Apply
+            </button>
+          </fieldset>
+          <label className="check">
+            <input
+              checked={filters.includeUndated}
+              onChange={(event) => onChange({ includeUndated: event.target.checked })}
+              type="checkbox"
+            />
+            Keep findings that have no date
+          </label>
+        </div>
+      )}
+    </Popover>
+  );
+};
+
+const examples = [
+  "aws",
+  "status:verified AND detector:aws",
+  "(detector:github OR detector:gitlab) NOT file:*.md",
+  'repo:"github.com/acme-corp/api-gateway"',
+  "visibility:private line:[1 TO 50]",
+  "SourceMetadata.Data.Git.file:config*",
+];
+
+export const SearchBar = ({
+  filters,
+  inputRef,
+  onChange,
+}: {
+  filters: Filters;
+  inputRef: RefObject<HTMLInputElement | null>;
+  onChange: (filters: Partial<Filters>) => void;
+}) => {
+  const query = compileQuery(filters.query);
+  return (
+    <div className="searchbar">
+      <div className="search-input">
+        <span aria-hidden="true" className="search-prompt">
+          search
+        </span>
+        <input
+          aria-describedby="search-error"
+          aria-invalid={"error" in query}
+          aria-label="Search findings"
+          onChange={(event) => onChange({ query: event.target.value })}
+          placeholder='Lucene: text, field:value, AND / OR / NOT, "quoted phrase", wild*card   (press / to focus)'
+          ref={inputRef}
+          spellCheck={false}
+          type="search"
+          value={filters.query}
+        />
+        <span className="search-error" id="search-error" role="status">
+          {"error" in query ? query.error : ""}
+        </span>
+        <Popover align="right" button={<span>?</span>} className="search-help" label="Search help">
+          {() => (
+            <div className="search-help-panel">
+              <p>
+                Lucene query syntax, ignoring case. Bare words match any field; terms are joined
+                with <code>AND</code> unless you write <code>OR</code>. <code>NOT</code> or{" "}
+                <code>-</code> negates a term, <code>( )</code> groups, <code>NOT ( … )</code>{" "}
+                negates a group. <code>field:value</code> matches one field: a short name (
+                <code>detector</code>, <code>org</code>, <code>repo</code>, <code>file</code>,{" "}
+                <code>line</code>, <code>user</code>, <code>email</code>, <code>commit</code>,{" "}
+                <code>status</code> = verified/unknown/unverified/not_checked, <code>verified</code>
+                , <code>test</code> = true when the path looks like a test file, <code>source</code>
+                , <code>kind</code>, <code>decoder</code>, <code>upload</code>) or any field name
+                from the field list. Quote a value unless it has only letters, digits and{" "}
+                <code>_ - . @ # $ * ?</code>. <code>*</code> and <code>?</code> are wildcards,{" "}
+                <code>field:*</code> means the field has a value, <code>/regex/</code> is a regular
+                expression, <code>line:[10 TO 20]</code> and <code>line:&gt;10</code> compare
+                numbers. Secrets are searchable by their first few characters only.
+              </p>
+              <p>
+                Not supported: <code>field:(a OR b)</code>, write <code>(field:a OR field:b)</code>;{" "}
+                <code>[10 TO *]</code>, write <code>&gt;=10</code>; <code>&amp;&amp; || ! +</code>,
+                write <code>AND OR NOT</code> and <code>-</code>. Use the time picker for dates.
+              </p>
+              <ul>
+                {examples.map((example) => (
+                  <li key={example}>
+                    <button
+                      className="link-button mono"
+                      onClick={() => onChange({ query: example })}
+                      type="button"
+                    >
+                      {example}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+        </Popover>
+      </div>
+      <TimePicker
+        filters={filters}
+        key={`${filters.dateFrom}|${filters.dateTo}`}
+        onChange={onChange}
+      />
+    </div>
+  );
+};

@@ -4,7 +4,7 @@ import type { TruffleHogFinding } from "./schema.ts";
 import type { Json, JsonObject, StoredRecord } from "./types.ts";
 
 // Secrets never get past this file. Each parsed result is reduced to a masked copy
-// plus a SHA-256 key of the secret before it is stored, shown, searched, saved or
+// plus a SHA-256 key of the secret before it is kept in memory, shown, searched or
 // exported. The original text is not kept anywhere in the app's state.
 
 export const maskChar = "•";
@@ -39,9 +39,13 @@ export const maskSecret = (value: string): string => {
 const urlCredentials =
   /\b([a-z][\w+.-]*:\/\/)(?:[^\s/@:]*:(?!\d+(?:[/?#]|$))\S*?|[^\s/@:]+)@(?=[\w.-]+(?::\d+)?(?:[/?#\s"'),\]>]|$))/gi;
 
-/** `password=…`, `token: …` and the like inside free text such as error messages. */
+/**
+ * `password=…`, `client_secret: …`, `access_token=…`, `key=…`, `Bearer …`, `Basic …` and the
+ * like inside free text such as error messages. A separator is required, so a word such as
+ * "secret" in a path (`k8s/secret.yaml`) is left alone.
+ */
 const inlineSecrets =
-  /\b((?:pass(?:word|wd)?|pwd|secret|token|api[_-]?key|access[_-]?key|auth|bearer)\b["']?\s*[=:]?\s*["']?)([^\s"',;&]{4,})/gi;
+  /\b((?:(?:[\w-]*(?:pass(?:word|wd)?|pwd|secret|token|api[_-]?key|access[_-]?key|private[_-]?key|auth)|key)["']?\s*[=:]\s*["']?|(?:bearer|basic)\s+))([^\s"',;&]{4,})/gi;
 
 /** Removes `user:password@` from every URL in a string and masks `password=…` pairs. */
 export const stripUrlCredentials = (value: string): string =>
@@ -86,16 +90,20 @@ const maskStringMap = (value: Json | undefined): Json | undefined => {
   );
 };
 
-const stripCredentialsDeep = (value: Json): Json => {
+/** Replaces every known secret value inside a string, longest first, with its mask. */
+const maskKnown = (value: string, known: ReadonlyArray<string>): string =>
+  known.reduce((text, secret) => text.replaceAll(secret, maskSecret(secret)), value);
+
+const stripCredentialsDeep = (value: Json, known: ReadonlyArray<string>): Json => {
   if (typeof value === "string") {
-    return stripUrlCredentials(value);
+    return stripUrlCredentials(maskKnown(value, known));
   }
   if (Array.isArray(value)) {
-    return value.map(stripCredentialsDeep);
+    return value.map((item) => stripCredentialsDeep(item, known));
   }
   if (isJsonObject(value)) {
     return Object.fromEntries(
-      Object.entries(value).map(([key, item]) => [key, stripCredentialsDeep(item)]),
+      Object.entries(value).map(([key, item]) => [key, stripCredentialsDeep(item, known)]),
     );
   }
   return value;
@@ -112,9 +120,10 @@ const isMasked = (value: Json | undefined) =>
   typeof value !== "string" || value === "" || maskSecret(value) === value;
 
 /**
- * Reads the key this tool writes into its own JSON export, so re-imports keep reviews.
- * Trusted only when the secret is already masked: with the real secret present the key is
- * recomputed, so a crafted file cannot attach a secret to another secret's reviews.
+ * Reads the key this tool writes into its own JSON export. Its secrets are masked, so the key
+ * cannot be recomputed; without it, a re-imported credential would not group with its other
+ * locations. Trusted only when the secret is already masked: with the real secret present the
+ * key is recomputed, so a crafted file cannot claim another secret's key.
  */
 const exportedKey = (record: JsonObject): ExportedKey | null => {
   const explorer = record._explorer;
@@ -140,7 +149,28 @@ const credentialOf = (finding: TruffleHogFinding): ExportedKey => {
   return { key: sha256(`${detector}\u0000redacted\u0000${finding.Redacted ?? ""}`), weak: true };
 };
 
-const sanitizeField = (key: string, value: Json): Json => {
+/**
+ * The secret values of a record (Raw, RawV2, Redacted, SecretParts), so the same text can be
+ * masked wherever else it appears, such as in an error message. Very short values are left
+ * out: replacing them everywhere would mangle ordinary text.
+ */
+const knownSecrets = (record: JsonObject): Array<string> => {
+  const values: Array<string> = [];
+  for (const [key, value] of Object.entries(record)) {
+    const lower = key.toLowerCase();
+    if (secretFields.has(lower) && typeof value === "string") {
+      values.push(value);
+    }
+    if (lower === "secretparts" && isJsonObject(value)) {
+      values.push(...Object.values(value).filter((item) => typeof item === "string"));
+    }
+  }
+  return [...new Set(values)]
+    .filter((value) => value.length >= 8 && !value.includes(maskChar))
+    .toSorted((a, b) => b.length - a.length);
+};
+
+const sanitizeField = (key: string, value: Json, known: ReadonlyArray<string>): Json => {
   const lower = key.toLowerCase();
   if (secretFields.has(lower)) {
     return typeof value === "string" ? maskSecret(value) : null;
@@ -150,17 +180,20 @@ const sanitizeField = (key: string, value: Json): Json => {
   }
   // URLs and `password=` pairs can turn up anywhere: VerificationError often echoes a
   // connection string, and ExtraData can carry tokens.
-  const stripped = stripCredentialsDeep(value);
+  const stripped = stripCredentialsDeep(value, known);
   return lower === "extradata" ? maskExtraData(stripped) : stripped;
 };
 
-/** Masks every secret-bearing field of a schema-checked result. */
-export const sanitizeRecord = (record: JsonObject, finding: TruffleHogFinding): StoredRecord => {
+export const sanitizeRecord = (
+  record: JsonObject,
+  finding: TruffleHogFinding,
+): Omit<StoredRecord, "line"> => {
   const credential = exportedKey(record) ?? credentialOf(finding);
   const { _explorer: _, ...rest } = record;
+  const known = knownSecrets(rest);
   const data: JsonObject = {};
   for (const [key, value] of Object.entries(rest)) {
-    data[key] = sanitizeField(key, value);
+    data[key] = sanitizeField(key, value, known);
   }
   return { credentialKey: credential.key, data, weakCredential: credential.weak };
 };

@@ -1,6 +1,6 @@
 import { createColumnHelper, useTable } from "@tanstack/react-table";
 import { useMemo } from "react";
-import { reviewLabels, verificationLabels } from "../lib/enums.ts";
+import { verificationLabels } from "../lib/enums.ts";
 import {
   countValues,
   type HierarchyLevel,
@@ -10,17 +10,11 @@ import {
   type Totals,
   totalsOf,
 } from "../lib/summary.ts";
-import type {
-  Filters,
-  Finding,
-  ListFilterKey,
-  ReviewStatus,
-  Reviews,
-  VerificationStatus,
-} from "../lib/types.ts";
-import { BarList, Donut, Timeline } from "./Charts.tsx";
-import { formatDay, formatNumber, Panel, percent, reviewColors, statusColors } from "./common.tsx";
-import { DataTable } from "./DataTable.tsx";
+import type { Filters, Finding, ListFilterKey, VerificationStatus } from "../lib/types.ts";
+import { BarList, Donut, Timeline } from "./charts.tsx";
+import { formatDay, formatNumber, Panel, plural, statusColors } from "./common.tsx";
+import { DataTable } from "./data-table.tsx";
+import type { Spread } from "./findings-table.tsx";
 import { features, type Features } from "./table-features.ts";
 
 interface Tile {
@@ -37,38 +31,40 @@ const verdictTile = (hasVerification: boolean, count: number, tone: string) =>
     ? { tone: count > 0 ? tone : "ok", value: formatNumber(count) }
     : { tone: "neutral", value: "—" };
 
-const tilesOf = (totals: Totals): Array<Tile> => {
+/** Findings, like the other tiles, so the number matches the rows its click opens. */
+const spreadCount = (findings: ReadonlyArray<Finding>, spread: Spread) =>
+  findings.filter(
+    (finding) =>
+      finding.verification === "verified" &&
+      (spread.get(finding.credentialKey)?.repositories.size ?? 1) > 1,
+  ).length;
+
+const tilesOf = (totals: Totals, spreadVerified: number): Array<Tile> => {
   const hasVerification = totals.verified + totals.unknown + totals.unverified > 0;
-  const noData = "no verification results in these files";
+  const noData =
+    totals.total === 0 ? "no findings in this view" : "no verification results in these files";
   return [
     {
-      detail: hasVerification ? "TruffleHog verified; nobody has triaged" : noData,
-      filters: { review: ["open"], verification: ["verified"] },
-      label: "Verified & needs review",
-      ...verdictTile(hasVerification, totals.verifiedOpen, "critical"),
+      detail: hasVerification ? "findings live on the newest upload: rotate first" : noData,
+      filters: { verification: ["verified"] },
+      label: "Verified",
+      ...verdictTile(hasVerification, totals.verified, "critical"),
     },
     {
-      detail: hasVerification ? "TruffleHog could not finish checking; untriaged" : noData,
-      filters: { review: ["open"], verification: ["unknown"] },
-      label: "Unknown & needs review",
-      ...verdictTile(hasVerification, totals.unknownOpen, "warning"),
+      detail: hasVerification ? "TruffleHog's check failed with an error: check by hand" : noData,
+      filters: { verification: ["unknown"] },
+      label: "Unknown",
+      ...verdictTile(hasVerification, totals.unknown, "warning"),
     },
     {
-      detail: hasVerification ? "on the newest upload" : noData,
-      filters: { review: [], verification: ["verified"] },
-      label: "Verified total",
-      ...verdictTile(hasVerification, totals.verified, "high"),
+      detail: hasVerification ? "findings whose verified secret is in 2+ repositories" : noData,
+      filters: { spreadOnly: true, verification: ["verified"] },
+      label: "Verified & spread",
+      ...verdictTile(hasVerification, spreadVerified, "high"),
     },
     {
-      detail: `${formatNumber(totals.total - totals.open)} of ${formatNumber(totals.total)} triaged`,
-      filters: { review: ["open"], verification: [] },
-      label: "Reviewed",
-      tone: "info",
-      value: percent(totals.reviewed, totals.total),
-    },
-    {
-      detail: `${formatNumber(totals.credentials)} distinct secrets · ${formatNumber(totals.occurrences)} lines`,
-      filters: { review: [], verification: [] },
+      detail: `${plural(totals.credentials, "distinct secret")} · ${plural(totals.occurrences, "line")}`,
+      filters: { verification: [] },
       label: "Findings",
       tone: "neutral",
       value: formatNumber(totals.total),
@@ -78,13 +74,15 @@ const tilesOf = (totals: Totals): Array<Tile> => {
 
 const Kpis = ({
   onTile,
+  spreadVerified,
   totals,
 }: {
   totals: Totals;
+  spreadVerified: number;
   onTile: (filters: Partial<Filters>) => void;
 }) => (
   <div className="kpis">
-    {tilesOf(totals).map((tile) => (
+    {tilesOf(totals, spreadVerified).map((tile) => (
       <button
         className={`kpi tone-${tile.tone}`}
         key={tile.label}
@@ -103,6 +101,12 @@ const levelNames: Record<HierarchyLevel, [string, string]> = {
   file: ["File / path", "Lines"],
   org: ["Organization", "Repositories"],
   repository: ["Repository / location", "Files"],
+};
+
+const childNouns: Record<HierarchyLevel, [string, string]> = {
+  file: ["line", "lines"],
+  org: ["repository", "repositories"],
+  repository: ["file", "files"],
 };
 
 const helper = createColumnHelper<Features, HierarchyRow>();
@@ -124,24 +128,22 @@ const hierarchyColumns = (level: HierarchyLevel) =>
     helper.accessor("label", {
       cell: (info) => (
         <span className="name-cell">
-          <strong>{info.getValue()}</strong>
+          <strong title={info.getValue()}>{info.getValue()}</strong>
           {info.row.original.detail ? <small>{info.row.original.detail}</small> : null}
         </span>
       ),
       header: levelNames[level][0],
     }),
-    helper.accessor((row) => row.totals.verifiedOpen, {
+    helper.accessor((row) => row.totals.verified, {
       cell: (info) => (
         <span className={info.getValue() > 0 ? "num critical" : "num"}>
           {formatNumber(info.getValue())}
         </span>
       ),
-      header: "Verified & open",
-      id: "verifiedOpen",
+      header: "Verified",
+      id: "verified",
     }),
-    helper.accessor((row) => row.totals.verified, { header: "Verified", id: "verified" }),
     helper.accessor((row) => row.totals.unknown, { header: "Unknown", id: "unknown" }),
-    helper.accessor((row) => row.totals.open, { header: "Needs review", id: "open" }),
     helper.accessor((row) => row.totals.total, { header: "Findings", id: "total" }),
     helper.accessor("children", { header: levelNames[level][1] }),
     helper.display({
@@ -164,14 +166,12 @@ const HierarchyTable = ({
   findings,
   level,
   onDrill,
-  reviews,
 }: {
   findings: ReadonlyArray<Finding>;
   level: HierarchyLevel;
-  reviews: Reviews;
   onDrill: (key: string) => void;
 }) => {
-  const rows = useMemo(() => hierarchyRows(findings, level, reviews), [findings, level, reviews]);
+  const rows = useMemo(() => hierarchyRows(findings, level), [findings, level]);
   const columns = useMemo(() => hierarchyColumns(level), [level]);
   const table = useTable({
     columns,
@@ -180,12 +180,13 @@ const HierarchyTable = ({
     getRowId: (row) => row.key,
     initialState: { pagination: { pageIndex: 0, pageSize: 10_000 } },
   });
-  const [name, children] = levelNames[level];
+  const [name] = levelNames[level];
+  const children = rows.reduce((sum, row) => sum + row.children, 0);
   return (
     <Panel
       actions={<span className="muted">sorted by risk · click a row to drill down</span>}
       className="span-all"
-      title={`${name}s (${formatNumber(rows.length)}) · ${formatNumber(rows.reduce((sum, row) => sum + row.children, 0))} ${children.toLowerCase()}`}
+      title={`${name}s (${formatNumber(rows.length)}) · ${plural(children, ...childNouns[level])}`}
     >
       <DataTable onRowClick={(row) => onDrill(row.key)} table={table} />
     </Panel>
@@ -198,7 +199,6 @@ const verificationOrder: Array<VerificationStatus> = [
   "unverified",
   "not_checked",
 ];
-const reviewOrder: Array<ReviewStatus> = ["open", "confirmed", "rejected", "revoked"];
 
 export const Overview = ({
   filters,
@@ -209,11 +209,11 @@ export const Overview = ({
   onTile,
   onToggle,
   onViewFindings,
-  reviews,
+  spread,
 }: {
   findings: ReadonlyArray<Finding>;
   filters: Filters;
-  reviews: Reviews;
+  spread: Spread;
   level: HierarchyLevel;
   onTile: (filters: Partial<Filters>) => void;
   onToggle: (key: ListFilterKey, value: string) => void;
@@ -221,7 +221,7 @@ export const Overview = ({
   onDrill: (key: string) => void;
   onViewFindings: () => void;
 }) => {
-  const totals = useMemo(() => totalsOf(findings, reviews), [findings, reviews]);
+  const totals = useMemo(() => totalsOf(findings), [findings]);
   const timeline = useMemo(() => timelineOf(findings), [findings]);
   const detectors = useMemo(
     () => countValues(findings, (finding) => [finding.detector]).slice(0, 8),
@@ -235,17 +235,11 @@ export const Overview = ({
     () => countValues(findings, (finding) => finding.sources).slice(0, 8),
     [findings],
   );
-  const reviewCounts = useMemo(
-    () =>
-      new Map(
-        countValues(findings, (finding) => [reviews[finding.credentialKey]?.status ?? "open"]),
-      ),
-    [findings, reviews],
-  );
+  const spreadVerified = useMemo(() => spreadCount(findings, spread), [findings, spread]);
 
   return (
     <div className="dashboard">
-      <Kpis onTile={onTile} totals={totals} />
+      <Kpis onTile={onTile} spreadVerified={spreadVerified} totals={totals} />
       <Panel className="span-all" title="Findings by commit / event time">
         <Timeline
           buckets={timeline.buckets}
@@ -263,18 +257,6 @@ export const Overview = ({
             key: status,
             label: verificationLabels[status],
             value: totals[status],
-          }))}
-        />
-      </Panel>
-      <Panel title="Triage">
-        <Donut
-          onPick={(key) => onToggle("review", key)}
-          selected={filters.review}
-          slices={reviewOrder.map((status) => ({
-            color: reviewColors[status],
-            key: status,
-            label: reviewLabels[status],
-            value: reviewCounts.get(status) ?? 0,
           }))}
         />
       </Panel>
@@ -300,11 +282,11 @@ export const Overview = ({
           selected={filters.sources}
         />
       </Panel>
-      <HierarchyTable findings={findings} level={level} onDrill={onDrill} reviews={reviews} />
+      <HierarchyTable findings={findings} level={level} onDrill={onDrill} />
       {level === "file" ? (
         <div className="span-all view-findings">
           <button className="primary" onClick={onViewFindings} type="button">
-            View {formatNumber(findings.length)} findings in this repository →
+            View {plural(findings.length, "finding")} in this repository →
           </button>
         </div>
       ) : null}

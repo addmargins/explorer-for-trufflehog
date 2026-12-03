@@ -1,6 +1,6 @@
-import type { ReactNode } from "react";
-import { reviewLabels, verificationHelp, verificationLabels } from "../lib/enums.ts";
-import type { ReviewStatus, VerificationStatus } from "../lib/types.ts";
+import type { MouseEvent, ReactNode } from "react";
+import { verificationHelp, verificationLabels } from "../lib/enums.ts";
+import type { VerificationStatus } from "../lib/types.ts";
 
 export const formatDate = (time: number | null): string =>
   time === null
@@ -23,6 +23,9 @@ export const formatDay = (time: number | null): string =>
       });
 
 export const formatNumber = (value: number): string => value.toLocaleString();
+
+export const plural = (count: number, one: string, many = `${one}s`): string =>
+  `${formatNumber(count)} ${count === 1 ? one : many}`;
 
 export const percent = (part: number, total: number): string =>
   total === 0 ? "0%" : `${Math.round((part / total) * 100)}%`;
@@ -47,10 +50,6 @@ export const VerificationBadge = ({
   </span>
 );
 
-export const ReviewBadge = ({ status }: { status: ReviewStatus }) => (
-  <span className={`badge triage-${status}`}>{reviewLabels[status]}</span>
-);
-
 export const Panel = ({
   actions,
   children,
@@ -71,7 +70,6 @@ export const Panel = ({
   </section>
 );
 
-/** External links open in a new tab with no opener and no referrer. */
 export const ExternalLink = ({ children, href }: { href: string; children: ReactNode }) =>
   href === "" ? (
     <>{children}</>
@@ -88,9 +86,32 @@ export const statusColors: Record<VerificationStatus, string> = {
   unverified: "var(--slate)",
 };
 
-export const reviewColors: Record<ReviewStatus, string> = {
-  confirmed: "var(--orange)",
-  open: "var(--blue)",
-  rejected: "var(--muted)",
-  revoked: "var(--green)",
+/**
+ * A button that removes or disables itself drops focus to the page. Use as `onClick` on its
+ * container: focus moves to the container's nearest enabled button instead.
+ */
+export const keepFocus = (event: MouseEvent<HTMLElement>) => {
+  const container = event.currentTarget;
+  const clicked = (event.target as Element).closest("button");
+  if (!clicked) {
+    return;
+  }
+  const before = [...container.querySelectorAll("button")];
+  const index = before.indexOf(clicked);
+  // Chrome keeps a disabled button as activeElement until the next focus change.
+  setTimeout(() => {
+    const focused = document.activeElement;
+    if (focused !== document.body && !focused?.matches(":disabled")) {
+      return;
+    }
+    // Nearest by position, so holding Enter on "Next" stops on "Prev" rather than "First".
+    const distance = (button: HTMLButtonElement) => Math.abs(before.indexOf(button) - index);
+    const enabled = before
+      .filter((button) => button.isConnected && !button.disabled)
+      .toSorted((a, b) => distance(a) - distance(b));
+    // With nothing left to focus (the last file removed), go back to the popover's button.
+    (
+      enabled[0] ?? container.closest(".popover")?.querySelector<HTMLElement>(".popover-button")
+    )?.focus();
+  }, 0);
 };

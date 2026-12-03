@@ -73,7 +73,7 @@ const FieldValues = ({
             <span className="option-count">{formatNumber(count)}</span>
           </button>
           <button
-            aria-label={`Exclude ${value}`}
+            aria-label={`Exclude ${path} = ${value || "(empty)"}`}
             className="exclude"
             onClick={() => onFilter({ negate: true, path, value })}
             title={`Filter: ${path} != ${value}`}
@@ -87,7 +87,6 @@ const FieldValues = ({
   );
 };
 
-/** Splunk-style field list: every field present in the current results. */
 export const FieldSidebar = ({
   findings,
   onFilter,

@@ -1,5 +1,6 @@
-import { matchesQuery, parseQuery } from "./query.ts";
-import type { DatePreset, Filters, Finding, ListFilterKey, Reviews } from "./types.ts";
+import { compileQuery } from "./query.ts";
+import { credentialSpread } from "./summary.ts";
+import type { DatePreset, Filters, Finding, ListFilterKey } from "./types.ts";
 
 const dayMs = 86_400_000;
 
@@ -11,7 +12,6 @@ const presetDays: Record<Exclude<DatePreset, "all" | "custom">, number> = {
   "90d": 90,
 };
 
-/** Resolves the date filter to an inclusive [from, to] range in epoch ms. */
 export const dateRange = (filters: Filters, now: number): [number, number] | null => {
   if (filters.datePreset === "all") {
     return null;
@@ -24,33 +24,24 @@ export const dateRange = (filters: Filters, now: number): [number, number] | nul
   return [now - presetDays[filters.datePreset] * dayMs, now];
 };
 
-/** The values a finding has for each dropdown filter. */
-export const listFilterValues: Record<
-  ListFilterKey,
-  (finding: Finding, reviews: Reviews) => ReadonlyArray<string>
-> = {
-  detectors: (finding) => [finding.detector],
-  files: (finding) => finding.fileIds,
-  review: (finding, reviews) => [reviews[finding.credentialKey]?.status ?? "open"],
-  sources: (finding) => finding.sources,
-  users: (finding) => finding.users,
-  verification: (finding) => [finding.verification],
-};
+export const listFilterValues: Record<ListFilterKey, (finding: Finding) => ReadonlyArray<string>> =
+  {
+    detectors: (finding) => [finding.detector],
+    files: (finding) => finding.fileIds,
+    sources: (finding) => finding.sources,
+    users: (finding) => finding.users,
+    verification: (finding) => [finding.verification],
+  };
 
 export const listKeys = Object.keys(listFilterValues) as Array<ListFilterKey>;
 
-const matchesLists = (
-  finding: Finding,
-  filters: Filters,
-  reviews: Reviews,
-  skip: ListFilterKey | null,
-): boolean =>
+const matchesLists = (finding: Finding, filters: Filters, skip: ListFilterKey | null): boolean =>
   listKeys.every((key) => {
     const selected: ReadonlyArray<string> = filters[key];
     if (key === skip || selected.length === 0) {
       return true;
     }
-    return listFilterValues[key](finding, reviews).some((value) => selected.includes(value));
+    return listFilterValues[key](finding).some((value) => selected.includes(value));
   });
 
 const matchesScope = (finding: Finding, { org, repository }: Filters["scope"]): boolean =>
@@ -86,46 +77,33 @@ export interface FilterOptions {
   ignoreScope?: boolean;
 }
 
-/** Applies scope, dropdowns, field filters, date range and search. */
 export const applyFilters = (
   findings: ReadonlyArray<Finding>,
   filters: Filters,
-  reviews: Reviews,
   now: number,
   { ignoreScope = false, skip = null }: FilterOptions = {},
 ): Array<Finding> => {
-  const terms = parseQuery(filters.query);
+  const query = compileQuery(filters.query);
+  // An invalid query (often one still being typed) filters nothing; the search bar shows why.
+  const matchesQuery = "error" in query ? () => true : query.matches;
   const range = dateRange(filters, now);
+  const spread = filters.spreadOnly ? credentialSpread(findings) : null;
   return findings.filter(
     (finding) =>
       (ignoreScope || matchesScope(finding, filters.scope)) &&
-      matchesLists(finding, filters, reviews, skip) &&
+      matchesLists(finding, filters, skip) &&
       matchesDate(finding, range, filters.includeUndated) &&
+      (!filters.hideTestFiles || !finding.testFile || finding.wasVerified) &&
+      (spread === null || (spread.get(finding.credentialKey)?.repositories.size ?? 1) > 1) &&
       matchesFields(finding, filters) &&
-      matchesQuery(finding, terms, reviews),
+      matchesQuery(finding),
   );
 };
-
-export const countBy = <T>(
-  items: ReadonlyArray<T>,
-  key: (item: T) => string,
-): Map<string, number> => {
-  const counts = new Map<string, number>();
-  for (const item of items) {
-    const value = key(item);
-    counts.set(value, (counts.get(value) ?? 0) + 1);
-  }
-  return counts;
-};
-
-export const topEntries = (
-  counts: Map<string, number>,
-  limit = Infinity,
-): Array<[string, number]> =>
-  [...counts.entries()].toSorted((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).slice(0, limit);
 
 export const activeFilterCount = (filters: Filters): number =>
   listKeys.reduce((total, key) => total + filters[key].length, 0) +
   filters.fields.length +
   (filters.query.trim() === "" ? 0 : 1) +
+  (filters.hideTestFiles ? 1 : 0) +
+  (filters.spreadOnly ? 1 : 0) +
   (filters.datePreset === "all" ? 0 : 1);

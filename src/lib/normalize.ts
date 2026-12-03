@@ -1,4 +1,5 @@
 import { metadataEnumLabel, sourceTypeLabel } from "./enums.ts";
+import { bounds, groupBy } from "./collections.ts";
 import { sha256 } from "./hash.ts";
 import { asNumber, asString, asStringMap, getKey, isJsonObject } from "./json.ts";
 import { findingSchema, type TruffleHogFinding } from "./schema.ts";
@@ -101,7 +102,6 @@ export const unwrapSourceMetadata = (value: Json | undefined): SourceMetadataPar
 const timeZonePattern =
   /^(\d{4}-\d{2}-\d{2})[ T](\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?)\s*(Z|[+-]\d{2}:?\d{2})?/;
 
-/** Parses the timestamp shapes TruffleHog sources emit, returning epoch ms. */
 export const parseTimestamp = (value: Json | undefined): number | null => {
   if (isJsonObject(value)) {
     const seconds = asNumber(value.seconds);
@@ -248,6 +248,12 @@ const deriveVerification = (finding: TruffleHogFinding): VerificationStatus => {
   return (finding.VerificationError ?? "") === "" ? "unverified" : "unknown";
 };
 
+/** A live or failed check proves verification ran, so only "unverified" can mean not checked. */
+const verificationOf = (finding: TruffleHogFinding, notChecked: boolean): VerificationStatus => {
+  const status = deriveVerification(finding);
+  return notChecked && status === "unverified" ? "not_checked" : status;
+};
+
 const leafToString = (key: string, value: Json): string => {
   if (typeof value === "number") {
     return metadataEnumLabel(key, value) ?? String(value);
@@ -255,7 +261,6 @@ const leafToString = (key: string, value: Json): string => {
   return asString(value);
 };
 
-/** Every leaf as `dotted.path => text`. Arrays of scalars join into one value. */
 export const flattenRecord = (
   value: Json,
   prefix = "",
@@ -284,12 +289,12 @@ export const flattenRecord = (
 };
 
 const directoryOf = (path: string) => {
-  const index = path.lastIndexOf("/");
+  // Filesystem scans on Windows report paths like C:\dir\file.
+  const index = Math.max(path.lastIndexOf("/"), path.lastIndexOf("\\"));
   return index > 0 ? path.slice(0, index) : "";
 };
 
-const repositoryOf = (metadata: JsonObject, kind: string): string => {
-  const explicit = pick(metadata, repositoryKeys);
+const repositoryOf = (metadata: JsonObject, kind: string, explicit: string): string => {
   if (explicit !== "") {
     return repositoryKey(explicit);
   }
@@ -309,7 +314,7 @@ const locationOf = (metadata: JsonObject, kind: string, sourceLabel: string) => 
     link: deriveLink(metadata, rawRepository),
     org: org.key,
     orgName: org.name,
-    repository: repositoryOf(metadata, kind),
+    repository: repositoryOf(metadata, kind, rawRepository),
     timestamp: parseTimestamp(timestampValue),
     timestampText: isJsonObject(timestampValue) ? "" : asString(timestampValue),
     user: pick(metadata, userKeys),
@@ -321,7 +326,9 @@ type Location = ReturnType<typeof locationOf>;
 /**
  * A finding is one secret at one place. The commit is left out on purpose: the same
  * line seen on several commits or branches is one finding with several occurrences.
- * Sources without a repository or file add their link, so distinct messages stay apart.
+ * The source kind is left out too, so a repository scan and an organization scan of the same
+ * repository agree. Sources without a repository or file add their kind and link, so distinct
+ * messages stay apart.
  */
 const findingKeyOf = (
   credentialKey: string,
@@ -329,9 +336,9 @@ const findingKeyOf = (
   location: Location,
   sourceName: string,
 ) => {
-  const parts = [credentialKey, kind, location.repository, location.file, location.line ?? ""];
+  const parts = [credentialKey, location.repository, location.file, location.line ?? ""];
   if (location.repository === "" || location.file === "") {
-    parts.push(sourceName, location.link, location.timestampText);
+    parts.push(kind, sourceName, location.link, location.timestampText);
   }
   return sha256(parts.join("\u0000"));
 };
@@ -370,6 +377,7 @@ export const toOccurrence = (
     fileName: file.name,
     findingKey: findingKeyOf(stored.credentialKey, kind, location, sourceName),
     id: `${file.id}:${index}`,
+    fileLine: stored.line,
     index,
     metadata,
     raw: finding.Raw ?? "",
@@ -385,7 +393,7 @@ export const toOccurrence = (
     sourceTypeId,
     structuredData: isJsonObject(record.StructuredData) ? record.StructuredData : null,
     uploadedAt: file.uploadedAt,
-    verification: file.notChecked ? "not_checked" : deriveVerification(finding),
+    verification: verificationOf(finding, file.notChecked),
     verificationError: finding.VerificationError ?? "",
     verificationFromCache: finding.VerificationFromCache === true,
     weakCredential: stored.weakCredential,
@@ -413,15 +421,35 @@ const newestFirst = (a: Occurrence, b: Occurrence) =>
 
 const unique = (values: Iterable<string>) => [...new Set(values)].filter((value) => value !== "");
 
-const timeBounds = (occurrences: ReadonlyArray<Occurrence>): [number | null, number | null] => {
-  const times = occurrences.flatMap((item) => (item.timestamp === null ? [] : [item.timestamp]));
-  return times.length === 0 ? [null, null] : [Math.min(...times), Math.max(...times)];
+// Each framework's default test layout. Config and data files (yaml, json, .env) are left
+// out on purpose: names like `config.test.json` or `overlays/test/` usually belong to a test
+// environment, whose credentials are real.
+const codeFile = /\.(c|m)?[jt]sx?$|\.(py|rb|go|rs|java|kt|scala|groovy|cs|php|swift|ex|exs)$/i;
+const testOnlyDirectory = /(^|\/)(__tests__|__mocks__|testdata)\//i;
+const testDirectory = /(^|\/)(tests?|spec|fixtures|mocks|[^/]+\.(unit|integration)?tests)\//i;
+const testFileName = /[._](test|spec)\.[^/.]+$|-test\.(c|m)?js$|(^|\/)(test_[^/]*|conftest)\.py$/i;
+// Case-sensitive, so FooTest.java counts and Contest.java does not.
+const testClassName =
+  /[a-z0-9]Tests?\.(java|kt|scala|groovy|cs|php|swift)$|[a-z0-9]IT\.(java|kt|scala|groovy)$|[a-z0-9]Spec\.(groovy|scala|kt)$/;
+
+/**
+ * Filesystem scans report absolute paths, and a checkout under a `tests` folder would mark
+ * every file, so only their file names count.
+ */
+export const isTestPath = (file: string, kind: string): boolean => {
+  const path = file.replaceAll("\\", "/");
+  const name = kind === "Filesystem" ? path.slice(path.lastIndexOf("/") + 1) : path;
+  return (
+    testOnlyDirectory.test(name) ||
+    (codeFile.test(name) &&
+      (testDirectory.test(name) || testFileName.test(name) || testClassName.test(name)))
+  );
 };
 
 export const toFinding = (key: string, group: Array<Occurrence>): Finding => {
   const occurrences = group.toSorted(newestFirst);
   const [latest] = occurrences as [Occurrence, ...Array<Occurrence>];
-  const [firstSeen, lastSeen] = timeBounds(occurrences);
+  const [firstSeen, lastSeen] = bounds(occurrences.map((item) => item.timestamp));
   return {
     commits: unique(occurrences.map((item) => item.commit)),
     credentialKey: latest.credentialKey,
@@ -441,14 +469,17 @@ export const toFinding = (key: string, group: Array<Occurrence>): Finding => {
     repository: latest.repository,
     searchText: unique(occurrences.map((item) => item.searchText)).join("\n"),
     sources: unique(occurrences.map((item) => item.sourceType || item.sourceKind)),
+    testFile: isTestPath(latest.file, latest.sourceKind),
     users: unique(occurrences.map((item) => item.user)),
-    verification: latest.verification,
+    // A later scan without verification says nothing about whether the secret is live.
+    verification: (occurrences.find((item) => item.verification !== "not_checked") ?? latest)
+      .verification,
     wasVerified: occurrences.some((item) => item.verification === "verified"),
     weakCredential: latest.weakCredential,
   };
 };
 
-/** Folds occurrences into findings. `byOccurrence` keeps one row per uploaded line. */
+/** `byOccurrence` keeps one row per uploaded line. */
 export const groupFindings = (
   occurrences: ReadonlyArray<Occurrence>,
   byOccurrence = false,
@@ -456,14 +487,7 @@ export const groupFindings = (
   if (byOccurrence) {
     return occurrences.map((item) => toFinding(item.id, [item]));
   }
-  const groups = new Map<string, Array<Occurrence>>();
-  for (const item of occurrences) {
-    const group = groups.get(item.findingKey);
-    if (group) {
-      group.push(item);
-    } else {
-      groups.set(item.findingKey, [item]);
-    }
-  }
-  return [...groups].map(([key, group]) => toFinding(key, group));
+  return [...groupBy(occurrences, (item) => item.findingKey)].map(([key, group]) =>
+    toFinding(key, group),
+  );
 };

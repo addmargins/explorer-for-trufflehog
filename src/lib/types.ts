@@ -7,17 +7,14 @@ export type JsonObject = { [key: string]: Json };
  */
 export type VerificationStatus = "verified" | "unknown" | "unverified" | "not_checked";
 
-/** The reviewer's verdict. Verify → confirmed, Reject → rejected. */
-export type ReviewStatus = "open" | "confirmed" | "rejected" | "revoked";
-
-export type RejectReason = "test_data" | "example" | "not_a_secret" | "other";
-
 /** A result as kept in memory: secrets masked, plus a SHA-256 key of the secret. */
 export interface StoredRecord {
   credentialKey: string;
   /** No Raw or RawV2: the key falls back to Redacted and may merge distinct secrets. */
   weakCredential: boolean;
   data: JsonObject;
+  /** Line of the uploaded file (item of a JSON array), counting from 1. */
+  line: number;
 }
 
 export interface UploadedFile {
@@ -37,13 +34,14 @@ export interface UploadedFile {
   notChecked: boolean;
 }
 
-/** One line of an uploaded file: a single TruffleHog result. */
 export interface Occurrence {
   id: string;
   fileId: string;
   fileName: string;
   uploadedAt: string;
   index: number;
+  /** Line of the uploaded file (item of a JSON array), counting from 1. */
+  fileLine: number;
   record: JsonObject;
 
   detector: string;
@@ -82,7 +80,6 @@ export interface Occurrence {
   timestamp: number | null;
   timestampText: string;
 
-  /** Every leaf of the record, keyed by dotted path. */
   fields: Record<string, string>;
   searchText: string;
 
@@ -114,6 +111,8 @@ export interface Finding {
   verification: VerificationStatus;
   /** Any occurrence was live, even if the newest is not. */
   wasVerified: boolean;
+  /** The path follows a test framework's default layout. A guess from the path only. */
+  testFile: boolean;
   users: Array<string>;
   commits: Array<string>;
   fileIds: Array<string>;
@@ -122,33 +121,6 @@ export interface Finding {
   lastSeen: number | null;
   searchText: string;
 }
-
-export interface ReviewComment {
-  id: string;
-  author: string;
-  text: string;
-  at: string;
-  deleted?: boolean;
-}
-
-export interface ReviewEvent {
-  at: string;
-  by: string;
-  status: ReviewStatus;
-  reason?: RejectReason;
-}
-
-/** Review state for one credential, shared by every location it was found at. */
-export interface Review {
-  status: ReviewStatus;
-  reason?: RejectReason;
-  comments: Array<ReviewComment>;
-  events: Array<ReviewEvent>;
-  updatedAt: string;
-  updatedBy: string;
-}
-
-export type Reviews = Record<string, Review>;
 
 export interface FieldFilter {
   path: string;
@@ -171,15 +143,18 @@ export interface Filters {
   users: Array<string>;
   sources: Array<string>;
   verification: Array<VerificationStatus>;
-  review: Array<ReviewStatus>;
   datePreset: DatePreset;
   dateFrom: string;
   dateTo: string;
   includeUndated: boolean;
+  /** Hide test-file findings unless they were ever verified. */
+  hideTestFiles: boolean;
+  /** Only secrets found in two or more repositories or locations. */
+  spreadOnly: boolean;
   fields: Array<FieldFilter>;
 }
 
-export type ListFilterKey = "detectors" | "files" | "review" | "sources" | "users" | "verification";
+export type ListFilterKey = "detectors" | "files" | "sources" | "users" | "verification";
 
 export const emptyFilters: Filters = {
   dateFrom: "",
@@ -188,11 +163,12 @@ export const emptyFilters: Filters = {
   detectors: [],
   fields: [],
   files: [],
+  hideTestFiles: false,
   includeUndated: true,
   query: "",
-  review: [],
   scope: { org: null, repository: null },
   sources: [],
+  spreadOnly: false,
   users: [],
   verification: [],
 };

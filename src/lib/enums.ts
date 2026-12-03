@@ -79,7 +79,6 @@ const postmanLocationNames = [
   "response header",
 ];
 
-/** Turns numeric proto enums inside SourceMetadata into their names. */
 export const metadataEnumLabel = (key: string, value: number): string | null => {
   if (key === "visibility") {
     return visibilityNames[value] ?? null;
@@ -105,18 +104,4 @@ export const verificationHelp = {
   unverified:
     "Detected, not confirmed valid. It may be invalid or expired, or verification was off.",
   verified: "Confirmed valid by the provider's API: a live secret.",
-} as const;
-
-export const reviewLabels = {
-  confirmed: "Confirmed",
-  open: "Needs review",
-  rejected: "Rejected",
-  revoked: "Revoked",
-} as const;
-
-export const rejectReasonLabels = {
-  example: "Example / documentation",
-  not_a_secret: "Not a secret",
-  other: "Other",
-  test_data: "Test data",
 } as const;

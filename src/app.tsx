@@ -1,32 +1,30 @@
 import { useCallback, useDeferredValue, useMemo, useReducer, useRef, useState } from "react";
-import { AppBar, EmptyState, NotCheckedBanner, type Tab } from "./components/AppBar.tsx";
-import { FieldSidebar } from "./components/FieldSidebar.tsx";
-import { FilterBar } from "./components/FilterBar.tsx";
-import { FindingDrawer } from "./components/FindingDrawer.tsx";
-import { FindingsTable } from "./components/FindingsTable.tsx";
-import { Overview } from "./components/Overview.tsx";
-import { ScopeBar } from "./components/ScopeBar.tsx";
-import { SearchBar } from "./components/SearchBar.tsx";
+import { AppBar, EmptyState, NotCheckedBanner, type Tab } from "./components/app-bar.tsx";
+import { FieldSidebar } from "./components/field-sidebar.tsx";
+import { FilterBar } from "./components/filter-bar.tsx";
+import { FindingDrawer } from "./components/finding-drawer.tsx";
+import { FindingsTable } from "./components/findings-table.tsx";
+import { Overview } from "./components/overview.tsx";
+import { ScopeBar } from "./components/scope-bar.tsx";
+import { SearchBar } from "./components/search-bar.tsx";
 import {
   describeUpload,
   type Notify,
   readResultFiles,
   sampleFile,
-  sessionActions,
-  useAutosave,
+  useLeaveWarning,
 } from "./hooks.ts";
-import { downloadText, timestampForFile, toCsvExport, toJsonExport } from "./lib/export.ts";
+import {
+  downloadBlob,
+  downloadText,
+  timestampForFile,
+  toCsvExport,
+  toJsonExport,
+} from "./lib/export.ts";
 import { applyFilters } from "./lib/filters.ts";
 import { buildOccurrences, groupFindings } from "./lib/normalize.ts";
 import { credentialSpread, type HierarchyLevel } from "./lib/summary.ts";
-import type {
-  Filters,
-  Finding,
-  ListFilterKey,
-  RejectReason,
-  ReviewStatus,
-  Scope,
-} from "./lib/types.ts";
+import type { Filters, Finding, ListFilterKey, Scope } from "./lib/types.ts";
 import { initialState, reducer } from "./state.ts";
 import { useDropzone, useGlobalKeys } from "./ui-hooks.ts";
 
@@ -48,7 +46,20 @@ const toDateInput = (time: number) => {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
 };
 
-const quote = (value: string) => (/[\s"]/.test(value) ? `"${value.replaceAll('"', "")}"` : value);
+const exportFindings = (
+  format: "csv" | "json",
+  findings: ReadonlyArray<Finding>,
+  unit: "findings" | "lines",
+) => {
+  const name = `trufflehog-${unit}-${timestampForFile()}.${format}`;
+  if (format === "csv") {
+    downloadText(name, toCsvExport(findings), "text/csv");
+  } else {
+    downloadText(name, toJsonExport(findings), "application/json");
+  }
+};
+
+const quote = (value: string) => `"${value.replaceAll(/["\\]/g, String.raw`\$&`)}"`;
 
 export default function App() {
   const [state, dispatch] = useReducer(reducer, initialState);
@@ -68,25 +79,43 @@ export default function App() {
     );
   }, []);
 
-  const { autosave, setAutosave } = useAutosave(state, dispatch, notify);
+  useLeaveWarning(state.files.length > 0);
 
   const addFiles = useCallback(
-    (files: Array<File>) => {
+    (picked: Array<File>) => {
+      const loaded = (file: File) =>
+        state.files.some((item) => item.name === file.name && item.size === file.size);
+      for (const file of picked.filter(loaded)) {
+        notify(`${file.name} is already loaded.`, "error");
+      }
+      const files = picked.filter((file) => !loaded(file));
       if (files.length === 0) {
         return;
       }
+      if (files.some((file) => file.size > 20 * 1024 * 1024)) {
+        notify(`Reading ${files.map((file) => file.name).join(", ")}…`);
+      }
       readResultFiles(files)
         .then((uploaded) => {
-          dispatch({ files: uploaded, type: "addFiles" });
-          notify(
-            describeUpload(uploaded),
-            uploaded.some((file) => file.records.length === 0) ? "error" : "info",
-          );
+          for (const file of uploaded) {
+            notify(describeUpload(file), file.records.length === 0 ? "error" : "info");
+          }
+          dispatch({ files: uploaded.filter((file) => file.records.length > 0), type: "addFiles" });
         })
         .catch(() => notify("Could not read the file.", "error"));
     },
-    [notify],
+    [notify, state.files],
   );
+  const addSample = () => {
+    const sample = sampleFile();
+    // Each load dates the sample from now, so a second copy would not fold into the first.
+    if (state.files.some((file) => file.name === sample.name)) {
+      notify(`${sample.name} is already loaded.`, "error");
+      return;
+    }
+    dispatch({ files: [sample], type: "addFiles" });
+    notify(describeUpload(sample));
+  };
   const dragging = useDropzone(addFiles);
   useGlobalKeys(searchRef);
 
@@ -100,16 +129,21 @@ export default function App() {
   // Relative date presets count back from the moment they are picked.
   const [now, setNow] = useState(Date.now);
   const filtered = useMemo(
-    () => applyFilters(allFindings, filters, state.reviews, now),
-    [allFindings, filters, state.reviews, now],
+    () => applyFilters(allFindings, filters, now),
+    [allFindings, filters, now],
+  );
+  // The overview and the PDF count findings even while the table lists every uploaded line.
+  const findings = useMemo(
+    () => (byOccurrence ? applyFilters(groupFindings(occurrences), filters, now) : filtered),
+    [byOccurrence, occurrences, filters, now, filtered],
   );
   const unscoped = useMemo(
-    () => applyFilters(allFindings, filters, state.reviews, now, { ignoreScope: true }),
-    [allFindings, filters, state.reviews, now],
+    () => applyFilters(allFindings, filters, now, { ignoreScope: true }),
+    [allFindings, filters, now],
   );
   const facetFindings = useCallback(
-    (key: ListFilterKey) => applyFilters(allFindings, filters, state.reviews, now, { skip: key }),
-    [allFindings, filters, state.reviews, now],
+    (key: ListFilterKey) => applyFilters(allFindings, filters, now, { skip: key }),
+    [allFindings, filters, now],
   );
 
   const setFilters = (next: Partial<Filters>) => {
@@ -118,21 +152,30 @@ export default function App() {
     }
     dispatch({ filters: next, type: "setFilters" });
   };
+  const scopeLabel = () => {
+    const { org, repository } = state.filters.scope;
+    const orgName = allFindings.find((finding) => finding.org === org)?.orgName ?? org;
+    const base = orgName ?? "All organizations";
+    return repository === null ? base : `${base} › ${repository || "(none)"}`;
+  };
+  const exportReport = () => {
+    notify("Building the PDF report…", "info");
+    import("./report/index.ts")
+      .then(({ renderReport }) =>
+        renderReport({
+          files: state.files,
+          filters: state.filters,
+          findings,
+          now: Date.now(),
+          scope: scopeLabel(),
+        }),
+      )
+      .then((blob) => downloadBlob(`trufflehog-report-${timestampForFile()}.pdf`, blob))
+      .catch(() => notify("Could not build the PDF report.", "error"));
+  };
   const setScope = (scope: Scope) => {
     dispatch({ scope, type: "setScope" });
     setOpenKey(null);
-  };
-  const review = (targets: ReadonlyArray<Finding>, status: ReviewStatus, reason?: RejectReason) => {
-    const credentialKeys = [...new Set(targets.map((finding) => finding.credentialKey))];
-    dispatch({ credentialKeys, reason, status, type: "setReview" });
-  };
-  const exportFindings = (format: "csv" | "json", findings: ReadonlyArray<Finding>) => {
-    const name = `trufflehog-findings-${timestampForFile()}.${format}`;
-    if (format === "csv") {
-      downloadText(name, toCsvExport(findings, state.reviews), "text/csv");
-    } else {
-      downloadText(name, toJsonExport(findings, state.reviews), "application/json");
-    }
   };
   const drill = (key: string) => {
     const { scope } = state.filters;
@@ -141,9 +184,17 @@ export default function App() {
     } else if (scope.repository === null) {
       setScope({ org: scope.org, repository: key });
     } else {
-      setFilters({ query: `${state.filters.query} file:${quote(key)}`.trim() });
+      const query = state.filters.query.trim();
+      const file = key === "" ? "-file:*" : `file:${quote(key)}`;
+      setFilters({ query: query === "" ? file : `(${query}) AND ${file}` });
       setTab("findings");
     }
+    // The drilled row goes away; keep keyboard focus on the scope it opened.
+    requestAnimationFrame(() => {
+      if (document.activeElement === document.body) {
+        document.querySelector(".scopebar .current")?.closest("button")?.focus();
+      }
+    });
   };
 
   const open = allFindings.find((finding) => finding.key === openKey) ?? null;
@@ -165,26 +216,29 @@ export default function App() {
 
   return (
     <div className={`app ${dragging ? "dragging" : ""}`}>
+      {state.files.length > 0 ? (
+        <a className="skip-link" href="#main">
+          Skip to search and results
+        </a>
+      ) : null}
       <AppBar
-        autosave={autosave}
         files={state.files}
         onFiles={addFiles}
         onNotChecked={onNotChecked}
+        onReport={exportReport}
+        onClear={() => {
+          dispatch({ type: "clear" });
+          notify("All files cleared from this page.");
+        }}
         onRemoveFile={(id) => dispatch({ id, type: "removeFile" })}
-        onReviewer={(reviewer) => dispatch({ reviewer, type: "setReviewer" })}
-        onSample={() => dispatch({ files: [sampleFile()], type: "addFiles" })}
+        onSample={addSample}
         onTab={setTab}
-        reviewer={state.reviewer}
-        session={{ ...sessionActions(state, dispatch, notify), setAutosave }}
         tab={tab}
       />
       {state.files.length === 0 ? (
-        <EmptyState
-          onFiles={addFiles}
-          onSample={() => dispatch({ files: [sampleFile()], type: "addFiles" })}
-        />
+        <EmptyState onFiles={addFiles} onSample={addSample} />
       ) : (
-        <main className="main">
+        <main className="main" id="main" tabIndex={-1}>
           <NotCheckedBanner files={state.files} onNotChecked={onNotChecked} />
           <SearchBar filters={state.filters} inputRef={searchRef} onChange={setFilters} />
           <FilterBar
@@ -193,15 +247,16 @@ export default function App() {
             filters={state.filters}
             onAddFacet={(key, value, only) => dispatch({ key, only, type: "toggleValue", value })}
             onClearFacet={(key) => setFilters({ [key]: [] })}
+            onClearSpread={() => setFilters({ spreadOnly: false })}
             onRemoveField={(index) => dispatch({ index, type: "removeFieldFilter" })}
             onReset={() => dispatch({ type: "resetFilters" })}
-            reviews={state.reviews}
+            onToggleTestFiles={(hideTestFiles) => setFilters({ hideTestFiles })}
           />
           <ScopeBar findings={unscoped} onScope={setScope} scope={state.filters.scope} />
           {tab === "overview" ? (
             <Overview
               filters={state.filters}
-              findings={filtered}
+              findings={findings}
               level={levelOf(state.filters.scope)}
               onDrill={drill}
               onRange={(start, end) =>
@@ -214,10 +269,14 @@ export default function App() {
               onTile={(next) => {
                 setFilters(next);
                 setTab("findings");
+                // The tile goes away with the Overview: keep focus on the view it opened.
+                requestAnimationFrame(() =>
+                  document.querySelector<HTMLElement>(".tabs [aria-current='page']")?.focus(),
+                );
               }}
               onToggle={(key, value) => dispatch({ key, type: "toggleValue", value })}
               onViewFindings={() => setTab("findings")}
-              reviews={state.reviews}
+              spread={spread}
             />
           ) : (
             <div className="findings-layout">
@@ -230,11 +289,11 @@ export default function App() {
                 byOccurrence={byOccurrence}
                 findings={filtered}
                 onByOccurrence={setByOccurrence}
-                onExport={exportFindings}
+                onExport={(format, rows) =>
+                  exportFindings(format, rows, byOccurrence ? "lines" : "findings")
+                }
                 onOpen={(finding) => setOpenKey(finding.key)}
                 onOrder={setOrder}
-                onReview={review}
-                reviews={state.reviews}
                 spread={spread}
               />
             </div>
@@ -245,23 +304,17 @@ export default function App() {
         <FindingDrawer
           finding={open}
           onClose={() => setOpenKey(null)}
-          onComment={(text) =>
-            dispatch({ credentialKey: open.credentialKey, text, type: "addComment" })
-          }
-          onDeleteComment={(commentId) =>
-            dispatch({ commentId, credentialKey: open.credentialKey, type: "deleteComment" })
-          }
           onFilter={(filter) => dispatch({ filter, type: "addFieldFilter" })}
+          hasNext={order.indexOf(open.key) < order.length - 1}
+          hasPrevious={order.indexOf(open.key) > 0}
           onNext={() => step(1)}
           onOpen={(finding) => setOpenKey(finding.key)}
           onPrevious={() => step(-1)}
-          onReview={(status, reason) => review([open], status, reason)}
           onScope={setScope}
           position={
             order.includes(open.key) ? `${order.indexOf(open.key) + 1} / ${order.length}` : ""
           }
           related={related}
-          review={state.reviews[open.credentialKey]}
         />
       ) : null}
       {dragging ? (
@@ -269,8 +322,20 @@ export default function App() {
       ) : null}
       <div aria-live="polite" className="toasts">
         {toasts.map((toast) => (
-          <div className={`toast ${toast.tone}`} key={toast.id}>
-            {toast.message}
+          <div
+            className={`toast ${toast.tone}`}
+            key={toast.id}
+            role={toast.tone === "error" ? "alert" : undefined}
+          >
+            <span>{toast.message}</span>
+            <button
+              aria-label="Dismiss"
+              className="toast-close"
+              onClick={() => setToasts((current) => current.filter((item) => item.id !== toast.id))}
+              type="button"
+            >
+              ×
+            </button>
           </div>
         ))}
       </div>

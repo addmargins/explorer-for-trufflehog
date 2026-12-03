@@ -1,6 +1,6 @@
 // Synchronous SHA-256 (FIPS 180-4). WebCrypto's digest is async, and keys are needed
 // while building findings in a render. Used for credential and finding keys, so that
-// exports and saved reviews carry no fast, short hash of a secret.
+// exports carry no fast, short hash of a secret.
 
 const roundConstants = Uint32Array.from([
   0x42_8a_2f_98, 0x71_37_44_91, 0xb5_c0_fb_cf, 0xe9_b5_db_a5, 0x39_56_c2_5b, 0x59_f1_11_f1,
@@ -85,7 +85,6 @@ const compress = (state: Array<number>) => {
   }
 };
 
-/** Hex SHA-256 of the UTF-8 bytes of `input`. */
 export const sha256 = (input: string): string => {
   const view = pad(encoder.encode(input));
   const state = [...initialState];

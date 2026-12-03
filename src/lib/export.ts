@@ -1,36 +1,20 @@
-import type { Finding, JsonObject, Review, Reviews } from "./types.ts";
+import type { Finding } from "./types.ts";
 
 // Exports hold only what the app holds: records whose secrets were masked on upload.
 
-const reviewJson = (review: Review | undefined): JsonObject => ({
-  comments: (review?.comments ?? [])
-    .filter((comment) => !comment.deleted)
-    .map((comment) => ({ at: comment.at, author: comment.author, text: comment.text })),
-  events: (review?.events ?? []).map((event) => ({
-    at: event.at,
-    by: event.by,
-    reason: event.reason ?? null,
-    status: event.status,
-  })),
-  reason: review?.reason ?? null,
-  status: review?.status ?? "open",
-  updatedAt: review?.updatedAt ?? null,
-  updatedBy: review?.updatedBy ?? null,
-});
-
 /**
- * Every occurrence of the given findings as a masked TruffleHog record, with the
- * review under `_explorer`. The file can be uploaded again and keeps its keys.
+ * Every occurrence of the given findings as a masked TruffleHog record, with this tool's
+ * keys under `_explorer`. The file can be uploaded again and keeps its keys.
  */
-export const toJsonExport = (findings: ReadonlyArray<Finding>, reviews: Reviews): string =>
+export const toJsonExport = (findings: ReadonlyArray<Finding>): string =>
   JSON.stringify(
     findings.flatMap((finding) =>
       finding.occurrences.map((occurrence) => ({
         ...occurrence.record,
         _explorer: {
           credentialKey: finding.credentialKey,
-          findingKey: finding.key,
-          review: reviewJson(reviews[finding.credentialKey]),
+          // In "every uploaded line" mode the row key is per line; export the finding key.
+          findingKey: finding.latest.findingKey,
           uploadedFile: occurrence.fileName,
           weakCredential: finding.weakCredential,
         },
@@ -45,25 +29,17 @@ const formulaStart = /^[\s　]*[=+\-@＝＋－＠]|^[\t\r]/;
 
 export const csvCell = (value: string): string => {
   const safe = formulaStart.test(value) ? `'${value}` : value;
-  return /[",\n\r]/.test(safe) ? `"${safe.replaceAll('"', '""')}"` : safe;
+  // Semicolons and tabs too: some locales split CSV on them, and an unquoted `a;=1+1`
+  // would put a formula in its own cell.
+  return /[",;\t\n\r]/.test(safe) ? `"${safe.replaceAll('"', '""')}"` : safe;
 };
 
 const isoOrEmpty = (time: number | null) => (time === null ? "" : new Date(time).toISOString());
 
-type Column = [header: string, value: (finding: Finding, review: Review | undefined) => string];
+type Column = [header: string, value: (finding: Finding) => string];
 
 const columns: Array<Column> = [
-  ["finding_key", (finding) => finding.key],
-  ["triage", (_finding, review) => review?.status ?? "open"],
-  ["reject_reason", (_finding, review) => review?.reason ?? ""],
-  [
-    "comments",
-    (_finding, review) =>
-      (review?.comments ?? [])
-        .filter((comment) => !comment.deleted)
-        .map((comment) => `${comment.author}: ${comment.text}`)
-        .join(" | "),
-  ],
+  ["finding_key", (finding) => finding.latest.findingKey],
   ["trufflehog_verification", (finding) => finding.verification],
   ["was_verified", (finding) => String(finding.wasVerified)],
   ["detector", (finding) => finding.detector],
@@ -85,8 +61,7 @@ const columns: Array<Column> = [
   ["link", (finding) => finding.link],
 ];
 
-/** One row per finding: summary columns, then every field path of the newest occurrence. */
-export const toCsvExport = (findings: ReadonlyArray<Finding>, reviews: Reviews): string => {
+export const toCsvExport = (findings: ReadonlyArray<Finding>): string => {
   const paths = new Set<string>();
   for (const finding of findings) {
     for (const path of Object.keys(finding.latest.fields)) {
@@ -96,16 +71,19 @@ export const toCsvExport = (findings: ReadonlyArray<Finding>, reviews: Reviews):
   const fieldPaths = [...paths].toSorted();
   const header = [...columns.map(([name]) => name), ...fieldPaths];
   const rows = findings.map((finding) => {
-    const review = reviews[finding.credentialKey];
-    const base = columns.map(([, value]) => value(finding, review));
+    const base = columns.map(([, value]) => value(finding));
     const rest = fieldPaths.map((path) => finding.latest.fields[path] ?? "");
     return [...base, ...rest].map(csvCell).join(",");
   });
-  return [header.map(csvCell).join(","), ...rows].join("\r\n");
+  // The byte order mark makes Excel read UTF-8, so "•" and non-English names are not garbled.
+  return `\uFEFF${[header.map(csvCell).join(","), ...rows].join("\r\n")}`;
 };
 
-export const downloadText = (name: string, text: string, type: string) => {
-  const url = URL.createObjectURL(new Blob([text], { type }));
+export const downloadText = (name: string, text: string, type: string) =>
+  downloadBlob(name, new Blob([text], { type }));
+
+export const downloadBlob = (name: string, blob: Blob) => {
+  const url = URL.createObjectURL(blob);
   const anchor = document.createElement("a");
   anchor.href = url;
   anchor.download = name;

@@ -1,10 +1,12 @@
 import { describe, expect, it } from "vite-plus/test";
+import { bounds } from "./collections.ts";
 import { csvCell, toCsvExport, toJsonExport } from "./export.ts";
 import { applyFilters } from "./filters.ts";
 import { sha256 } from "./hash.ts";
 import {
   buildOccurrences,
   groupFindings,
+  isTestPath,
   lacksVerification,
   parseRepoUrl,
   parseTimestamp,
@@ -12,10 +14,9 @@ import {
   unwrapSourceMetadata,
 } from "./normalize.ts";
 import { parseTruffleHogText } from "./parse.ts";
-import { parseQuery } from "./query.ts";
+import { compileQuery } from "./query.ts";
 import { maskSecret, stripUrlCredentials } from "./sanitize.ts";
 import { createSampleFile } from "./sample.ts";
-import { createSession, parseReviews, parseSession, serializeReviews } from "./session.ts";
 import { emptyFilters, type UploadedFile } from "./types.ts";
 
 // Invented values in the shape `trufflehog git|github ... --json` prints.
@@ -131,19 +132,7 @@ describe("secret protection", () => {
     expect(maskSecret("EXAM••••••••")).toBe("EXAM••••••••");
   });
 
-  it("masks again when a session or export is loaded", () => {
-    const session = createSession({
-      files: [
-        {
-          ...upload(line(gitResult)),
-          records: [{ credentialKey: "a".repeat(64), data: gitResult, weakCredential: false }],
-        },
-      ],
-      filters: emptyFilters,
-      reviewer: "",
-      reviews: {},
-    });
-    expect(JSON.stringify(parseSession(JSON.stringify(session)))).not.toContain(secret);
+  it("masks again when an export is loaded", () => {
     const reimport = parseTruffleHogText(
       JSON.stringify([{ ...gitResult, _explorer: { credentialKey: "b".repeat(64) } }]),
     );
@@ -160,8 +149,8 @@ describe("secret protection", () => {
 
   it("does not put secrets in exports", () => {
     const findings = findingsOf(upload(text));
-    expect(toJsonExport(findings, {})).not.toContain(secret);
-    expect(toCsvExport(findings, {})).not.toContain(secret);
+    expect(toJsonExport(findings)).not.toContain(secret);
+    expect(toCsvExport(findings)).not.toContain(secret);
   });
 
   it("strips URL credentials even when the password has / @ or :", () => {
@@ -178,6 +167,21 @@ describe("secret protection", () => {
     expect(stripUrlCredentials("login failed: password=Sup3rSecretValue!")).not.toContain(
       "Sup3rSecretValue",
     );
+    expect(stripUrlCredentials("Authorization: Bearer abcdefghijklmnop")).not.toContain(
+      "abcdefghijklmnop",
+    );
+    // A word such as "secret" in a path is not a key-value pair.
+    expect(stripUrlCredentials("deploy/k8s/secret.yaml")).toBe("deploy/k8s/secret.yaml");
+    expect(stripUrlCredentials("token rotation guide")).toBe("token rotation guide");
+    for (const text of [
+      "access_token=AbCdEfGh12345678",
+      "client_secret: AbCdEfGh12345678",
+      "private_token=AbCdEfGh12345678",
+      "key=AbCdEfGh12345678",
+      "Authorization: Basic AbCdEfGh12345678",
+    ]) {
+      expect(stripUrlCredentials(text)).not.toContain("AbCdEfGh12345678");
+    }
   });
 
   it("masks secrets outside Raw: VerificationError, ExtraData, lower-case keys", () => {
@@ -192,6 +196,13 @@ describe("secret protection", () => {
     expect(result).not.toContain("VERRPASSWORD77");
     expect(result).not.toContain("LOWERCASERAWSECRET123456");
     expect(result).toContain("howtorotate.com");
+  });
+
+  it("masks the raw secret wherever else it appears in the record", () => {
+    const record = { ...gitResult, VerificationError: `rejected credential ${secret} (401)` };
+    const result = JSON.stringify(parseTruffleHogText(JSON.stringify(record)));
+    expect(result).not.toContain(secret);
+    expect(result).toContain("(401)");
   });
 
   it("only links to http(s) without credentials", () => {
@@ -298,52 +309,88 @@ describe("hierarchy", () => {
 describe("search and filters", () => {
   const findings = findingsOf(upload(`${line(gitResult)}\n${line(githubResult)}`));
   const run = (query: string) =>
-    applyFilters(findings, { ...emptyFilters, query }, {}, Date.now()).map((item) => item.detector);
+    applyFilters(findings, { ...emptyFilters, query }, Date.now()).map((item) => item.detector);
 
-  it("parses field terms, quotes and negation", () => {
-    expect(parseQuery('aws -repo:"my repo" status:verified')).toEqual([
-      { field: null, negate: false, value: "aws" },
-      { field: "repo", negate: true, value: "my repo" },
-      { field: "status", negate: false, value: "verified" },
-    ]);
+  it("combines terms with AND, OR, NOT, - and parentheses", () => {
+    expect(run("")).toEqual(["AWS", "URI"]);
+    expect(run("readme")).toEqual(["URI"]);
+    expect(run("example readme")).toEqual(["URI"]);
+    expect(run("readme AND payments")).toEqual([]);
+    expect(run("readme OR payments")).toEqual(["AWS", "URI"]);
+    expect(run("NOT detector:aws")).toEqual(["URI"]);
+    expect(run("-detector:aws")).toEqual(["URI"]);
+    expect(run("(detector:aws OR decoder:base64) AND -status:verified")).toEqual(["URI"]);
+    expect(run("detector:aws OR decoder:base64 AND status:verified")).toEqual(["AWS"]);
   });
 
-  it("matches text, aliases, record paths and wildcards", () => {
-    expect(run("readme")).toEqual(["URI"]);
+  it("matches phrases, aliases, record paths and wildcards", () => {
+    expect(run('"timeout"')).toEqual(["URI"]);
+    expect(run('repo:"example-org/payments"')).toEqual(["AWS"]);
     expect(run("status:verified")).toEqual(["AWS"]);
-    expect(run("-detector:aws")).toEqual(["URI"]);
+    expect(run("status:verif")).toEqual([]);
+    expect(run("verified:true")).toEqual(["AWS"]);
     expect(run("visibility:private")).toEqual(["URI"]);
+    expect(run("Git.Commit:1111*")).toEqual(["AWS"]);
     expect(run("file:READ*")).toEqual(["URI"]);
+    expect(run("file:READ")).toEqual(["URI"]);
+    expect(run("file:READ?E.md")).toEqual(["URI"]);
+    expect(run("file:READ?.md")).toEqual([]);
     expect(run("redacted:exam*")).toEqual(["AWS"]);
+    expect(run("/read.e/")).toEqual(["URI"]);
+    expect(run("file:/^config/")).toEqual(["AWS"]);
+  });
+
+  it("checks that a field has a value and compares numbers", () => {
+    expect(run("verificationerror:*")).toEqual(["URI"]);
+    expect(run("-verificationerror:*")).toEqual(["AWS"]);
+    expect(run("line:[4 TO 10]")).toEqual(["AWS", "URI"]);
+    expect(run("line:{4 TO 10]")).toEqual(["URI"]);
+    expect(run("line:>4")).toEqual(["URI"]);
+    expect(run("line:<=4")).toEqual(["AWS"]);
+    expect(run("line:=10")).toEqual(["URI"]);
+    expect(run("commit:1111")).toEqual(["AWS"]);
+    expect(run("commit:01111")).toEqual([]);
+    expect(run("commit:0012")).toEqual([]);
+    expect(run("007")).toEqual(run('"007"'));
+    expect(run("000000000000")).toEqual(["AWS"]);
+  });
+
+  it("reports invalid queries and does not filter by them", () => {
+    for (const query of [
+      "detector:",
+      "(aws",
+      "AND",
+      "aws OR",
+      "file:a/b",
+      "line:>abc",
+      "file:/[/",
+    ]) {
+      expect(compileQuery(query)).toHaveProperty("error");
+      expect(run(query)).toEqual(["AWS", "URI"]);
+    }
+    expect(compileQuery("(aws")).toEqual({ error: "Invalid query: incomplete" });
+    expect(compileQuery("file:a/b")).toEqual({ error: "Invalid query: syntax error at column 7" });
+    expect(compileQuery("a".repeat(501))).toEqual({ error: "Query too long" });
   });
 
   it("cannot find a secret by its hidden part", () => {
     expect(run(secret.slice(10, 20).toLowerCase())).toEqual([]);
+    expect(run(`SecretParts.secret:*${secret.slice(10, 20)}*`)).toEqual([]);
   });
 
-  it("filters by scope and review", () => {
+  it("filters by scope and verification", () => {
     const scoped = applyFilters(
       findings,
       {
         ...emptyFilters,
         scope: { org: "github.com/example-org", repository: "github.com/example-org/web" },
       },
-      {},
       0,
     );
     expect(scoped.map((item) => item.detector)).toEqual(["URI"]);
-    const key = findings[0]?.credentialKey ?? "";
-    const reviews = {
-      [key]: {
-        comments: [],
-        events: [],
-        status: "rejected" as const,
-        updatedAt: "",
-        updatedBy: "",
-      },
-    };
-    expect(applyFilters(findings, { ...emptyFilters, review: ["open"] }, reviews, 0)).toHaveLength(
-      1,
+    const verified = findings.filter((item) => item.verification === "verified");
+    expect(applyFilters(findings, { ...emptyFilters, verification: ["verified"] }, 0)).toHaveLength(
+      verified.length,
     );
   });
 
@@ -357,44 +404,113 @@ describe("search and filters", () => {
         }),
       ),
     );
-    expect(applyFilters(undated, { ...emptyFilters, ...range }, {}, 0)).toHaveLength(1);
+    expect(applyFilters(undated, { ...emptyFilters, ...range }, 0)).toHaveLength(1);
     expect(
-      applyFilters(undated, { ...emptyFilters, ...range, includeUndated: false }, {}, 0),
+      applyFilters(undated, { ...emptyFilters, ...range, includeUndated: false }, 0),
     ).toHaveLength(0);
   });
 });
 
-describe("export and session", () => {
+describe("test files", () => {
+  it("guesses test files from the path", () => {
+    for (const file of [
+      "src/a.test.ts",
+      "src/a.spec.js",
+      "src/__tests__/x.js",
+      "pkg/foo_test.go",
+      "tests/fixtures/k.py",
+      "app/test_models.py",
+      "conftest.py",
+      "spec/models/user_spec.rb",
+      "src/test/java/FooTest.java",
+      "app/src/main/FooIT.kt",
+      "src/FooSpec.groovy",
+      "App/FooTests.swift",
+      "Api.UnitTests/Settings.cs",
+      "internal/testdata/key.pem",
+      "src/__tests__/data.json",
+      "test/setup-test.js",
+      String.raw`src\__mocks__\api.ts`,
+    ]) {
+      expect([file, isTestPath(file, "Git")]).toEqual([file, true]);
+    }
+    for (const file of [
+      "",
+      "src/app.ts",
+      "src/contest/a.ts",
+      "src/Contest.java",
+      "src/latest.ts",
+      "src/attest.py",
+      ".env.test",
+      "cypress.env.json",
+      "src/testing/helpers.ts",
+      "config.test.json",
+      "docker-compose.test.yml",
+      "charts/app/values-test.yaml",
+      "src/main/resources/application-test.yml",
+      "k8s/overlays/test/secrets.env",
+      "tests/fixtures/aws.json",
+      "specs/openapi.yaml",
+      "api.spec.yaml",
+      "e2e/auth.setup.ts",
+      "src/mock/api.ts",
+      "deploy/deployment-spec.ts",
+      "src/a.tests.ts",
+      "src/PodSpec.java",
+      "src/AuditIT.cs",
+    ]) {
+      expect([file, isTestPath(file, "Git")]).toEqual([file, false]);
+    }
+    expect(isTestPath("/home/ci/tests/repo/src/app.ts", "Filesystem")).toBe(false);
+    expect(isTestPath("/home/ci/repo/src/app.test.ts", "Filesystem")).toBe(true);
+  });
+
+  it("searches and hides test files but keeps verified ones", () => {
+    const inTest = (result: typeof gitResult | typeof githubResult, file: string) => ({
+      ...result,
+      SourceMetadata: {
+        Data: Object.fromEntries(
+          Object.entries(result.SourceMetadata.Data).map(([kind, data]) => [
+            kind,
+            { ...data, file },
+          ]),
+        ),
+      },
+    });
+    const findings = findingsOf(
+      upload(
+        [
+          line(inTest(gitResult, "src/a.test.ts")),
+          line(inTest(githubResult, "tests/fixture.py")),
+          line(githubResult),
+        ].join("\n"),
+      ),
+    );
+    const files = (filters: Partial<typeof emptyFilters>) =>
+      applyFilters(findings, { ...emptyFilters, ...filters }, 0).map((item) => item.file);
+    expect(files({ query: "test:true" })).toEqual(["src/a.test.ts", "tests/fixture.py"]);
+    expect(files({ query: "-test:true" })).toEqual(["README.md"]);
+    expect(files({ hideTestFiles: true })).toEqual(["src/a.test.ts", "README.md"]);
+  });
+});
+
+describe("export", () => {
   it("neutralizes spreadsheet formulas", () => {
     expect(csvCell("=1+1")).toBe("'=1+1");
     expect(csvCell("  @SUM(A1)")).toBe("'  @SUM(A1)");
     expect(csvCell("＝1")).toBe("'＝1");
     expect(csvCell("plain")).toBe("plain");
+    expect(csvCell("a;=1+1")).toBe('"a;=1+1"');
+    expect(csvCell("a\t=1+1")).toBe('"a\t=1+1"');
   });
 
-  it("round-trips a session and a reviews file", () => {
-    const file = upload(line(gitResult));
-    const key = sha256("x");
-    const reviews = {
-      [key]: {
-        comments: [],
-        events: [],
-        status: "confirmed" as const,
-        updatedAt: "t",
-        updatedBy: "dana",
-      },
-    };
-    const session = createSession({
-      files: [file],
-      filters: { ...emptyFilters, query: "aws" },
-      reviewer: "dana",
-      reviews,
-    });
-    const restored = parseSession(JSON.stringify(session));
-    expect(restored.files[0]?.records).toEqual(file.records);
-    expect(restored.filters.query).toBe("aws");
-    expect(parseReviews(serializeReviews(reviews))[key]?.status).toBe("confirmed");
-    expect(() => parseSession("{}")).toThrow("not a TruffleHog Explorer session");
+  it("marks CSV as UTF-8, keeps finding keys per line and counts file lines", () => {
+    const file = upload(`${logLine}\n${line(gitResult)}\n${line(gitResult)}`);
+    const lines = groupFindings(buildOccurrences([file]), true);
+    const [finding] = findingsOf(file);
+    expect(toCsvExport(lines).startsWith("\uFEFFfinding_key,")).toBe(true);
+    expect(toCsvExport(lines)).toContain(finding?.key);
+    expect(lines.map((item) => item.latest.fileLine)).toEqual([2, 3]);
   });
 
   it("hashes with SHA-256", () => {
@@ -411,6 +527,13 @@ describe("scans without verification", () => {
     expect(lacksVerification(checked.records)).toBe(false);
     const file = { ...upload(line({ ...gitResult, Verified: false })), notChecked: true };
     expect(findingsOf(file)[0]?.verification).toBe("not_checked");
+    const live = { ...upload(line(gitResult)), notChecked: true };
+    expect(findingsOf(live)[0]?.verification).toBe("verified");
+    const later = {
+      ...upload(line(gitResult), "rescan.json", "2025-01-01T00:00:00.000Z"),
+      notChecked: true,
+    };
+    expect(findingsOf(upload(line(gitResult)), later)[0]?.verification).toBe("verified");
   });
 });
 
@@ -420,5 +543,34 @@ describe("sample data", () => {
     expect(result.records.length).toBeGreaterThan(60);
     expect(result.errors).toEqual([]);
     expect(result.skipped).toBe(1);
+  });
+});
+
+describe("bounds", () => {
+  it("handles more values than fit in a spread call", () => {
+    const values = Array.from({ length: 300_000 }, (_, index) => (index % 7 === 0 ? null : index));
+    expect(bounds(values)).toEqual([1, 299_998]);
+    expect(bounds([null])).toEqual([null, null]);
+  });
+});
+
+describe("repository and organization scans", () => {
+  it("count the same secret at the same place once", () => {
+    const metadata = {
+      commit: "abc",
+      file: ".env",
+      line: 3,
+      repository: "https://github.com/acme/api.git",
+    };
+    const result = { DetectorName: "Github", DetectorType: 8, Raw: `ghp_${"x".repeat(36)}` };
+    const repoScan = upload(
+      line({ ...result, SourceMetadata: { Data: { Git: metadata } }, SourceType: 16 }),
+    );
+    const orgScan = upload(
+      line({ ...result, SourceMetadata: { Data: { Github: metadata } }, SourceType: 7 }),
+    );
+    const found = groupFindings(buildOccurrences([repoScan, { ...orgScan, id: "org" }]));
+    expect(found).toHaveLength(1);
+    expect(found[0]?.occurrences).toHaveLength(2);
   });
 });

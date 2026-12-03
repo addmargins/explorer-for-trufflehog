@@ -1,6 +1,5 @@
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
 
-/** A button with a popover that closes on outside click or Escape. */
 export const Popover = ({
   align = "left",
   button,
@@ -9,13 +8,55 @@ export const Popover = ({
   label,
 }: {
   button: ReactNode;
-  label: string;
+  /** Only for a button without visible text: otherwise its text is the name people see and say. */
+  label?: string;
   children: (close: () => void) => ReactNode;
   align?: "left" | "right";
   className?: string;
 }) => {
   const [open, setOpen] = useState(false);
   const root = useRef<HTMLDivElement>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const panel = useRef<HTMLDivElement>(null);
+  const wasOpen = useRef(false);
+
+  // After Esc or a choice, focus would fall back to the page: return it to the button.
+  useEffect(() => {
+    const focused = document.activeElement;
+    if (
+      wasOpen.current &&
+      !open &&
+      (focused === document.body || root.current?.contains(focused))
+    ) {
+      trigger.current?.focus();
+    }
+    wasOpen.current = open;
+  }, [open]);
+
+  // Keep the panel on screen when its button sits near an edge, as on narrow windows.
+  useLayoutEffect(() => {
+    const element = panel.current;
+    if (!element) {
+      return;
+    }
+    const place = () => {
+      // Move the box itself: a transform would still widen the page by the panel's old position.
+      const side = align === "left" ? "left" : "right";
+      element.style[side] = "";
+      element.style.width = "";
+      const { left, right, top, width } = element.getBoundingClientRect();
+      const gutter = 8;
+      // Scroll inside the panel rather than past the window's bottom edge; keep a usable height.
+      element.style.maxHeight = `${Math.max(200, window.innerHeight - top - gutter)}px`;
+      const shift = left < gutter ? gutter - left : Math.min(0, window.innerWidth - gutter - right);
+      // Fix the width first: a moved absolute box would otherwise grow into the space it gains.
+      element.style.width = `${width}px`;
+      element.style[side] = `${align === "left" ? shift : -shift}px`;
+    };
+    place();
+    window.addEventListener("resize", place);
+    return () => window.removeEventListener("resize", place);
+  }, [align, open]);
 
   useEffect(() => {
     if (!open) {
@@ -40,19 +81,31 @@ export const Popover = ({
   }, [open]);
 
   return (
-    <div className={`popover ${className}`} ref={root}>
+    <div
+      className={`popover ${className}`}
+      onBlur={(event) => {
+        // Only when focus moves to another control: clicking text inside the panel blurs to nothing.
+        if (open && event.relatedTarget && !root.current?.contains(event.relatedTarget)) {
+          setOpen(false);
+        }
+      }}
+      ref={root}
+    >
       <button
         aria-expanded={open}
         aria-haspopup="true"
         aria-label={label}
         className="popover-button"
         onClick={() => setOpen((value) => !value)}
+        ref={trigger}
         type="button"
       >
         {button}
       </button>
       {open ? (
-        <div className={`popover-panel align-${align}`}>{children(() => setOpen(false))}</div>
+        <div className={`popover-panel align-${align}`} ref={panel}>
+          {children(() => setOpen(false))}
+        </div>
       ) : null}
     </div>
   );
@@ -66,7 +119,6 @@ export interface Option {
 
 const maxShown = 200;
 
-/** Facet dropdown: searchable, with counts, multi-select. */
 export const MultiSelect = ({
   label,
   onClear,
@@ -99,12 +151,11 @@ export const MultiSelect = ({
           <span className="facet-label">{label}</span>
           <span className={`facet-value ${selected.length > 0 ? "active" : ""}`}>{summary}</span>
           <span aria-hidden="true" className="caret">
-            ▾
+            <span aria-hidden="true">▾</span>
           </span>
         </>
       }
       className="facet"
-      label={`${label} filter`}
     >
       {() => (
         <div className="multiselect">
@@ -140,6 +191,14 @@ export const MultiSelect = ({
                   <span className="option-label">{option.label || "(empty)"}</span>
                   <span className="option-count">{option.count.toLocaleString()}</span>
                 </label>
+                <button
+                  aria-label={`Only ${option.label || "(empty)"}`}
+                  className="option-only"
+                  onClick={() => onToggle(option.value, true)}
+                  type="button"
+                >
+                  Only
+                </button>
               </li>
             ))}
             {visible.length === 0 ? <li className="empty">No values</li> : null}

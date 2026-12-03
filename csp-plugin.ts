@@ -24,10 +24,13 @@ export const contentSecurityPolicy = (): Plugin => ({
       const hashes = [...html.matchAll(scriptPattern)].map(([, source]) => hashOf(source ?? ""));
       const policy = [
         "default-src 'none'",
-        `script-src ${hashes.join(" ")}`,
+        // 'wasm-unsafe-eval' lets the PDF layout engine (WebAssembly) compile. It does not
+        // allow eval() or new Function() for JavaScript.
+        `script-src ${hashes.join(" ")} 'wasm-unsafe-eval'`,
         "style-src 'unsafe-inline'",
         "img-src data:",
-        "connect-src 'none'",
+        // data: only: the PDF engine fetches its inlined WebAssembly. It reaches no server.
+        "connect-src data:",
         "font-src 'none'",
         "object-src 'none'",
         "base-uri 'none'",

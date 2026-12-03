@@ -5,10 +5,9 @@ import {
   useTable,
 } from "@tanstack/react-table";
 import { useEffect, useMemo, useState } from "react";
-import { rejectReasonLabels } from "../lib/enums.ts";
-import type { Finding, RejectReason, ReviewStatus, Reviews } from "../lib/types.ts";
-import { formatDate, formatNumber, ReviewBadge, VerificationBadge } from "./common.tsx";
-import { DataTable, Pagination } from "./DataTable.tsx";
+import type { Finding } from "../lib/types.ts";
+import { formatDate, formatNumber, plural, VerificationBadge } from "./common.tsx";
+import { DataTable, Pagination } from "./data-table.tsx";
 import { features, type Features } from "./table-features.ts";
 
 export type Spread = Map<string, { findings: number; repositories: Set<string> }>;
@@ -23,9 +22,8 @@ const CellPath = ({ value }: { value: string }) => (
 );
 
 const verificationRank = { not_checked: 0, unknown: 2, unverified: 1, verified: 3 };
-const reviewRank = { confirmed: 2, open: 3, rejected: 0, revoked: 1 };
 
-const buildColumns = (reviews: Reviews, spread: Spread) =>
+const buildColumns = (spread: Spread) =>
   helper.columns([
     helper.display({
       cell: ({ row }) => (
@@ -55,16 +53,15 @@ const buildColumns = (reviews: Reviews, spread: Spread) =>
       sortFn: (a, b) =>
         verificationRank[a.original.verification] - verificationRank[b.original.verification],
     }),
-    helper.accessor((finding) => reviews[finding.credentialKey]?.status ?? "open", {
-      cell: (info) => <ReviewBadge status={info.getValue()} />,
-      header: "Triage",
-      id: "triage",
-      sortFn: (a, b) =>
-        reviewRank[reviews[a.original.credentialKey]?.status ?? "open"] -
-        reviewRank[reviews[b.original.credentialKey]?.status ?? "open"],
-    }),
     helper.accessor("detector", { header: "Detector" }),
-    helper.accessor("orgName", { header: "Organization" }),
+    helper.accessor("orgName", {
+      cell: (info) => (
+        <span className="cell-org" title={info.getValue()}>
+          {info.getValue()}
+        </span>
+      ),
+      header: "Organization",
+    }),
     helper.accessor("repository", {
       cell: (info) => <CellPath value={info.getValue()} />,
       header: "Repository / location",
@@ -72,7 +69,19 @@ const buildColumns = (reviews: Reviews, spread: Spread) =>
     helper.accessor(
       (finding) => `${finding.file}${finding.line === null ? "" : `:${finding.line}`}`,
       {
-        cell: (info) => <CellPath value={info.getValue()} />,
+        cell: (info) => (
+          <span className="cell-file">
+            <CellPath value={info.getValue()} />
+            {info.row.original.testFile && (
+              <span
+                className="badge test-file"
+                title="Path follows a test framework's default layout"
+              >
+                Test
+              </span>
+            )}
+          </span>
+        ),
         header: "File : line",
         id: "file",
       },
@@ -101,7 +110,12 @@ const buildColumns = (reviews: Reviews, spread: Spread) =>
       id: "spread",
     }),
     helper.accessor((finding) => finding.occurrences.length, {
-      header: "×",
+      header: () => (
+        <span title="Occurrences">
+          <span aria-hidden="true">×</span>
+          <span className="sr-only">Occurrences</span>
+        </span>
+      ),
       id: "occurrences",
     }),
     helper.accessor("lastSeen", {
@@ -111,56 +125,6 @@ const buildColumns = (reviews: Reviews, spread: Spread) =>
     }),
   ]);
 
-const BulkBar = ({
-  count,
-  onClear,
-  onReview,
-}: {
-  count: number;
-  onReview: (status: ReviewStatus, reason?: RejectReason) => void;
-  onClear: () => void;
-}) => {
-  const [reason, setReason] = useState<RejectReason>("test_data");
-  return (
-    <div className="bulkbar">
-      <strong>{formatNumber(count)} selected</strong>
-      <button className="action-verify" onClick={() => onReview("confirmed")} type="button">
-        Verify
-      </button>
-      <span className="reject-group">
-        <button
-          className="action-reject"
-          onClick={() => onReview("rejected", reason)}
-          type="button"
-        >
-          Reject
-        </button>
-        <select
-          aria-label="Reject reason"
-          onChange={(event) => setReason(event.target.value as RejectReason)}
-          value={reason}
-        >
-          {Object.entries(rejectReasonLabels).map(([value, label]) => (
-            <option key={value} value={value}>
-              {label}
-            </option>
-          ))}
-        </select>
-      </span>
-      <button onClick={() => onReview("revoked")} type="button">
-        Mark revoked
-      </button>
-      <button onClick={() => onReview("open")} type="button">
-        Reopen
-      </button>
-      <button className="link-button" onClick={onClear} type="button">
-        Clear selection
-      </button>
-      <span className="muted">Applies to every location of each selected secret.</span>
-    </div>
-  );
-};
-
 export const FindingsTable = ({
   activeKey,
   byOccurrence,
@@ -169,28 +133,23 @@ export const FindingsTable = ({
   onExport,
   onOpen,
   onOrder,
-  onReview,
-  reviews,
   spread,
 }: {
   findings: ReadonlyArray<Finding>;
-  reviews: Reviews;
   spread: Spread;
   activeKey: string | null;
   byOccurrence: boolean;
   onByOccurrence: (value: boolean) => void;
   onOpen: (finding: Finding) => void;
-  /** Reports the sorted order, for next/previous in the detail panel. */
   onOrder: (keys: Array<string>) => void;
-  onReview: (findings: ReadonlyArray<Finding>, status: ReviewStatus, reason?: RejectReason) => void;
   onExport: (format: "csv" | "json", findings: ReadonlyArray<Finding>) => void;
 }) => {
   const [sorting, setSorting] = useState<SortingState>([
     { desc: true, id: "verification" },
-    { desc: true, id: "triage" },
+    { desc: true, id: "spread" },
   ]);
   const [rowSelection, setRowSelection] = useState<RowSelectionState>({});
-  const columns = useMemo(() => buildColumns(reviews, spread), [reviews, spread]);
+  const columns = useMemo(() => buildColumns(spread), [spread]);
   const data = useMemo(() => [...findings], [findings]);
   const table = useTable({
     autoResetPageIndex: true,
@@ -217,6 +176,7 @@ export const FindingsTable = ({
       <div className="table-toolbar">
         <div className="segmented" role="group" aria-label="Row unit">
           <button
+            aria-pressed={!byOccurrence}
             className={byOccurrence ? "" : "current"}
             onClick={() => onByOccurrence(false)}
             type="button"
@@ -224,6 +184,7 @@ export const FindingsTable = ({
             Findings
           </button>
           <button
+            aria-pressed={byOccurrence}
             className={byOccurrence ? "current" : ""}
             onClick={() => onByOccurrence(true)}
             type="button"
@@ -231,7 +192,9 @@ export const FindingsTable = ({
             Every uploaded line
           </button>
         </div>
-        <span className="muted">{formatNumber(findings.length)} rows</span>
+        <span className="muted" role="status">
+          {plural(findings.length, "row")}
+        </span>
         <span className="spacer" />
         <span className="muted">
           Export {selected.length > 0 ? `${selected.length} selected` : "all rows"}:
@@ -244,11 +207,13 @@ export const FindingsTable = ({
         </button>
       </div>
       {selected.length > 0 ? (
-        <BulkBar
-          count={selected.length}
-          onClear={() => setRowSelection({})}
-          onReview={(status, reason) => onReview(selected, status, reason)}
-        />
+        <div className="bulkbar">
+          <strong>{formatNumber(selected.length)} selected</strong>
+          <span className="muted">for export</span>
+          <button className="link-button" onClick={() => setRowSelection({})} type="button">
+            Clear selection
+          </button>
+        </div>
       ) : null}
       <DataTable activeId={activeKey} onRowClick={onOpen} table={table} />
       <Pagination table={table} />

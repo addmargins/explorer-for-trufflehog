@@ -10,7 +10,6 @@ import {
   tableFeatures,
 } from "@tanstack/react-table";
 
-/** TanStack Table v9 features shared by every table in the app. */
 export const features = tableFeatures({
   rowPaginationFeature,
   rowSelectionFeature,

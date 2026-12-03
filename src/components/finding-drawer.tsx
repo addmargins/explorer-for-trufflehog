@@ -1,17 +1,7 @@
-import { type ReactNode, useEffect, useState } from "react";
-import { rejectReasonLabels, reviewLabels } from "../lib/enums.ts";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { flattenRecord } from "../lib/normalize.ts";
-import type {
-  FieldFilter,
-  Finding,
-  Json,
-  Occurrence,
-  RejectReason,
-  Review,
-  ReviewStatus,
-  Scope,
-} from "../lib/types.ts";
-import { ExternalLink, formatDate, ReviewBadge, VerificationBadge } from "./common.tsx";
+import type { FieldFilter, Finding, Json, Occurrence, Scope } from "../lib/types.ts";
+import { ExternalLink, formatDate, VerificationBadge } from "./common.tsx";
 
 type AddFilter = (filter: FieldFilter) => void;
 
@@ -57,7 +47,6 @@ const Section = ({ children, title }: { title: string; children: ReactNode }) =>
   </section>
 );
 
-/** Key/values from a flattened object, each one filterable by its full record path. */
 const FlatRows = ({
   onFilter,
   prefix,
@@ -90,130 +79,6 @@ const FlatRows = ({
   );
 };
 
-const ReviewPanel = ({
-  onComment,
-  onDeleteComment,
-  onReview,
-  review,
-  sharedWith,
-}: {
-  review: Review | undefined;
-  sharedWith: number;
-  onReview: (status: ReviewStatus, reason?: RejectReason) => void;
-  onComment: (text: string) => void;
-  onDeleteComment: (id: string) => void;
-}) => {
-  const [reason, setReason] = useState<RejectReason>(review?.reason ?? "test_data");
-  const [text, setText] = useState("");
-  const status = review?.status ?? "open";
-  const comments = (review?.comments ?? []).filter((comment) => !comment.deleted);
-  return (
-    <section className="drawer-section review-panel">
-      <h3>
-        Triage <ReviewBadge status={status} />
-        {review?.reason && status === "rejected" ? (
-          <span className="muted"> · {rejectReasonLabels[review.reason]}</span>
-        ) : null}
-      </h3>
-      {sharedWith > 1 ? (
-        <p className="hint">
-          This secret was found at {sharedWith} locations. The verdict applies to all of them.
-        </p>
-      ) : null}
-      <div className="review-actions">
-        <button
-          className="action-verify"
-          disabled={status === "confirmed"}
-          onClick={() => onReview("confirmed")}
-          type="button"
-        >
-          Verify
-        </button>
-        <span className="reject-group">
-          <button
-            className="action-reject"
-            onClick={() => onReview("rejected", reason)}
-            type="button"
-          >
-            Reject
-          </button>
-          <select
-            aria-label="Reject reason"
-            onChange={(event) => setReason(event.target.value as RejectReason)}
-            value={reason}
-          >
-            {Object.entries(rejectReasonLabels).map(([value, label]) => (
-              <option key={value} value={value}>
-                {label}
-              </option>
-            ))}
-          </select>
-        </span>
-        <button disabled={status === "revoked"} onClick={() => onReview("revoked")} type="button">
-          Mark revoked
-        </button>
-        <button disabled={status === "open"} onClick={() => onReview("open")} type="button">
-          Reopen
-        </button>
-      </div>
-      <form
-        className="comment-form"
-        onSubmit={(event) => {
-          event.preventDefault();
-          if (text.trim() !== "") {
-            onComment(text.trim());
-            setText("");
-          }
-        }}
-      >
-        <textarea
-          aria-label="Comment"
-          maxLength={10_000}
-          onChange={(event) => setText(event.target.value)}
-          placeholder="Add a comment: why, who owns it, ticket link… (never paste the secret)"
-          rows={2}
-          value={text}
-        />
-        <button className="primary" disabled={text.trim() === ""} type="submit">
-          Comment
-        </button>
-      </form>
-      <ul className="comments">
-        {comments.map((comment) => (
-          <li key={comment.id}>
-            <div className="comment-meta">
-              <strong>{comment.author}</strong>{" "}
-              <span className="muted">{formatDate(Date.parse(comment.at))}</span>
-              <button
-                className="link-button"
-                onClick={() => onDeleteComment(comment.id)}
-                type="button"
-              >
-                Delete
-              </button>
-            </div>
-            <p>{comment.text}</p>
-          </li>
-        ))}
-      </ul>
-      {review && review.events.length > 0 ? (
-        <details className="history">
-          <summary>History ({review.events.length})</summary>
-          <ol>
-            {review.events.toReversed().map((event) => (
-              <li key={`${event.at}-${event.status}`}>
-                {formatDate(Date.parse(event.at))} · <strong>{event.by}</strong> →{" "}
-                {reviewLabels[event.status]}
-                {event.reason ? ` (${rejectReasonLabels[event.reason]})` : ""}
-              </li>
-            ))}
-          </ol>
-        </details>
-      ) : null}
-    </section>
-  );
-};
-
 const OccurrenceList = ({ occurrences }: { occurrences: ReadonlyArray<Occurrence> }) => (
   <section className="drawer-section">
     <h3>Occurrences ({occurrences.length})</h3>
@@ -231,7 +96,7 @@ const OccurrenceList = ({ occurrences }: { occurrences: ReadonlyArray<Occurrence
         {occurrences.map((item) => (
           <tr key={item.id}>
             <td>{item.fileName}</td>
-            <td className="num">{item.index + 1}</td>
+            <td className="num">{item.fileLine}</td>
             <td className="mono">{item.commit.slice(0, 12) || "—"}</td>
             <td>{formatDate(item.timestamp)}</td>
             <td>
@@ -300,7 +165,7 @@ const SecretSection = ({ finding, onFilter }: { finding: Finding; onFilter: AddF
           value={
             <span
               className="mono small"
-              title="SHA-256 of detector + secret, used to group locations and keep reviews"
+              title="SHA-256 of detector + secret, used to group the locations of one secret"
             >
               {finding.credentialKey.slice(0, 16)}…
               {finding.weakCredential ? " (from Redacted only)" : ""}
@@ -403,21 +268,20 @@ const DetailSections = ({ finding, onFilter }: { finding: Finding; onFilter: Add
 
 export const FindingDrawer = ({
   finding,
+  hasNext,
+  hasPrevious,
   onClose,
-  onComment,
-  onDeleteComment,
   onFilter,
   onNext,
   onOpen,
   onPrevious,
-  onReview,
   onScope,
   position,
   related,
-  review,
 }: {
   finding: Finding;
-  review: Review | undefined;
+  hasNext: boolean;
+  hasPrevious: boolean;
   related: ReadonlyArray<Finding>;
   position: string;
   onClose: () => void;
@@ -426,11 +290,24 @@ export const FindingDrawer = ({
   onOpen: (finding: Finding) => void;
   onScope: (scope: Scope) => void;
   onFilter: AddFilter;
-  onReview: (status: ReviewStatus, reason?: RejectReason) => void;
-  onComment: (text: string) => void;
-  onDeleteComment: (id: string) => void;
 }) => {
   const [showJson, setShowJson] = useState(false);
+  const heading = useRef<HTMLHeadingElement>(null);
+
+  // Move focus into the drawer, and back to where it was (usually the table row) on close.
+  useEffect(() => {
+    const previous = document.activeElement as HTMLElement | null;
+    heading.current?.focus();
+    return () => previous?.focus();
+  }, []);
+
+  // j/k swap the finding in place: move focus to the new heading so it is announced.
+  useEffect(() => {
+    if (document.activeElement === heading.current) {
+      heading.current?.blur();
+      heading.current?.focus();
+    }
+  }, [finding.key]);
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -451,7 +328,34 @@ export const FindingDrawer = ({
   }, [onClose, onNext, onPrevious]);
 
   return (
-    <aside aria-label="Finding details" className="drawer">
+    <aside
+      aria-labelledby="drawer-title"
+      className="drawer"
+      // The drawer covers the page (all of it on small screens): keep Tab inside, Esc leaves.
+      onKeyDown={(event) => {
+        if (event.key !== "Tab") {
+          return;
+        }
+        const focusable = [
+          ...event.currentTarget.querySelectorAll<HTMLElement>(
+            "a[href], button:not(:disabled), input, select, textarea, [tabindex='0']",
+          ),
+        ];
+        const first = focusable[0];
+        const last = focusable.at(-1);
+        if (
+          event.shiftKey &&
+          (document.activeElement === first || document.activeElement === heading.current)
+        ) {
+          event.preventDefault();
+          last?.focus();
+        } else if (!event.shiftKey && document.activeElement === last) {
+          event.preventDefault();
+          first?.focus();
+        }
+      }}
+      role="dialog"
+    >
       <header className="drawer-header">
         <nav aria-label="Finding location" className="drawer-crumbs">
           <button
@@ -476,12 +380,14 @@ export const FindingDrawer = ({
           </span>
         </nav>
         <div className="drawer-title">
-          <h2>{finding.detector}</h2>
+          <h2 id="drawer-title" ref={heading} tabIndex={-1}>
+            {finding.detector}
+          </h2>
           <VerificationBadge status={finding.verification} wasVerified={finding.wasVerified} />
-          <ReviewBadge status={review?.status ?? "open"} />
           <span className="spacer" />
           <span className="muted">{position}</span>
           <button
+            aria-disabled={!hasPrevious}
             aria-label="Previous finding (k)"
             onClick={onPrevious}
             title="Previous (k)"
@@ -489,7 +395,13 @@ export const FindingDrawer = ({
           >
             ‹
           </button>
-          <button aria-label="Next finding (j)" onClick={onNext} title="Next (j)" type="button">
+          <button
+            aria-disabled={!hasNext}
+            aria-label="Next finding (j)"
+            onClick={onNext}
+            title="Next (j)"
+            type="button"
+          >
             ›
           </button>
           <button aria-label="Close (Esc)" onClick={onClose} title="Close (Esc)" type="button">
@@ -498,14 +410,6 @@ export const FindingDrawer = ({
         </div>
       </header>
       <div className="drawer-body">
-        <ReviewPanel
-          key={finding.credentialKey}
-          onComment={onComment}
-          onDeleteComment={onDeleteComment}
-          onReview={onReview}
-          review={review}
-          sharedWith={related.length + 1}
-        />
         <DetailSections finding={finding} onFilter={onFilter} />
         <SecretSection finding={finding} onFilter={onFilter} />
         <RelatedList onOpen={onOpen} related={related} />

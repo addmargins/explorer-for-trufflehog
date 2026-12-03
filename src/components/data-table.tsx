@@ -8,21 +8,18 @@ const ariaSort = (sorted: false | "asc" | "desc") => {
   return sorted === "desc" ? "descending" : undefined;
 };
 
-/** Renders a TanStack table with sortable headers, Splunk-style. */
 export const DataTable = <Row extends RowData>({
   activeId,
-  className = "",
   onRowClick,
   table,
 }: {
   table: ReactTable<Features, Row>;
   onRowClick?: (row: Row) => void;
   activeId?: string | null;
-  className?: string;
 }) => {
   const rows = table.getRowModel().rows;
   return (
-    <div className={`table-wrap ${className}`}>
+    <div className="table-wrap">
       <table className="data-table">
         <thead>
           {table.getHeaderGroups().map((group) => (
@@ -64,6 +61,20 @@ export const DataTable = <Row extends RowData>({
               ].join(" ")}
               key={row.id}
               onClick={onRowClick ? () => onRowClick(row.original) : undefined}
+              onKeyDown={
+                onRowClick
+                  ? (event) => {
+                      if (
+                        event.target === event.currentTarget &&
+                        (event.key === "Enter" || event.key === " ")
+                      ) {
+                        event.preventDefault();
+                        onRowClick(row.original);
+                      }
+                    }
+                  : undefined
+              }
+              tabIndex={onRowClick ? 0 : undefined}
             >
               {row.getAllCells().map((cell) => (
                 <td className={`col-${cell.column.id}`} key={cell.id}>
@@ -112,17 +123,19 @@ export const Pagination = <Row extends RowData>({
           ))}
         </select>
       </label>
+      {/* aria-disabled, not disabled: a held Enter must stop at the end, not move focus and
+          then page back the other way. */}
       <button
+        aria-disabled={!table.getCanPreviousPage()}
         aria-label="First page"
-        disabled={!table.getCanPreviousPage()}
-        onClick={() => table.firstPage()}
+        onClick={() => table.getCanPreviousPage() && table.firstPage()}
         type="button"
       >
         «
       </button>
       <button
-        disabled={!table.getCanPreviousPage()}
-        onClick={() => table.previousPage()}
+        aria-disabled={!table.getCanPreviousPage()}
+        onClick={() => table.getCanPreviousPage() && table.previousPage()}
         type="button"
       >
         ‹ Prev
@@ -130,13 +143,17 @@ export const Pagination = <Row extends RowData>({
       <span>
         Page {pageIndex + 1} / {Math.max(1, table.getPageCount())}
       </span>
-      <button disabled={!table.getCanNextPage()} onClick={() => table.nextPage()} type="button">
+      <button
+        aria-disabled={!table.getCanNextPage()}
+        onClick={() => table.getCanNextPage() && table.nextPage()}
+        type="button"
+      >
         Next ›
       </button>
       <button
+        aria-disabled={!table.getCanNextPage()}
         aria-label="Last page"
-        disabled={!table.getCanNextPage()}
-        onClick={() => table.lastPage()}
+        onClick={() => table.getCanNextPage() && table.lastPage()}
         type="button"
       >
         »

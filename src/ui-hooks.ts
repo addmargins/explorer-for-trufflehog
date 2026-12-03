@@ -1,6 +1,5 @@
 import { type RefObject, useEffect, useState } from "react";
 
-/** Drag and drop anywhere on the page. */
 export const useDropzone = (onFiles: (files: Array<File>) => void) => {
   const [dragging, setDragging] = useState(false);
   useEffect(() => {
@@ -46,7 +45,6 @@ export const useDropzone = (onFiles: (files: Array<File>) => void) => {
   return dragging;
 };
 
-/** `/` focuses the search box, as in Splunk and GitHub. */
 export const useGlobalKeys = (search: RefObject<HTMLInputElement | null>) => {
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {

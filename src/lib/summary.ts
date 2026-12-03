@@ -1,44 +1,29 @@
-import type { Finding, Reviews, VerificationStatus } from "./types.ts";
-
-const isOpen = (finding: Finding, reviews: Reviews) =>
-  (reviews[finding.credentialKey]?.status ?? "open") === "open";
+import { bounds, groupBy } from "./collections.ts";
+import type { Finding, VerificationStatus } from "./types.ts";
 
 export interface Totals {
   total: number;
   occurrences: number;
   credentials: number;
   verified: number;
-  verifiedOpen: number;
   unknown: number;
-  unknownOpen: number;
   unverified: number;
   not_checked: number;
-  open: number;
-  reviewed: number;
 }
 
-export const totalsOf = (findings: ReadonlyArray<Finding>, reviews: Reviews): Totals => {
+export const totalsOf = (findings: ReadonlyArray<Finding>): Totals => {
   const totals: Totals = {
     credentials: new Set(findings.map((finding) => finding.credentialKey)).size,
     not_checked: 0,
     unknown: 0,
-    unknownOpen: 0,
     verified: 0,
-    verifiedOpen: 0,
     occurrences: 0,
-    open: 0,
-    reviewed: 0,
     total: findings.length,
     unverified: 0,
   };
   for (const finding of findings) {
-    const open = isOpen(finding, reviews);
     totals.occurrences += finding.occurrences.length;
-    totals.open += open ? 1 : 0;
-    totals.reviewed += open ? 0 : 1;
     totals[finding.verification] += 1;
-    totals.verifiedOpen += finding.verification === "verified" && open ? 1 : 0;
-    totals.unknownOpen += finding.verification === "unknown" && open ? 1 : 0;
   }
   return totals;
 };
@@ -91,28 +76,11 @@ const topDetectors = (findings: ReadonlyArray<Finding>) => {
     .map(([name]) => name);
 };
 
-const maxOf = (values: Array<number | null>) => {
-  const present = values.filter((value) => value !== null);
-  return present.length === 0 ? null : Math.max(...present);
-};
-
-/** Rows for the next level down, riskiest first. */
 export const hierarchyRows = (
   findings: ReadonlyArray<Finding>,
   level: HierarchyLevel,
-  reviews: Reviews,
 ): Array<HierarchyRow> => {
-  const groups = new Map<string, Array<Finding>>();
-  for (const finding of findings) {
-    const key = keyFor[level](finding);
-    const group = groups.get(key);
-    if (group) {
-      group.push(finding);
-    } else {
-      groups.set(key, [finding]);
-    }
-  }
-  const rows = [...groups].map(([key, group]): HierarchyRow => {
+  const rows = [...groupBy(findings, keyFor[level])].map(([key, group]): HierarchyRow => {
     const [label, detail] = labelFor(level, group[0]);
     return {
       children: new Set(group.map(childKey[level])).size,
@@ -120,14 +88,14 @@ export const hierarchyRows = (
       detectors: topDetectors(group),
       key,
       label,
-      lastSeen: maxOf(group.map((finding) => finding.lastSeen)),
-      totals: totalsOf(group, reviews),
+      lastSeen: bounds(group.map((finding) => finding.lastSeen))[1],
+      totals: totalsOf(group),
     };
   });
   return rows.toSorted(
     (a, b) =>
-      b.totals.verifiedOpen - a.totals.verifiedOpen ||
       b.totals.verified - a.totals.verified ||
+      b.totals.unknown - a.totals.unknown ||
       b.totals.total - a.totals.total ||
       a.label.localeCompare(b.label),
   );
@@ -172,16 +140,11 @@ const nextStart = (start: number, unit: "day" | "week" | "month", ms: number) =>
   return date.getTime();
 };
 
-/** Findings per day, week or month of their newest commit or event time. */
 export const timelineOf = (findings: ReadonlyArray<Finding>) => {
-  const times = findings.flatMap((finding) =>
-    finding.lastSeen === null ? [] : [finding.lastSeen],
-  );
-  if (times.length === 0) {
+  const [min, max] = bounds(findings.map((finding) => finding.lastSeen));
+  if (min === null || max === null) {
     return { buckets: [], undated: findings.length, unit: "day" as const };
   }
-  const min = Math.min(...times);
-  const max = Math.max(...times);
   const { ms, unit } = bucketSize(max - min);
   const buckets: Array<TimelineBucket> = [];
   const index = new Map<number, TimelineBucket>();
@@ -194,15 +157,18 @@ export const timelineOf = (findings: ReadonlyArray<Finding>) => {
     buckets.push(bucket);
     index.set(start, bucket);
   }
+  let undated = 0;
   for (const finding of findings) {
-    if (finding.lastSeen !== null) {
+    if (finding.lastSeen === null) {
+      undated += 1;
+    } else {
       const bucket = index.get(bucketStart(finding.lastSeen, unit));
       if (bucket) {
         bucket.counts[finding.verification] += 1;
       }
     }
   }
-  return { buckets, undated: findings.length - times.length, unit };
+  return { buckets, undated, unit };
 };
 
 export const countValues = (
@@ -218,7 +184,6 @@ export const countValues = (
   return [...counts].toSorted((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
 };
 
-/** For each credential: how many findings and repositories share it. */
 export const credentialSpread = (findings: ReadonlyArray<Finding>) => {
   const spread = new Map<string, { findings: number; repositories: Set<string> }>();
   for (const finding of findings) {

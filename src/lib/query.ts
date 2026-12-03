@@ -1,58 +1,104 @@
-import type { Finding, Occurrence, Reviews } from "./types.ts";
+import {
+  type ComparisonOperatorToken,
+  type ExpressionToken,
+  type LiteralExpressionToken,
+  type ParserAst,
+  type RangeExpressionToken,
+  type TagToken,
+  parse,
+  SyntaxError as LiqeSyntaxError,
+} from "liqe";
+import type { Finding, Occurrence } from "./types.ts";
 
-export interface QueryTerm {
-  field: string | null;
-  value: string;
-  negate: boolean;
-}
+type ValueTest = (value: string) => boolean;
+type FindingTest = (finding: Finding) => boolean;
 
-const tokenPattern = /(-)?(?:([\w.@-]+)(:|=))?(?:"([^"]*)"|(\S+))/g;
+const escapeRegExp = (value: string) => value.replaceAll(/[.*+?^${}()|[\]\\]/g, String.raw`\$&`);
+
+const wildcardTest = (pattern: string): ValueTest => {
+  const source = pattern
+    .split(/([*?])/)
+    .map((part) => (part === "*" ? ".*" : part === "?" ? "." : escapeRegExp(part)))
+    .join("");
+  const regex = new RegExp(`^${source}$`, "is");
+  return (value) => regex.test(value);
+};
 
 /**
- * Parses a search like `aws -detector:github repo:"my repo" verified:true`.
- * Bare words match anywhere. `field:value` matches one field; `-` negates; `*` is a wildcard.
+ * The value as typed. liqe turns unquoted numbers, true, false and null into other types
+ * (`0012` becomes 12) and then ends a number's location at the converted length.
  */
-export const parseQuery = (query: string): Array<QueryTerm> => {
-  const terms: Array<QueryTerm> = [];
-  for (const match of query.matchAll(tokenPattern)) {
-    const [, negate, field, , quoted, bare] = match;
-    const value = (quoted ?? bare ?? "").toLowerCase();
-    if (value === "" && field === undefined) {
-      continue;
-    }
-    terms.push({ field: field?.toLowerCase() ?? null, negate: negate === "-", value });
+export const expressionText = (expression: ExpressionToken, query: string): string =>
+  expression.type === "LiteralExpression" && !expression.quoted
+    ? (/^[^\s()]+/.exec(query.slice(expression.location.start))?.[0] ?? "")
+    : query.slice(expression.location.start, expression.location.end);
+
+/** Thrown for queries that parse but cannot run; its message is shown to the user. */
+class QueryError extends Error {}
+
+const literalTest = (
+  expression: LiteralExpressionToken,
+  query: string,
+  exact: boolean,
+): ValueTest => {
+  const { quoted, value } = expression;
+  const text = (quoted ? value : expressionText(expression, query)).toLowerCase();
+  if (!quoted && text === "*") {
+    return (item) => item !== "";
   }
-  return terms;
+  if (!quoted && /[*?]/.test(text)) {
+    return wildcardTest(text);
+  }
+  if (exact) {
+    return (item) => item.toLowerCase() === text;
+  }
+  return (item) => item.toLowerCase().includes(text);
 };
 
-const escapeRegExp = (value: string) => value.replaceAll(/[.+?^${}()|[\]\\]/g, String.raw`\$&`);
-
-const matcherCache = new Map<string, (text: string) => boolean>();
-
-export const valueMatcher = (pattern: string): ((text: string) => boolean) => {
-  const cached = matcherCache.get(pattern);
-  if (cached) {
-    return cached;
+const regexTest = (literal: string): ValueTest => {
+  // liqe keeps the slashes and any flags; search always ignores case.
+  const source = literal.slice(1, literal.lastIndexOf("/"));
+  let regex: RegExp;
+  try {
+    regex = new RegExp(source, "i");
+  } catch {
+    throw new QueryError("Invalid query: bad regular expression");
   }
-  let matcher: (text: string) => boolean;
-  if (pattern.includes("*")) {
-    const regex = new RegExp(`^${pattern.split("*").map(escapeRegExp).join(".*")}$`, "s");
-    matcher = (text) => regex.test(text.toLowerCase());
-  } else {
-    matcher = (text) => text.toLowerCase().includes(pattern);
-  }
-  matcherCache.set(pattern, matcher);
-  return matcher;
+  return (value) => regex.test(value);
 };
 
-type Accessor = (finding: Finding, reviews: Reviews) => Array<string>;
+const numberTest =
+  (inRange: (number: number) => boolean): ValueTest =>
+  (value) =>
+    value !== "" && inRange(Number(value));
+
+const rangeTest = ({ max, maxInclusive, min, minInclusive }: RangeExpressionToken["range"]) => {
+  if (typeof min !== "number" || typeof max !== "number") {
+    throw new QueryError("Invalid query: ranges need numbers");
+  }
+  return numberTest(
+    (number) =>
+      (minInclusive ? number >= min : number > min) &&
+      (maxInclusive ? number <= max : number < max),
+  );
+};
+
+const comparisons: Partial<
+  Record<ComparisonOperatorToken["operator"], (number: number, limit: number) => boolean>
+> = {
+  ":<": (number, limit) => number < limit,
+  ":<=": (number, limit) => number <= limit,
+  ":>": (number, limit) => number > limit,
+  ":>=": (number, limit) => number >= limit,
+};
+
+type Accessor = (finding: Finding) => Array<string>;
 
 const each =
   (pick: (item: Occurrence) => string): Accessor =>
   (finding) =>
     finding.occurrences.map(pick);
 
-/** Short names for the fields people search most, on top of raw record paths. */
 export const fieldAliases = new Map<string, Accessor>([
   ["commit", (finding) => finding.commits],
   ["decoder", each((item) => item.decoder)],
@@ -64,18 +110,18 @@ export const fieldAliases = new Map<string, Accessor>([
   ["org", (finding) => [finding.org, finding.orgName]],
   ["repo", (finding) => [finding.repository]],
   ["repository", (finding) => [finding.repository]],
-  ["review", (finding, reviews) => [reviews[finding.credentialKey]?.status ?? "open"]],
   ["source", each((item) => `${item.sourceType}\n${item.sourceName}\n${item.sourceKind}`)],
   ["status", (finding) => [finding.verification]],
+  ["test", (finding) => [String(finding.testFile)]],
   ["upload", each((item) => item.fileName)],
   ["user", (finding) => finding.users],
   ["verified", (finding) => [String(finding.verification === "verified")]],
 ]);
 
-export const fieldValues = (finding: Finding, field: string, reviews: Reviews): Array<string> => {
+export const fieldValues = (finding: Finding, field: string): Array<string> => {
   const alias = fieldAliases.get(field);
   if (alias) {
-    return alias(finding, reviews);
+    return alias(finding);
   }
   const values: Array<string> = [];
   for (const occurrence of finding.occurrences) {
@@ -90,27 +136,108 @@ export const fieldValues = (finding: Finding, field: string, reviews: Reviews): 
 };
 
 /** Enum-like aliases: `status:verified` must match exactly. */
-const exactFields = new Set(["review", "status", "verified"]);
+const exactFields = new Set(["status", "test", "verified"]);
 
-const termMatches = (finding: Finding, term: QueryTerm, reviews: Reviews): boolean => {
-  const matcher = valueMatcher(term.value);
-  if (term.field === null) {
-    return term.value.includes("*")
-      ? finding.searchText.split("\n").some(matcher)
-      : finding.searchText.includes(term.value);
+const valueTest = (
+  { expression, field, operator }: TagToken,
+  query: string,
+  exact: boolean,
+): ValueTest => {
+  if (expression.type === "EmptyExpression") {
+    throw new QueryError("Invalid query: missing value after :");
   }
-  const values = fieldValues(finding, term.field, reviews);
-  if (term.value === "") {
-    return values.some((value) => value !== "");
+  if (expression.type === "RegexExpression") {
+    return regexTest(expression.value);
   }
-  if (exactFields.has(term.field)) {
-    return values.some((value) => value.toLowerCase() === term.value);
+  if (expression.type === "RangeExpression") {
+    return rangeTest(expression.range);
   }
-  return values.some(matcher);
+  // liqe leaves out the operator of a bare word, despite its types.
+  if (field.type === "ImplicitField" || operator.operator === ":" || operator.operator === ":=") {
+    return literalTest(expression, query, exact);
+  }
+  const compare = comparisons[operator.operator];
+  const limit = expression.value;
+  if (compare === undefined || typeof limit !== "number") {
+    throw new QueryError(`Invalid query: ${operator.operator} needs a number`);
+  }
+  return numberTest((number) => compare(number, limit));
 };
 
-export const matchesQuery = (
-  finding: Finding,
-  terms: Array<QueryTerm>,
-  reviews: Reviews,
-): boolean => terms.every((term) => termMatches(finding, term, reviews) !== term.negate);
+const tagTest = (tag: TagToken, query: string): FindingTest => {
+  if (tag.field.type === "ImplicitField") {
+    const test = valueTest(tag, query, false);
+    return (finding) => finding.searchText.split("\n").some(test);
+  }
+  const field = tag.field.name.toLowerCase();
+  const test = valueTest(tag, query, exactFields.has(field));
+  return (finding) => fieldValues(finding, field).some(test);
+};
+
+const findingTest = (ast: ParserAst, query: string): FindingTest => {
+  switch (ast.type) {
+    case "EmptyExpression": {
+      return () => true;
+    }
+    case "Tag": {
+      return tagTest(ast, query);
+    }
+    case "ParenthesizedExpression": {
+      return findingTest(ast.expression, query);
+    }
+    case "UnaryOperator": {
+      const operand = findingTest(ast.operand, query);
+      return (finding) => !operand(finding);
+    }
+    case "LogicalExpression": {
+      const left = findingTest(ast.left, query);
+      const right = findingTest(ast.right, query);
+      return ast.operator.operator === "OR"
+        ? (finding) => left(finding) || right(finding)
+        : (finding) => left(finding) && right(finding);
+    }
+  }
+};
+
+export type CompiledQuery = { ast: ParserAst; matches: FindingTest } | { error: string };
+
+const errorText = (error: unknown): string => {
+  if (error instanceof QueryError) {
+    return error.message;
+  }
+  if (error instanceof LiqeSyntaxError) {
+    return `Invalid query: syntax error at column ${error.column}`;
+  }
+  // liqe's message when the query stops halfway, as in `(aws` or `aws AND`.
+  return error instanceof Error && error.message === "Found no parsings."
+    ? "Invalid query: incomplete"
+    : "Invalid query";
+};
+
+// liqe's parse time grows quadratically with the length of a word.
+const maxQueryLength = 500;
+
+let last: { query: string; compiled: CompiledQuery } | null = null;
+
+/**
+ * Parses Lucene query syntax, such as `aws AND NOT detector:github repo:"my repo"`.
+ * Bare words match anywhere; terms without an operator are joined with AND.
+ */
+export const compileQuery = (query: string): CompiledQuery => {
+  if (last?.query === query) {
+    return last.compiled;
+  }
+  let compiled: CompiledQuery;
+  if (query.length > maxQueryLength) {
+    compiled = { error: "Query too long" };
+  } else {
+    try {
+      const ast = parse(query);
+      compiled = { ast, matches: findingTest(ast, query) };
+    } catch (error) {
+      compiled = { error: errorText(error) };
+    }
+  }
+  last = { compiled, query };
+  return compiled;
+};

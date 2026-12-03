@@ -1,18 +1,10 @@
 import { useRef } from "react";
 import type { UploadedFile } from "../lib/types.ts";
-import { formatNumber } from "./common.tsx";
-import { Popover } from "./Dropdown.tsx";
+import { keepFocus, plural } from "./common.tsx";
+import { Popover } from "./dropdown.tsx";
+import { Logo } from "./logo.tsx";
 
 export type Tab = "overview" | "findings";
-
-export interface SessionActions {
-  backup: () => void;
-  restore: (file: File) => void;
-  exportReviews: () => void;
-  importReviews: (file: File) => void;
-  clear: () => void;
-  setAutosave: (enabled: boolean) => void;
-}
 
 const FilePicker = ({
   accept,
@@ -56,16 +48,25 @@ export const resultFileTypes = ".json,.jsonl,.ndjson,.txt,.log,application/json,
 
 const FilesMenu = ({
   files,
+  onClear,
   onNotChecked,
   onRemove,
 }: {
   files: ReadonlyArray<UploadedFile>;
+  onClear: () => void;
   onNotChecked: (id: string, notChecked: boolean) => void;
   onRemove: (id: string) => void;
 }) => (
-  <Popover align="right" button={<span>Files ({files.length}) ▾</span>} label="Uploaded files">
-    {() => (
-      <div className="menu files-menu">
+  <Popover
+    align="right"
+    button={
+      <span>
+        Files ({files.length}) <span aria-hidden="true">▾</span>
+      </span>
+    }
+  >
+    {(close) => (
+      <div className="menu files-menu" onClick={keepFocus}>
         {files.length === 0 ? <p className="muted">No files loaded.</p> : null}
         <ul>
           {files.map((file) => (
@@ -73,12 +74,12 @@ const FilesMenu = ({
               <div>
                 <strong>{file.name}</strong>
                 <small>
-                  {formatNumber(file.records.length)} results · {formatNumber(file.skipped)} other
-                  lines · {new Date(file.uploadedAt).toLocaleString()}
+                  {plural(file.records.length, "result")} · {plural(file.skipped, "other line")} ·{" "}
+                  {new Date(file.uploadedAt).toLocaleString()}
                 </small>
                 {file.errors.length > 0 ? (
                   <details>
-                    <summary>{file.errors.length} problems</summary>
+                    <summary>{plural(file.errors.length, "problem")}</summary>
                     <ul className="errors">
                       {file.errors.map((error) => (
                         <li key={error}>{error}</li>
@@ -106,67 +107,20 @@ const FilesMenu = ({
             </li>
           ))}
         </ul>
-      </div>
-    )}
-  </Popover>
-);
-
-const SessionMenu = ({ actions, autosave }: { actions: SessionActions; autosave: boolean }) => (
-  <Popover align="right" button={<span>Session ▾</span>} label="Session">
-    {(close) => (
-      <div className="menu">
-        <button
-          onClick={() => {
-            actions.backup();
-            close();
-          }}
-          type="button"
-        >
-          Back up session (.json)
-        </button>
-        <FilePicker
-          accept=".json,application/json"
-          label="Restore session…"
-          onFiles={([file]) => file && actions.restore(file)}
-        />
-        <hr />
-        <button
-          onClick={() => {
-            actions.exportReviews();
-            close();
-          }}
-          type="button"
-        >
-          Export reviews only
-        </button>
-        <FilePicker
-          accept=".json,application/json"
-          label="Merge reviews…"
-          onFiles={([file]) => file && actions.importReviews(file)}
-        />
-        <hr />
-        <label className="check">
-          <input
-            checked={autosave}
-            onChange={(event) => actions.setAutosave(event.target.checked)}
-            type="checkbox"
-          />
-          Keep session in this browser
-        </label>
         <p className="hint">
-          Saved in this browser&apos;s IndexedDB, masked like everything else. Other pages on the
-          same site origin can read it.
+          Nothing is saved: closing or reloading this page drops every file. Track decisions in your
+          ticketing system, starting from the CSV export.
         </p>
-        <hr />
         <button
           className="danger"
+          disabled={files.length === 0}
           onClick={() => {
-            actions.clear();
+            onClear();
             close();
           }}
           type="button"
         >
-          Clear all data
+          Clear all files
         </button>
       </div>
     )}
@@ -174,42 +128,34 @@ const SessionMenu = ({ actions, autosave }: { actions: SessionActions; autosave:
 );
 
 export const AppBar = ({
-  autosave,
   files,
+  onClear,
   onFiles,
   onNotChecked,
   onRemoveFile,
-  onReviewer,
+  onReport,
   onSample,
   onTab,
-  reviewer,
-  session,
   tab,
 }: {
   tab: Tab;
   onTab: (tab: Tab) => void;
   files: ReadonlyArray<UploadedFile>;
-  reviewer: string;
-  autosave: boolean;
-  session: SessionActions;
+  onClear: () => void;
   onFiles: (files: Array<File>) => void;
   onNotChecked: (id: string, notChecked: boolean) => void;
   onRemoveFile: (id: string) => void;
-  onReviewer: (name: string) => void;
+  onReport: () => void;
   onSample: () => void;
 }) => (
   <header className="appbar">
-    <div className="brand">
-      <span aria-hidden="true" className="logo">
-        ▲
-      </span>
-      <span>
-        trufflehog<span className="brand-sep">›</span>
-        <strong>explorer</strong>
-      </span>
-    </div>
+    <h1 className="brand">
+      <Logo />
+      <strong>TruffleHog Explorer</strong>
+    </h1>
     <nav aria-label="Views" className="tabs">
       <button
+        aria-current={tab === "overview" ? "page" : undefined}
         className={tab === "overview" ? "current" : ""}
         onClick={() => onTab("overview")}
         type="button"
@@ -217,6 +163,7 @@ export const AppBar = ({
         Overview
       </button>
       <button
+        aria-current={tab === "findings" ? "page" : undefined}
         className={tab === "findings" ? "current" : ""}
         onClick={() => onTab("findings")}
         type="button"
@@ -229,18 +176,20 @@ export const AppBar = ({
     <button onClick={onSample} type="button">
       Sample data
     </button>
-    <FilesMenu files={files} onNotChecked={onNotChecked} onRemove={onRemoveFile} />
-    <SessionMenu actions={session} autosave={autosave} />
-    <label className="reviewer">
-      <span>Reviewer</span>
-      <input
-        aria-label="Reviewer name"
-        maxLength={80}
-        onChange={(event) => onReviewer(event.target.value)}
-        placeholder="your name"
-        value={reviewer}
-      />
-    </label>
+    <button
+      disabled={files.length === 0}
+      onClick={onReport}
+      title="Summary for security leads: current scope and filters, no secret values"
+      type="button"
+    >
+      PDF report
+    </button>
+    <FilesMenu
+      files={files}
+      onClear={onClear}
+      onNotChecked={onNotChecked}
+      onRemove={onRemoveFile}
+    />
   </header>
 );
 
@@ -252,10 +201,11 @@ export const EmptyState = ({
   onSample: () => void;
 }) => (
   <div className="empty-state">
-    <h1>Explore TruffleHog results</h1>
+    <h1>Upload TruffleHog JSON. Explore your organization&apos;s secret exposure.</h1>
+    <p className="tagline">No backend, no database, no credentials required.</p>
     <p>
       Drop one or more files from <code>trufflehog … --json</code> anywhere on this page, or pick
-      them below. Everything stays in this browser: nothing is uploaded to a server.
+      them below. They are read in this browser and never sent anywhere.
     </p>
     <div className="empty-actions">
       <FilePicker
@@ -284,14 +234,13 @@ export const EmptyState = ({
         blocks them.
       </li>
       <li>
-        Triage (Verify / Reject / comments) attaches to the secret, so one verdict covers every
-        place it leaked.
+        Nothing is stored. Reloading the page clears it; export CSV for your ticketing system, or a
+        PDF summary for security leads.
       </li>
     </ul>
   </div>
 );
 
-/** Shown while any file is treated as a scan that ran without verification. */
 export const NotCheckedBanner = ({
   files,
   onNotChecked,
@@ -308,12 +257,12 @@ export const NotCheckedBanner = ({
       <span>
         <strong>
           {flagged.length === 1
-            ? `${flagged[0]?.name ?? "This file"} has no verification results`
-            : `${flagged.length} files have no verification results`}
+            ? `${flagged[0]?.name ?? "This file"} is treated as scanned without verification`
+            : `${flagged.length} files are treated as scanned without verification`}
         </strong>{" "}
-        (no Verified, VerificationError or cache flag), as when TruffleHog runs with{" "}
-        <code>--no-verification</code>. Their findings show as <em>Not checked</em> instead of{" "}
-        <em>Unverified</em>, because nobody tested the secrets.
+        (<code>--no-verification</code>). Their unverified findings show as <em>Not checked</em>,
+        because nobody tested the secrets. A file with no Verified, VerificationError or cache flag
+        is marked this way when loaded.
       </span>
       <button
         className="link-button"

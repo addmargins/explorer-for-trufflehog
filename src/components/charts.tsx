@@ -10,7 +10,6 @@ export interface Slice {
   color: string;
 }
 
-/** Donut with a legend; clicking a slice or legend row filters on it. */
 export const Donut = ({
   onPick,
   selected,
@@ -59,6 +58,7 @@ export const Donut = ({
         {slices.map((slice) => (
           <li key={slice.key}>
             <button
+              aria-pressed={selected.includes(slice.key)}
               className={selected.includes(slice.key) ? "current" : ""}
               onClick={() => onPick(slice.key)}
               type="button"
@@ -74,7 +74,6 @@ export const Donut = ({
   );
 };
 
-/** Horizontal bars, Splunk "top values" style. */
 export const BarList = ({
   empty = "No data",
   items,
@@ -95,6 +94,7 @@ export const BarList = ({
       {items.map(([value, count]) => (
         <li key={value}>
           <button
+            aria-pressed={selected.includes(value)}
             className={selected.includes(value) ? "current" : ""}
             onClick={() => onPick(value)}
             title={value}
@@ -119,7 +119,6 @@ const bucketLabel = (bucket: TimelineBucket, unit: string) =>
     ? formatDay(bucket.start)
     : `${formatDay(bucket.start)} – ${formatDay(bucket.end)}`;
 
-/** Stacked column chart over commit/event time. Click a column to zoom the date filter. */
 export const Timeline = ({
   buckets,
   onRange,
@@ -151,11 +150,17 @@ export const Timeline = ({
         <span className="timeline-hover">
           {hover
             ? `${bucketLabel(hover, unit)}: ${order.map((status) => `${hover.counts[status]} ${status}`).join(", ")}`
-            : "Click a column to filter to its dates"}
+            : "Click a column, or use Commit / event time, to filter to its dates"}
         </span>
       </div>
       <svg
-        aria-label="Findings over time"
+        aria-label={`Findings over time: ${buckets
+          .filter((bucket) => order.some((status) => bucket.counts[status] > 0))
+          .map(
+            (bucket) =>
+              `${bucketLabel(bucket, unit)} ${order.reduce((sum, status) => sum + bucket.counts[status], 0)}`,
+          )
+          .join(", ")}`}
         preserveAspectRatio="none"
         role="img"
         viewBox={`0 0 ${width} ${height}`}
