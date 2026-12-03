@@ -139,12 +139,31 @@ describe("secret protection", () => {
     expect(JSON.stringify(reimport)).not.toContain(secret);
     // The real secret is in the file, so the key is recomputed instead of trusted.
     expect(reimport.records[0]?.credentialKey).not.toBe("b".repeat(64));
-    const masked = parseTruffleHogText(
-      JSON.stringify([
-        { ...reimport.records[0]?.data, _explorer: { credentialKey: "b".repeat(64) } },
-      ]),
+    const exported = JSON.stringify([
+      { ...reimport.records[0]?.data, _explorer: { credentialKey: "b".repeat(64) } },
+      { ...reimport.records[0]?.data, _explorer: { credentialKey: "b".repeat(64) } },
+    ]);
+    const [first, second] = parseTruffleHogText(exported).records;
+    expect(first?.credentialKey).toBe(second?.credentialKey);
+    // Another file cannot claim the key and join these findings.
+    const crafted = parseTruffleHogText(exported).records[0];
+    expect(crafted?.credentialKey).not.toBe(first?.credentialKey);
+  });
+
+  it("exports no key that confirms a guessed secret", () => {
+    const record = parseTruffleHogText(JSON.stringify(gitResult)).records[0];
+    const detector = String(gitResult.DetectorType);
+    expect(record?.credentialKey).not.toBe(sha256(`${detector}\u0000${secret}`));
+  });
+
+  it("does not let a __proto__ key skip masking", () => {
+    const line = JSON.stringify({ ...gitResult, Redacted: undefined }).replace(
+      /}$/,
+      `,"__proto__":{"Redacted":"${secret}"}}`,
     );
-    expect(masked.records[0]?.credentialKey).toBe("b".repeat(64));
+    const data = parseTruffleHogText(line).records[0]?.data;
+    expect(Object.getPrototypeOf(data)).toBe(Object.prototype);
+    expect(data?.Redacted).toBeUndefined();
   });
 
   it("does not put secrets in exports", () => {
@@ -500,8 +519,9 @@ describe("export", () => {
     expect(csvCell("  @SUM(A1)")).toBe("'  @SUM(A1)");
     expect(csvCell("＝1")).toBe("'＝1");
     expect(csvCell("plain")).toBe("plain");
-    expect(csvCell("a;=1+1")).toBe('"a;=1+1"');
-    expect(csvCell("a\t=1+1")).toBe('"a\t=1+1"');
+    expect(csvCell("a;=1+1")).toBe(`"a;'=1+1"`);
+    expect(csvCell("a\t=1+1")).toBe(`"a\t'=1+1"`);
+    expect(csvCell('a;"=1+1')).toBe(`"a;'""=1+1"`);
   });
 
   it("marks CSV as UTF-8, keeps finding keys per line and counts file lines", () => {

@@ -15,6 +15,7 @@ const looksLikeFinding = (value: JsonObject) => "DetectorName" in value || "Dete
 
 const createCollector = () => {
   const result: ParseResult = { errors: [], records: [], skipped: 0 };
+  const upload = crypto.randomUUID();
   const fail = (message: string) => {
     result.skipped++;
     if (result.errors.length < maxErrors) {
@@ -28,7 +29,7 @@ const createCollector = () => {
     }
     const checked = findingSchema.safeParse(value);
     if (checked.success) {
-      result.records.push({ ...sanitizeRecord(value, checked.data), line });
+      result.records.push({ ...sanitizeRecord(value, checked.data, upload), line });
     } else {
       fail(`${label}: ${describeIssue(checked.error)}`);
     }

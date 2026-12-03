@@ -119,13 +119,21 @@ interface ExportedKey {
 const isMasked = (value: Json | undefined) =>
   typeof value !== "string" || value === "" || maskSecret(value) === value;
 
+// Random per page load, so exported keys still group findings but cannot confirm a guessed secret.
+const sessionSalt = Array.from(crypto.getRandomValues(new Uint8Array(32)), (byte) =>
+  byte.toString(16).padStart(2, "0"),
+).join("");
+
+const saltedKey = (...parts: Array<number | string>) =>
+  sha256([sessionSalt, ...parts].join("\u0000"));
+
 /**
  * Reads the key this tool writes into its own JSON export. Its secrets are masked, so the key
  * cannot be recomputed; without it, a re-imported credential would not group with its other
- * locations. Trusted only when the secret is already masked: with the real secret present the
- * key is recomputed, so a crafted file cannot claim another secret's key.
+ * locations. Trusted only when the secret is already masked, and only within the uploaded file
+ * it came from, so a crafted file cannot join another file's findings.
  */
-const exportedKey = (record: JsonObject): ExportedKey | null => {
+const exportedKey = (record: JsonObject, upload: string): ExportedKey | null => {
   const explorer = record._explorer;
   if (!(isMasked(record.Raw) && isMasked(record.RawV2))) {
     return null;
@@ -137,16 +145,16 @@ const exportedKey = (record: JsonObject): ExportedKey | null => {
   if (typeof key !== "string" || !credentialKeyPattern.test(key)) {
     return null;
   }
-  return { key, weak: explorer.weakCredential === true };
+  return { key: saltedKey("imported", upload, key), weak: explorer.weakCredential === true };
 };
 
 const credentialOf = (finding: TruffleHogFinding): ExportedKey => {
   const detector = finding.DetectorType ?? finding.DetectorName ?? "";
   const secret = finding.RawV2 || finding.Raw || "";
   if (secret !== "") {
-    return { key: sha256(`${detector}\u0000${secret}`), weak: false };
+    return { key: saltedKey(detector, secret), weak: false };
   }
-  return { key: sha256(`${detector}\u0000redacted\u0000${finding.Redacted ?? ""}`), weak: true };
+  return { key: saltedKey(detector, "redacted", finding.Redacted ?? ""), weak: true };
 };
 
 /**
@@ -187,13 +195,14 @@ const sanitizeField = (key: string, value: Json, known: ReadonlyArray<string>): 
 export const sanitizeRecord = (
   record: JsonObject,
   finding: TruffleHogFinding,
+  upload: string,
 ): Omit<StoredRecord, "line"> => {
-  const credential = exportedKey(record) ?? credentialOf(finding);
+  const credential = exportedKey(record, upload) ?? credentialOf(finding);
   const { _explorer: _, ...rest } = record;
   const known = knownSecrets(rest);
-  const data: JsonObject = {};
-  for (const [key, value] of Object.entries(rest)) {
-    data[key] = sanitizeField(key, value, known);
-  }
+  // fromEntries defines a "__proto__" key as data instead of replacing the prototype.
+  const data: JsonObject = Object.fromEntries(
+    Object.entries(rest).map(([key, value]) => [key, sanitizeField(key, value, known)]),
+  );
   return { credentialKey: credential.key, data, weakCredential: credential.weak };
 };

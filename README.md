@@ -31,7 +31,7 @@ Open the page and drop the files on it.
 - **Secrets are masked on upload.** `Raw`, `RawV2`, `Redacted` and `SecretParts` keep at most 6 leading characters for search. URL passwords, `password=` / `token:` pairs and secret-like `ExtraData` values are masked in every field.
 - **No network access.** A Content-Security-Policy blocks all requests. No analytics, no error reporting, no external scripts or fonts.
 - **Host it on its own origin.** Every GitHub Pages site of one account shares `<user>.github.io`, so another site there could open this page and read what is loaded. Use a custom domain or a dedicated account.
-- **JSON exports carry an unsalted SHA-256 of each secret.** Someone holding the file can confirm a guess for a short secret. CSV exports leave it out.
+- **Export keys cannot confirm a guessed secret.** Credential and finding keys are hashed with a random value that changes on every page load. A re-imported JSON export groups only within itself.
 
 MIT licensed. This project contains no TruffleHog (AGPL-3.0) code. It only reads TruffleHog's JSON output.
 

@@ -27,10 +27,12 @@ export const toJsonExport = (findings: ReadonlyArray<Finding>): string =>
 /** Spreadsheets run cells starting with = + - @ (also after spaces or full-width forms). */
 const formulaStart = /^[\s　]*[=+\-@＝＋－＠]|^[\t\r]/;
 
+/** Some locales split CSV on `;` or tabs and ignore quotes in mid-cell, so each part can be a cell. */
+const formulaAfterBreak = /(?<=[;\t\r\n])(?=["\s　]*[=+\-@＝＋－＠])/g;
+
 export const csvCell = (value: string): string => {
-  const safe = formulaStart.test(value) ? `'${value}` : value;
-  // Semicolons and tabs too: some locales split CSV on them, and an unquoted `a;=1+1`
-  // would put a formula in its own cell.
+  const guarded = value.replaceAll(formulaAfterBreak, "'");
+  const safe = formulaStart.test(guarded) ? `'${guarded}` : guarded;
   return /[",;\t\n\r]/.test(safe) ? `"${safe.replaceAll('"', '""')}"` : safe;
 };
 
