@@ -1,20 +1,16 @@
-// "Pig nose" from Microsoft Fluent Emoji (flat), MIT License, Copyright (c) Microsoft Corporation.
-// https://github.com/microsoft/fluentui-emoji
-// Inlined as SVG so it looks the same on every OS, unlike the 🐽 emoji.
-
 export const Logo = () => (
-  <svg aria-hidden="true" className="logo" fill="none" viewBox="0 0 32 32">
+  <svg aria-hidden="true" className="logo" shapeRendering="crispEdges" viewBox="0 0 16 16">
+    <path d="M3 7h1v1h-1zM12 7h1v1h-1z" fill="#3A1A20" />
+    <path d="M5 10h1v1h-1zM10 10h1v1h-1z" fill="#6E2433" />
     <path
-      d="M30 21.79C29.89 14.17 23.66 9 16 9C8.34 9 2.11 14.17 2 21.79C2 21.86 2 21.93 2 22C2 26.42 5.58 30 10 30H22C26.42 30 30 26.42 30 22C30 21.93 30 21.86 30 21.79Z"
+      d="M1 1h2v1h-2zM13 1h2v1h-2zM1 2h1v1h-1zM3 2h1v1h-1zM12 2h1v1h-1zM14 2h1v1h-1zM1 3h1v1h-1zM4 3h8v1h-8zM14 3h1v1h-1zM1 4h1v1h-1zM14 4h1v1h-1zM0 5h1v1h-1zM15 5h1v1h-1zM0 6h1v1h-1zM15 6h1v1h-1zM0 7h1v1h-1zM15 7h1v1h-1zM0 8h1v1h-1zM4 8h8v1h-8zM15 8h1v1h-1zM0 9h1v1h-1zM3 9h1v1h-1zM12 9h1v1h-1zM15 9h1v1h-1zM0 10h1v1h-1zM3 10h1v1h-1zM12 10h1v1h-1zM15 10h1v1h-1zM0 11h1v1h-1zM3 11h1v1h-1zM12 11h1v1h-1zM15 11h1v1h-1zM0 12h1v1h-1zM4 12h8v1h-8zM15 12h1v1h-1zM1 13h1v1h-1zM14 13h1v1h-1zM2 14h12v1h-12z"
+      fill="#B4475C"
+    />
+    <path d="M2 2h1v1h-1zM13 2h1v1h-1zM2 3h2v1h-2zM12 3h2v1h-2z" fill="#E0607A" />
+    <path
+      d="M2 4h12v1h-12zM1 5h14v1h-14zM1 6h14v1h-14zM1 7h2v1h-2zM4 7h8v1h-8zM13 7h2v1h-2zM1 8h3v1h-3zM12 8h3v1h-3zM1 9h2v1h-2zM13 9h2v1h-2zM1 10h2v1h-2zM13 10h2v1h-2zM1 11h2v1h-2zM13 11h2v1h-2zM1 12h3v1h-3zM12 12h3v1h-3zM2 13h12v1h-12z"
       fill="#FF8687"
     />
-    <path
-      d="M10 16C8.34315 16 7 17.3431 7 19V23C7 24.6569 8.34315 26 10 26C11.6569 26 13 24.6569 13 23V19C13 17.3431 11.6569 16 10 16Z"
-      fill="#1C1C1C"
-    />
-    <path
-      d="M22 16C20.3431 16 19 17.3431 19 19V23C19 24.6569 20.3431 26 22 26C23.6569 26 25 24.6569 25 23V19C25 17.3431 23.6569 16 22 16Z"
-      fill="#1C1C1C"
-    />
+    <path d="M4 9h8v1h-8zM4 10h1v1h-1zM6 10h4v1h-4zM11 10h1v1h-1zM4 11h8v1h-8z" fill="#FFB0B2" />
   </svg>
 );
