@@ -25,7 +25,7 @@ Drop the files on the page, or click **Sample data**.
 
 ## Share
 
-- **Credentials CSV** for the owning team: one row per credential with every place it appears, a rotation guide link, and empty `status` and `notes` columns.
+- **Credentials CSV** for the owning team: one row per credential with every place it appears, TruffleHog's rotation guide link when it gives one, and empty `status` and `notes` columns.
 - **Findings CSV:** one row per finding, or per uploaded line. Track tickets by `finding_key`; it is built from detector and location, so it is the same in every export.
 - Both follow the current filters, or only the selected rows.
 - **Credential IDs** (`C-001`, most urgent first) match across the table, CSV and PDF from one page load. Search with `credential:C-001`. They change when the page reloads.

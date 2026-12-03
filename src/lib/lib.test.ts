@@ -572,7 +572,6 @@ describe("export", () => {
       expect(row).toContain(
         "payments config/.env:4\ngithub.com/example-org/payments deploy/.env:4",
       );
-      expect(row).toContain("https://howtorotate.com/docs/tutorials/aws/");
     }
   });
 
@@ -589,6 +588,8 @@ describe("export", () => {
     const header = csv.slice(1).split("\r\n")[0];
     expect(header).not.toMatch(/Raw|Redacted|SourceMetadata/);
     expect(csv).toContain(",(private key),");
+    const short = toCsvExport(findingsOf(upload(line({ ...pem, Raw: "-----BEGIN KEY-----" }))));
+    expect(short).toContain(",(private key),");
     expect(csv).toContain("account=000000000000 | resource_type=Access key");
     const crafted = {
       ...gitResult,
@@ -597,7 +598,14 @@ describe("export", () => {
     const craftedCsv = toCsvExport(findingsOf(upload(line(crafted))));
     expect(craftedCsv).not.toContain("Zq7vN2pL");
     expect(craftedCsv).not.toContain("evil.example");
-    expect(craftedCsv).toContain("https://howtorotate.com/docs/tutorials/aws/");
+    const guided = {
+      ...gitResult,
+      ExtraData: { rotation_guide: "https://howtorotate.com/docs/tutorials/aws/" },
+    };
+    expect(toCsvExport(findingsOf(upload(line(guided))))).toContain(
+      ",https://howtorotate.com/docs/tutorials/aws/",
+    );
+    expect(toCsvExport(findingsOf(upload(line(gitResult))))).not.toContain("howtorotate");
   });
 
   it("keys exported rows by place, not by secret", () => {

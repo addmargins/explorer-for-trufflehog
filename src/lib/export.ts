@@ -38,56 +38,16 @@ export const csvCell = (value: string): string => {
 
 const isoOrEmpty = (time: number | null) => (time === null ? "" : new Date(time).toISOString());
 
-/** A PEM key's masked prefix is only dashes, which the formula guard turns into `'-----`. */
+/** A PEM key's masked prefix is dashes, which the formula guard turns into `'----`. */
 const secretPreview = (finding: Finding) => {
   const value = finding.redacted || finding.latest.raw;
-  return value.startsWith("-----") ? "(private key)" : value;
+  return value.startsWith("----") ? "(private key)" : value;
 };
 
-/** howtorotate.com is TruffleHog's rotation guide site; ExtraData.rotation_guide points there. */
-const rotationGuides: Array<[detectorPrefix: string, slug: string]> = [
-  ["airbrake", "airbrake"],
-  ["atlassian", "atlassian"],
-  ["aws", "aws"],
-  ["azuredevops", "azuredevops"],
-  ["azurefunctionkey", "azurefunctionkey"],
-  ["azuresearchadmin", "azuresearchadmin"],
-  ["azuresearchquery", "azuresearchquery"],
-  ["azure", "azure"],
-  ["elevenlabs", "elevenlabs"],
-  ["gcp", "gcp"],
-  ["github", "github"],
-  ["gitlab", "gitlab"],
-  ["groq", "groq"],
-  ["mailchimp", "mailchimp"],
-  ["mailgun", "mailgun"],
-  ["maxmind", "maxmind"],
-  ["microsoftteams", "microsoftteams"],
-  ["mongo", "mongo"],
-  ["netlify", "netlify"],
-  ["npm", "npm"],
-  ["openai", "openai"],
-  ["sendbird", "sendbird"],
-  ["sendgrid", "sendgrid"],
-  ["slackwebhook", "slack-webhook"],
-  ["slack", "slack"],
-  ["sourcegraph", "sourcegraph"],
-  ["square", "square"],
-  ["stripe", "stripe"],
-  ["sumologic", "sumologic"],
-  ["tailscale", "tailscale"],
-  ["twilio", "twilio"],
-];
-
+/** Only TruffleHog's own guide site: an upload can put any URL in ExtraData. */
 export const rotationGuide = (finding: Finding): string => {
   const given = finding.latest.extraData.rotation_guide ?? "";
-  // An upload can carry any URL here; only TruffleHog's own guide site is passed on as advice.
-  if (/^https:\/\/howtorotate\.com\/[\w/.-]*$/.test(given)) {
-    return given;
-  }
-  const name = finding.detector.toLowerCase().replaceAll(/[^a-z0-9]/g, "");
-  const slug = rotationGuides.find(([prefix]) => name.startsWith(prefix))?.[1];
-  return slug ? `https://howtorotate.com/docs/tutorials/${slug}/` : "";
+  return /^https:\/\/howtorotate\.com\/[\w/.-]*$/.test(given) ? given : "";
 };
 
 /** ExtraData keys known to hold context, not secret material; the rest stays out of CSVs. */
