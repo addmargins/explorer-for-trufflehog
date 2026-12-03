@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { describe, expect, it } from "vite-plus/test";
 import { bounds } from "./collections.ts";
-import { csvCell, toCsvExport, toJsonExport } from "./export.ts";
+import { csvCell, toCredentialCsvExport, toCsvExport, toJsonExport } from "./export.ts";
 import { applyFilters } from "./filters.ts";
 import { sha256 } from "./hash.ts";
 import {
@@ -533,6 +533,71 @@ describe("export", () => {
     expect(toCsvExport(lines).startsWith("\uFEFFfinding_key,")).toBe(true);
     expect(toCsvExport(lines)).toContain(finding?.latest.locationKey);
     expect(lines.map((item) => item.latest.fileLine)).toEqual([2, 3]);
+  });
+
+  it("numbers credentials most urgent first, the same in both row units", () => {
+    const file = upload(createSampleFile(120, 3, Date.parse("2026-01-01")));
+    const findings = findingsOf(file);
+    const lines = groupFindings(buildOccurrences([file]), true);
+    const idsOf = (rows: typeof findings) =>
+      new Map(rows.map((finding) => [finding.credentialKey, finding.credentialId]));
+    expect(idsOf(lines)).toEqual(idsOf(findings));
+    expect(new Set(idsOf(findings).values()).size).toBe(idsOf(findings).size);
+    expect(findings.find((finding) => finding.credentialId === "C-001")?.verification).toBe(
+      "verified",
+    );
+    const hits = applyFilters(findings, { ...emptyFilters, query: "credential:c-001" }, 0);
+    expect(hits.length).toBeGreaterThan(0);
+    expect(hits.every((finding) => finding.credentialId === "C-001")).toBe(true);
+  });
+
+  it("exports one row per credential with every place", () => {
+    const moved = { ...gitResult.SourceMetadata.Data.Git, file: "deploy/.env" };
+    const file = upload(
+      [
+        line(gitResult),
+        line(gitResult),
+        line({ ...gitResult, SourceMetadata: { Data: { Git: moved } } }),
+      ].join("\n"),
+    );
+    for (const rows of [findingsOf(file), groupFindings(buildOccurrences([file]), true)]) {
+      const csv = toCredentialCsvExport(rows);
+      expect(csv).not.toContain(secret);
+      const [header, row, extra] = csv.slice(1).split("\r\n");
+      expect(header?.startsWith("credential_id,detector,")).toBe(true);
+      expect(header?.endsWith(",rotation_guide,status,notes")).toBe(true);
+      expect(extra).toBeUndefined();
+      expect(row).toContain("C-001,AWS,");
+      expect(row).toContain(",1,2,");
+      expect(row).toContain(
+        "payments config/.env:4\ngithub.com/example-org/payments deploy/.env:4",
+      );
+      expect(row).toContain("https://howtorotate.com/docs/tutorials/aws/");
+    }
+  });
+
+  it("keeps the findings CSV to named columns and readable key previews", () => {
+    const pem = {
+      ...gitResult,
+      DetectorName: "PrivateKey",
+      DetectorType: 1,
+      Raw: "-----BEGIN RSA PRIVATE KEY-----\nMIIEow",
+      RawV2: "",
+      Redacted: "",
+    };
+    const csv = toCsvExport(findingsOf(upload(line(pem))));
+    const header = csv.slice(1).split("\r\n")[0];
+    expect(header).not.toMatch(/Raw|Redacted|SourceMetadata/);
+    expect(csv).toContain(",(private key),");
+    expect(csv).toContain("account=000000000000 | resource_type=Access key");
+    const crafted = {
+      ...gitResult,
+      ExtraData: { account: "1", note: "part Zq7vN2pL", rotation_guide: "https://evil.example/" },
+    };
+    const craftedCsv = toCsvExport(findingsOf(upload(line(crafted))));
+    expect(craftedCsv).not.toContain("Zq7vN2pL");
+    expect(craftedCsv).not.toContain("evil.example");
+    expect(craftedCsv).toContain("https://howtorotate.com/docs/tutorials/aws/");
   });
 
   it("keys exported rows by place, not by secret", () => {

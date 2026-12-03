@@ -14,10 +14,10 @@ trufflehog filesystem ./path --json > fs.json
 
 Drop the files on the page, or click **Sample data**.
 
-- **Input:** `--json` output, a JSON array, or this tool's JSON export. Log lines are skipped. **Max 512 MB per file.**
+- **Input:** `--json` output, a JSON array, or a saved session. Log lines are skipped. **Max 512 MB per file.**
 - **Explore:** Organization › Repository › Finding. Filter by verification, detector, user, source, uploaded file, date, any field, or **seen in 2+ repositories**.
 - **Search:** [Lucene syntax](https://lucene.apache.org/core/9_12_0/queryparser/org/apache/lucene/queryparser/classic/package-summary.html#package.description). `field:value`, `AND` / `OR` / `NOT` / `-`, `"phrase"`, `wild*`, `/regex/`, `line:[10 TO 20]`, `line:>10`, `field:*`.
-  - Fields: `status` `verified` `detector` `repo` `file` `line` `user` `org` `source` `upload` `commit` `test`, or a record path like `Git.commit`.
+  - Fields: `credential` `status` `verified` `detector` `repo` `file` `line` `user` `org` `source` `upload` `commit` `test`, or a record path like `Git.commit`.
   - Quote values with `/`: `file:"src/app.ts"`.
   - **Not supported:** `field:(a OR b)`, `[10 TO *]`, `&&` `||` `!` `+`, date ranges (use the time picker).
 - **Test files:** code in a test layout (`*.test.ts`, `_test.go`, `test_*.py`, `FooTest.java`, `tests/`, `spec/`, `fixtures/`) and anything under `__tests__/`, `__mocks__/`, `testdata/`. Config such as `config.test.json` does not count. **Hide test files** keeps anything ever verified.
@@ -25,10 +25,13 @@ Drop the files on the page, or click **Sample data**.
 
 ## Share
 
-- **CSV / JSON** from the findings table: all filtered rows, or the selected ones. One row per **finding** or per **uploaded line**.
-- **Track tickets by `finding_key`.** It is built from detector and location, so it is the same in every export.
-- **PDF report** for security leads: counts, credentials in several repositories, and what to fix where. **No secrets, links or commit hashes.** Search terms on non-built-in fields print as "(hidden term)".
+- **Credentials CSV** for the owning team: one row per credential with every place it appears, a rotation guide link, and empty `status` and `notes` columns.
+- **Findings CSV:** one row per finding, or per uploaded line. Track tickets by `finding_key`; it is built from detector and location, so it is the same in every export.
+- Both follow the current filters, or only the selected rows.
+- **Credential IDs** (`C-001`, most urgent first) match across the table, CSV and PDF from one page load. Search with `credential:C-001`. They change when the page reloads.
+- **PDF report** for leadership: a one-page summary, then appendices per organization. **No secrets, links or commit hashes.** Search terms on non-built-in fields print as "(hidden term)".
 - **PDF fonts:** Latin, Vietnamese, Greek, Cyrillic, common Hangul, Han and kana. Anything else prints as `[U+XXXX]`.
+- **Save session** (Files menu) downloads every loaded result, masked, as JSON to upload here later.
 
 ## Terms
 
@@ -41,7 +44,7 @@ Drop the files on the page, or click **Sample data**.
 
 - **Masked on upload.** `Raw`, `RawV2`, `Redacted`, `SecretParts` keep at most 6 leading characters. URL passwords, `password=` / `token:` pairs and secret-like `ExtraData` are masked everywhere. Links lose credentials and token parameters.
 - **No network.** The build's Content-Security-Policy blocks every request. No analytics, error reporting, external scripts or fonts.
-- **Exports cannot confirm a guessed secret.** `finding_key` holds no secret. The JSON `credentialKey` is salted per page load, so a re-uploaded export groups only with itself.
+- **Exports cannot confirm a guessed secret.** `finding_key` holds no secret. The JSON `credentialKey` is salted per page load, so a re-uploaded session groups only with itself.
 - **CSV is spreadsheet-safe.** Formula starts (`=` `+` `-` `@`, also after `;` or a tab) get a leading `'`. UTF-8 with BOM.
 
 ## Develop

@@ -161,14 +161,14 @@ const SecretSection = ({ finding, onFilter }: { finding: Finding; onFilter: AddF
           />
         ))}
         <Row
-          label="Secret ID"
+          label="Credential"
           value={
             <span
-              className="mono small"
-              title="SHA-256 of detector + secret, used to group the locations of one secret"
+              className="mono"
+              title="Numbered on this page load, most urgent first. The CSV and PDF exported now use the same ID."
             >
-              {finding.credentialKey.slice(0, 16)}…
-              {finding.weakCredential ? " (from Redacted only)" : ""}
+              {finding.credentialId}
+              {finding.weakCredential ? " (grouped by Redacted only)" : ""}
             </span>
           }
         />
@@ -384,6 +384,9 @@ export const FindingDrawer = ({
             {finding.detector}
           </h2>
           <VerificationBadge status={finding.verification} wasVerified={finding.wasVerified} />
+          <span className="mono muted" title="Credential ID, as in the CSV and PDF exported now">
+            {finding.credentialId}
+          </span>
           <span className="spacer" />
           <span className="muted">{position}</span>
           <button

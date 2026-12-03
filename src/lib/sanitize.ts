@@ -55,7 +55,7 @@ export const stripUrlCredentials = (value: string): string =>
 const secretFields = new Set(["raw", "rawv2", "redacted"]);
 
 const sensitiveExtraKey =
-  /secret|passw|pwd|token|api.?key|private|credential|auth|session|cookie|(?:^|_)key$/i;
+  /secret|passw|pass$|pwd|pin$|token|api.?key|private|credential|auth|session|cookie|(?:^|_)key$/i;
 const harmlessExtraKey = /(?:_type|_name|_id|_url|scopes?|guide|expir\w*)$/i;
 
 export const isSensitiveExtraKey = (key: string): boolean =>

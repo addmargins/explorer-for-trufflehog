@@ -76,6 +76,16 @@ describe("PDF report data", () => {
     expect(statuses.every((status) => status === "verified" || status === "unknown")).toBe(true);
   });
 
+  it("puts the most urgent credentials on page one, named as in the CSV", () => {
+    const report = reportOf(sampleUpload());
+    expect(report.topRisks.length).toBeGreaterThan(0);
+    expect(report.topRisks.length).toBeLessThanOrEqual(5);
+    expect(report.topRisks.every((row) => /^C-\d{3}$/.test(row.id))).toBe(true);
+    expect(report.topRisks[0]?.verification).toBe("verified");
+    expect(report.takeaways[0]).toMatch(/Most are in [^()]+ \(\d+\)/);
+    expect(report.takeaways.join(" ")).toContain("oldest live credential");
+  });
+
   it("says when nothing was verified", () => {
     const report = reportOf(sampleUpload(true));
     expect(report.hasVerification).toBe(false);

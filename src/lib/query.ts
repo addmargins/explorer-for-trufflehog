@@ -100,6 +100,7 @@ const each =
 
 export const fieldAliases = new Map<string, Accessor>([
   ["commit", (finding) => finding.commits],
+  ["credential", (finding) => [finding.credentialId]],
   ["decoder", each((item) => item.decoder)],
   ["detector", (finding) => [finding.detector]],
   ["email", (finding) => finding.users],
@@ -134,8 +135,8 @@ export const fieldValues = (finding: Finding, field: string): Array<string> => {
   return values;
 };
 
-/** `status:verified` must not match "unverified". */
-const exactFields = new Set(["status", "test", "verified"]);
+/** `status:verified` must not match "unverified", nor `credential:C-100` match C-1000. */
+const exactFields = new Set(["credential", "status", "test", "verified"]);
 
 const valueTest = (
   { expression, field, operator }: TagToken,

@@ -2,6 +2,7 @@ import type { ParserAst, TagToken } from "liqe";
 import { verificationHelp, verificationLabels } from "../lib/enums.ts";
 import { bounds } from "../lib/collections.ts";
 import { activeFilterCount } from "../lib/filters.ts";
+import { verificationRank } from "../lib/normalize.ts";
 import { compileQuery, expressionText, fieldAliases } from "../lib/query.ts";
 import { countValues, hierarchyRows, type Totals, totalsOf } from "../lib/summary.ts";
 import type {
@@ -28,6 +29,7 @@ export interface ReportCredential {
   line: number | null;
   /** Author of the newest commit or message: whom to ask, not who owns it. */
   lastAuthor: string;
+  firstSeen: number | null;
   lastSeen: number | null;
 }
 
@@ -69,6 +71,9 @@ export interface ReportData {
   notCheckedFindings: number;
   testFiles: { findings: number; everVerified: number };
   takeaways: Array<string>;
+  /** Most urgent credentials, for page one. */
+  topRisks: Array<ReportCredential>;
+  moreRisks: number;
   orgs: Array<ReportRow>;
   moreOrgs: number;
   repositories: Array<ReportRow>;
@@ -81,17 +86,10 @@ export interface ReportData {
   definitions: Array<[string, string]>;
 }
 
-const verificationRank: Record<VerificationStatus, number> = {
-  not_checked: 0,
-  unknown: 2,
-  unverified: 1,
-  verified: 3,
-};
-
 const newest = (a: Finding, b: Finding) => (b.lastSeen ?? 0) - (a.lastSeen ?? 0);
 
 export const credentialsOf = (findings: ReadonlyArray<Finding>): Array<ReportCredential> => {
-  return [...Map.groupBy(findings, (finding) => finding.credentialKey)].map(([key, group]) => {
+  return [...Map.groupBy(findings, (finding) => finding.credentialKey).values()].map((group) => {
     const latest = group.toSorted(newest)[0] ?? group[0];
     const verification = group
       .map((finding) => finding.verification)
@@ -101,7 +99,8 @@ export const credentialsOf = (findings: ReadonlyArray<Finding>): Array<ReportCre
     return {
       detector: latest.detector,
       file: latest.file,
-      id: key.slice(0, 8),
+      firstSeen: bounds(group.map((finding) => finding.firstSeen))[0],
+      id: latest.credentialId,
       lastAuthor: latest.latest.user,
       lastSeen: latest.lastSeen,
       line: latest.line,
@@ -118,7 +117,7 @@ const byUrgency = (a: ReportCredential, b: ReportCredential) =>
   verificationRank[b.verification] - verificationRank[a.verification] ||
   b.repositories - a.repositories ||
   b.locations - a.locations ||
-  a.id.localeCompare(b.id);
+  a.id.localeCompare(b.id, "en", { numeric: true });
 
 const presetText: Record<DatePreset, string> = {
   "1d": "last 24 hours",
@@ -238,22 +237,47 @@ const top = <T>(items: ReadonlyArray<T>, count: number): [Array<T>, number] => [
 const plural = (count: number, one: string, many = `${one}s`) =>
   `${count.toLocaleString("en-US")} ${count === 1 ? one : many}`;
 
-const takeawaysOf = (
-  data: Pick<
-    ReportData,
-    "credentials" | "hasVerification" | "orgs" | "notCheckedFindings" | "testFiles"
-  >,
-): Array<string> => {
+/** Sources without an organization are labelled `(Slack)`; a sentence reads better without. */
+const plainLabel = (label: string) => label.replace(/^\((.+)\)$/, "$1");
+
+const joinAnd = (items: ReadonlyArray<string>) =>
+  items.length < 2 ? items.join("") : `${items.slice(0, -1).join(", ")} and ${items.at(-1)}`;
+
+const dayMs = 86_400_000;
+
+const liveCredentials = (findings: ReadonlyArray<Finding>) =>
+  new Set(
+    findings.flatMap((finding) =>
+      finding.verification === "verified" ? [finding.credentialKey] : [],
+    ),
+  ).size;
+
+interface TakeawayInput extends Pick<
+  ReportData,
+  "credentials" | "hasVerification" | "notCheckedFindings" | "testFiles"
+> {
+  /** Organization label and its live credentials, most first. */
+  hotspots: Array<[string, number]>;
+  oldestLive: number | null;
+  now: number;
+}
+
+const takeawaysOf = (data: TakeawayInput): Array<string> => {
   const { credentials } = data;
   const lines: Array<string> = [];
   if (data.hasVerification) {
-    const hotspots = data.orgs
-      .filter((row) => row.totals.verified > 0)
+    const hotspots = data.hotspots
       .slice(0, 3)
-      .map((row) => row.label);
+      .map(([label, count]) => `${plainLabel(label)} (${count.toLocaleString("en-US")})`);
     lines.push(
-      `${plural(credentials.verified, "credential")} of ${credentials.total.toLocaleString("en-US")} ${credentials.verified === 1 ? "was" : "were"} confirmed live by TruffleHog${hotspots.length > 0 ? `, most in ${hotspots.join(", ")}` : ""}.`,
+      `${plural(credentials.verified, "credential")} of ${credentials.total.toLocaleString("en-US")} ${credentials.verified === 1 ? "was" : "were"} confirmed live by TruffleHog${hotspots.length > 0 ? `. Most are in ${joinAnd(hotspots)}` : ""}.`,
     );
+    if (data.oldestLive !== null) {
+      const days = Math.max(0, Math.floor((data.now - data.oldestLive) / dayMs));
+      lines.push(
+        `The oldest live credential was first committed or posted ${plural(days, "day")} ago (${new Date(data.oldestLive).toISOString().slice(0, 10)}).`,
+      );
+    }
     if (credentials.unknown > 0) {
       lines.push(
         `${plural(credentials.unknown, "credential")} could not be checked because verification failed with an error. Check ${credentials.unknown === 1 ? "it" : "them"} by hand.`,
@@ -376,11 +400,26 @@ export const buildReportData = (input: ReportInput, drawable: DrawableCodePoints
       hasVerification,
     ),
   );
+  const hotspots = orgRows
+    .map((row): [string, number] => [
+      row.label,
+      liveCredentials(findings.filter((finding) => finding.orgName === row.label)),
+    ])
+    .filter(([, count]) => count > 0)
+    .toSorted((a, b) => b[1] - a[1]);
+  const urgent = (hasVerification ? credentials.filter(needsAction) : credentials).toSorted(
+    byUrgency,
+  );
+  const [topRisks, moreRisks] = top(urgent, 5);
   const base = {
     credentials: credentialTotals,
     hasVerification,
+    hotspots,
     notCheckedFindings: totals.not_checked,
-    orgs,
+    now: input.now,
+    oldestLive: bounds(
+      findings.filter((finding) => finding.verification === "verified").map((f) => f.firstSeen),
+    )[0],
     testFiles: {
       findings: findings.filter((finding) => finding.testFile).length,
       everVerified: findings.filter((finding) => finding.testFile && finding.wasVerified).length,
@@ -388,7 +427,10 @@ export const buildReportData = (input: ReportInput, drawable: DrawableCodePoints
   };
   return printableDeep(
     {
-      ...base,
+      credentials: base.credentials,
+      hasVerification,
+      notCheckedFindings: base.notCheckedFindings,
+      testFiles: base.testFiles,
       definitions: (["verified", "unknown", "unverified", "not_checked"] as const).map(
         (status): [string, string] => [verificationLabels[status], verificationHelp[status]],
       ),
@@ -404,6 +446,8 @@ export const buildReportData = (input: ReportInput, drawable: DrawableCodePoints
       generatedAt: input.now,
       moreOrgs,
       moreRepositories,
+      moreRisks,
+      orgs,
       otherDetectors: detectorCounts.slice(8).reduce((sum, [, count]) => sum + count, 0),
       repositories,
       scope: input.scope,
@@ -412,6 +456,7 @@ export const buildReportData = (input: ReportInput, drawable: DrawableCodePoints
       span: bounds(findings.flatMap((finding) => [finding.firstSeen, finding.lastSeen])),
       spread: spread.slice(0, 12),
       takeaways: takeawaysOf(base),
+      topRisks,
       totals,
       undated: findings.filter((finding) => finding.lastSeen === null).length,
     },

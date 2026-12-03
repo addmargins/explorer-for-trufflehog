@@ -370,13 +370,14 @@ export const toOccurrence = (
     id: `${file.id}:${index}`,
     fileLine: stored.line,
     index,
-    // Leaves the secret out, so exports keep the same key across sessions.
+    // Leaves the secret out, so exports keep the same key across sessions. 16 hex characters
+    // stay unique far beyond any scan size and fit a spreadsheet column.
     locationKey: placeKeyOf(
       finding.DetectorType ?? finding.DetectorName ?? "",
       kind,
       location,
       sourceName,
-    ),
+    ).slice(0, 16),
     metadata,
     raw: finding.Raw ?? "",
     rawV2: finding.RawV2 ?? "",
@@ -446,6 +447,7 @@ export const toFinding = (key: string, group: Array<Occurrence>): Finding => {
   const [firstSeen, lastSeen] = bounds(occurrences.map((item) => item.timestamp));
   return {
     commits: unique(occurrences.map((item) => item.commit)),
+    credentialId: "",
     credentialKey: latest.credentialKey,
     detector: latest.detector,
     file: latest.file,
@@ -473,14 +475,59 @@ export const toFinding = (key: string, group: Array<Occurrence>): Finding => {
   };
 };
 
+export const verificationRank: Record<VerificationStatus, number> = {
+  not_checked: 0,
+  unknown: 2,
+  unverified: 1,
+  verified: 3,
+};
+
+interface CredentialRank {
+  key: string;
+  verification: number;
+  repositories: number;
+  findings: number;
+  detector: string;
+  place: string;
+}
+
+const byRank = (a: CredentialRank, b: CredentialRank) =>
+  b.verification - a.verification ||
+  b.repositories - a.repositories ||
+  b.findings - a.findings ||
+  a.detector.localeCompare(b.detector) ||
+  a.place.localeCompare(b.place);
+
+/** C-001 is the most urgent. Numbered per finding, so both row units get the same IDs. */
+const credentialIds = (findings: ReadonlyArray<Finding>): Map<string, string> => {
+  const ranks = [...Map.groupBy(findings, (finding) => finding.credentialKey)].map(
+    ([key, group]): CredentialRank => ({
+      detector: group[0]?.detector ?? "",
+      findings: group.length,
+      key,
+      place: group.map((finding) => finding.latest.locationKey).toSorted()[0] ?? "",
+      repositories: new Set(group.map((finding) => finding.repository)).size,
+      verification: Math.max(...group.map((finding) => verificationRank[finding.verification])),
+    }),
+  );
+  return new Map(
+    ranks
+      .toSorted(byRank)
+      .map((rank, index) => [rank.key, `C-${String(index + 1).padStart(3, "0")}`]),
+  );
+};
+
 export const groupFindings = (
   occurrences: ReadonlyArray<Occurrence>,
   onePerLine = false,
 ): Array<Finding> => {
-  if (onePerLine) {
-    return occurrences.map((item) => toFinding(item.id, [item]));
-  }
-  return [...Map.groupBy(occurrences, (item) => item.findingKey)].map(([key, group]) =>
+  const grouped = [...Map.groupBy(occurrences, (item) => item.findingKey)].map(([key, group]) =>
     toFinding(key, group),
   );
+  const ids = credentialIds(grouped);
+  const rows = onePerLine ? occurrences.map((item) => toFinding(item.id, [item])) : grouped;
+  return rows.map((finding) => ({
+    ...finding,
+    credentialId: ids.get(finding.credentialKey) ?? "",
+  }));
 };

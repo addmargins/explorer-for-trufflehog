@@ -53,6 +53,12 @@ const buildColumns = (spread: Spread) =>
       sortFn: (a, b) =>
         verificationRank[a.original.verification] - verificationRank[b.original.verification],
     }),
+    helper.accessor("credentialId", {
+      cell: (info) => <span className="mono nowrap">{info.getValue()}</span>,
+      header: "Credential",
+      sortFn: (a, b) =>
+        a.original.credentialId.localeCompare(b.original.credentialId, "en", { numeric: true }),
+    }),
     helper.accessor("detector", { header: "Detector" }),
     helper.accessor("orgName", {
       cell: (info) => (
@@ -142,7 +148,7 @@ export const FindingsTable = ({
   onByOccurrence: (value: boolean) => void;
   onOpen: (finding: Finding) => void;
   onOrder: (keys: Array<string>) => void;
-  onExport: (format: "csv" | "json", findings: ReadonlyArray<Finding>) => void;
+  onExport: (perCredential: boolean, findings: ReadonlyArray<Finding>) => void;
 }) => {
   const [sorting, setSorting] = useState<SortingState>([
     { desc: true, id: "verification" },
@@ -199,11 +205,19 @@ export const FindingsTable = ({
         <span className="muted">
           Export {selected.length > 0 ? `${selected.length} selected` : "all rows"}:
         </span>
-        <button onClick={() => onExport("csv", exportSet)} type="button">
-          CSV
+        <button
+          onClick={() => onExport(true, exportSet)}
+          title="One row per credential with every place it appears, plus empty status and notes columns for the owning team"
+          type="button"
+        >
+          Credentials CSV
         </button>
-        <button onClick={() => onExport("json", exportSet)} type="button">
-          JSON
+        <button
+          onClick={() => onExport(false, exportSet)}
+          title={`One row per ${byOccurrence ? "uploaded line" : "finding"}`}
+          type="button"
+        >
+          {byOccurrence ? "Lines CSV" : "Findings CSV"}
         </button>
       </div>
       {selected.length > 0 ? (

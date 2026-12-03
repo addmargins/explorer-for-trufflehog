@@ -373,13 +373,106 @@ const Notices = ({ data }: { data: ReportData }) => {
   );
 };
 
+const riskWords: Record<VerificationStatus, string> = {
+  not_checked: "Not checked",
+  unknown: "Unchecked (verification error)",
+  unverified: "Unverified",
+  verified: "Live",
+};
+
+const riskLine = (row: ReportCredential) => {
+  const source = /^\((.+)\)$/.exec(row.org)?.[1];
+  const where =
+    source && row.repository ? `${source} ${row.repository}` : row.repository || row.org;
+  const others = row.repositories - 1;
+  return `${riskWords[row.verification]} ${row.detector} credential in ${where}${others > 0 ? ` and ${number(others)} other ${others === 1 ? "repository" : "repositories"}` : ""}`;
+};
+
+const TopRisks = ({ data }: { data: ReportData }) => (
+  <View>
+    {data.topRisks.map((row) => (
+      <View key={row.id} style={[styles.row, { paddingVertical: 3 }]} wrap={false}>
+        <Text style={{ fontFamily: "Courier", width: 44 }}>{row.id}</Text>
+        <View style={{ alignItems: "center", flexDirection: "row", flex: 1 }}>
+          <Swatch color={printColors[row.verification]} />
+          <Text style={{ flex: 1 }}>{riskLine(row)}</Text>
+        </View>
+        <Text style={[styles.muted, { textAlign: "right", width: 90 }]}>
+          since {day(row.firstSeen)}
+        </Text>
+      </View>
+    ))}
+    {data.topRisks.length === 0 ? <Text>None.</Text> : null}
+    {data.moreRisks > 0 ? (
+      <Text style={[styles.small, { marginTop: 4 }]}>
+        …and {number(data.moreRisks)} more. Appendix C lists them by organization.
+      </Text>
+    ) : null}
+  </View>
+);
+
+const orgSummaryColumns: Array<Column<ReportRow>> = [
+  { title: "Organization", value: (row) => row.label, width: "40%" },
+  {
+    align: "right",
+    title: "Verified",
+    value: (row) => (
+      <Text style={row.totals.verified > 0 ? { color: printColors.verified, fontWeight: 700 } : {}}>
+        {number(row.totals.verified)}
+      </Text>
+    ),
+    width: "15%",
+  },
+  { align: "right", title: "Unknown", value: (row) => number(row.totals.unknown), width: "15%" },
+  {
+    align: "right",
+    title: "Credentials",
+    value: (row) => number(row.totals.credentials),
+    width: "15%",
+  },
+  { align: "right", title: "Findings", value: (row) => number(row.totals.total), width: "15%" },
+];
+
 const SummaryPage = ({ data }: { data: ReportData }) => (
   <Page size="A4" style={styles.page}>
     <Chrome data={data} />
-    <Text style={styles.h1}>Secret exposure report</Text>
-    <Text style={[styles.muted, { fontSize: 11 }]}>{data.scope}</Text>
+    <Text style={styles.h1}>Secret exposure: executive summary</Text>
+    <Text style={[styles.muted, { fontSize: 11 }]}>
+      {data.scope} · {stamp(data.generatedAt)}
+    </Text>
+    <Notices data={data} />
+    <Kpis data={data} />
+    <Text style={styles.h2}>Summary</Text>
+    {data.takeaways.map((line) => (
+      <Text key={line} style={{ marginBottom: 3 }}>
+        • {line}
+      </Text>
+    ))}
+    <Text style={styles.h2}>
+      {data.hasVerification ? "Most urgent credentials" : "Credentials (no verification results)"}
+    </Text>
+    <TopRisks data={data} />
+    <Text style={styles.h2}>By organization</Text>
+    <Table
+      columns={orgSummaryColumns}
+      more={
+        data.orgs.length > 5 || data.moreOrgs > 0
+          ? `…and ${number(data.orgs.length - 5 + data.moreOrgs)} more in Appendix A.`
+          : undefined
+      }
+      rows={data.orgs.slice(0, 5)}
+    />
+    <Text style={[styles.small, { marginTop: 10 }]}>
+      Verified: TruffleHog confirmed the credential works. Unverified does not mean safe. The
+      credential IDs match the Credentials CSV exported from the same page load. Details follow in
+      the appendices.
+    </Text>
+  </Page>
+);
+
+const ScanDetails = ({ data }: { data: ReportData }) => (
+  <>
     <View style={styles.meta}>
-      <MetaItem label="Generated">{stamp(data.generatedAt)}</MetaItem>
       <MetaItem label="Commit / event time of findings">
         {data.span[0] === null
           ? "No dated findings"
@@ -401,14 +494,6 @@ const SummaryPage = ({ data }: { data: ReportData }) => (
       Dates are when a secret was committed or posted, not when it was found. KPIs count credentials
       (one secret wherever it appears); the bar below counts findings.
     </Text>
-    <Notices data={data} />
-    <Kpis data={data} />
-    <Text style={styles.h2}>Summary</Text>
-    {data.takeaways.map((line) => (
-      <Text key={line} style={{ marginBottom: 3 }}>
-        • {line}
-      </Text>
-    ))}
     <Text style={styles.h2}>TruffleHog verification (findings)</Text>
     <StackedBar
       parts={(["verified", "unknown", "unverified", "not_checked"] as const).map((status) => [
@@ -421,7 +506,7 @@ const SummaryPage = ({ data }: { data: ReportData }) => (
       Unverified does not mean safe: the secret may be expired, revoked or not checkable. It still
       needs checking.
     </Text>
-  </Page>
+  </>
 );
 
 const riskColumns = (first: string): Array<Column<ReportRow>> => [
@@ -463,7 +548,9 @@ const morePlaces = (count: number, noun: string) =>
 const RiskPage = ({ data }: { data: ReportData }) => (
   <Page size="A4" style={styles.page}>
     <Chrome data={data} />
-    <Text style={[styles.h2, { marginTop: 0 }]}>Exposure by organization</Text>
+    <Text style={styles.h1}>Appendix A: Scan and exposure</Text>
+    <ScanDetails data={data} />
+    <Text style={styles.h2}>Exposure by organization</Text>
     <Text style={[styles.small, { marginBottom: 6 }]}>
       Counts are findings (one secret at one place), riskiest first. Sources without an
       organization, such as Slack or a filesystem, are listed by source type in brackets.
@@ -498,7 +585,8 @@ const credentialColumns: Array<Column<ReportCredential>> = [
 const PatternsPage = ({ data }: { data: ReportData }) => (
   <Page size="A4" style={styles.page}>
     <Chrome data={data} />
-    <View style={{ flexDirection: "row", gap: 24 }}>
+    <Text style={styles.h1}>Appendix B: Patterns</Text>
+    <View style={{ flexDirection: "row", gap: 24, marginTop: 8 }}>
       <View style={{ flex: 1 }}>
         <Text style={[styles.h2, { marginTop: 0 }]}>Detectors (findings)</Text>
         <BarList
@@ -515,8 +603,8 @@ const PatternsPage = ({ data }: { data: ReportData }) => (
     </View>
     <Text style={styles.h2}>Credentials found in more than one repository</Text>
     <Text style={[styles.small, { marginBottom: 6 }]}>
-      One rotation fixes every copy. The credential ID is the start of a one-way hash, not part of
-      the secret.
+      One rotation fixes every copy. The credential ID matches the Credentials CSV exported from the
+      same page load.
     </Text>
     {data.spread.length === 0 ? (
       <Text>No credential appears in more than one repository or location.</Text>
@@ -558,6 +646,7 @@ const actionColumns: Array<Column<ReportCredential>> = [
 const OrgSection = ({ data, section }: { data: ReportData; section: ReportSection }) => (
   <Page size="A4" style={styles.page}>
     <Chrome data={data} />
+    <Text style={styles.small}>Appendix C: Organization detail</Text>
     <Text style={styles.h1}>{section.org}</Text>
     <Text style={styles.muted}>
       {number(section.totals.total)} findings · {number(section.totals.verified)} verified ·{" "}
@@ -599,7 +688,7 @@ const OrgSection = ({ data, section }: { data: ReportData; section: ReportSectio
 const DefinitionsPage = ({ data }: { data: ReportData }) => (
   <Page size="A4" style={styles.page}>
     <Chrome data={data} />
-    <Text style={[styles.h2, { marginTop: 0 }]}>Definitions</Text>
+    <Text style={styles.h1}>Appendix D: Definitions</Text>
     {data.definitions.map(([term, meaning]) => (
       <View key={term} style={{ flexDirection: "row", marginBottom: 4 }} wrap={false}>
         <Text style={{ fontWeight: 700, width: 90 }}>{term}</Text>

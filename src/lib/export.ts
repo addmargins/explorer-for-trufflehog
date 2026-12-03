@@ -1,3 +1,6 @@
+import { bounds } from "./collections.ts";
+import { verificationRank } from "./normalize.ts";
+import { stripUrlCredentials } from "./sanitize.ts";
 import type { Finding } from "./types.ts";
 
 // Exports hold only what the app holds: records whose secrets were masked on upload.
@@ -35,14 +38,81 @@ export const csvCell = (value: string): string => {
 
 const isoOrEmpty = (time: number | null) => (time === null ? "" : new Date(time).toISOString());
 
-type Column = [header: string, value: (finding: Finding) => string];
+/** A PEM key's masked prefix is only dashes, which the formula guard turns into `'-----`. */
+const secretPreview = (finding: Finding) => {
+  const value = finding.redacted || finding.latest.raw;
+  return value.startsWith("-----") ? "(private key)" : value;
+};
 
-const columns: Array<Column> = [
+/** howtorotate.com is TruffleHog's rotation guide site; ExtraData.rotation_guide points there. */
+const rotationGuides: Array<[detectorPrefix: string, slug: string]> = [
+  ["airbrake", "airbrake"],
+  ["atlassian", "atlassian"],
+  ["aws", "aws"],
+  ["azuredevops", "azuredevops"],
+  ["azurefunctionkey", "azurefunctionkey"],
+  ["azuresearchadmin", "azuresearchadmin"],
+  ["azuresearchquery", "azuresearchquery"],
+  ["azure", "azure"],
+  ["elevenlabs", "elevenlabs"],
+  ["gcp", "gcp"],
+  ["github", "github"],
+  ["gitlab", "gitlab"],
+  ["groq", "groq"],
+  ["mailchimp", "mailchimp"],
+  ["mailgun", "mailgun"],
+  ["maxmind", "maxmind"],
+  ["microsoftteams", "microsoftteams"],
+  ["mongo", "mongo"],
+  ["netlify", "netlify"],
+  ["npm", "npm"],
+  ["openai", "openai"],
+  ["sendbird", "sendbird"],
+  ["sendgrid", "sendgrid"],
+  ["slackwebhook", "slack-webhook"],
+  ["slack", "slack"],
+  ["sourcegraph", "sourcegraph"],
+  ["square", "square"],
+  ["stripe", "stripe"],
+  ["sumologic", "sumologic"],
+  ["tailscale", "tailscale"],
+  ["twilio", "twilio"],
+];
+
+export const rotationGuide = (finding: Finding): string => {
+  const given = finding.latest.extraData.rotation_guide ?? "";
+  // An upload can carry any URL here; only TruffleHog's own guide site is passed on as advice.
+  if (/^https:\/\/howtorotate\.com\/[\w/.-]*$/.test(given)) {
+    return given;
+  }
+  const name = finding.detector.toLowerCase().replaceAll(/[^a-z0-9]/g, "");
+  const slug = rotationGuides.find(([prefix]) => name.startsWith(prefix))?.[1];
+  return slug ? `https://howtorotate.com/docs/tutorials/${slug}/` : "";
+};
+
+/** ExtraData keys known to hold context, not secret material; the rest stays out of CSVs. */
+const harmlessDetail =
+  /^(?:account|arn|resource_type|team|scopes?|project|region|user(?:name)?|email|.+_(?:type|name|id))$/i;
+
+const details = (finding: Finding) =>
+  Object.entries(finding.latest.extraData)
+    .filter(([key]) => harmlessDetail.test(key))
+    .map(([key, value]) => `${key}=${stripUrlCredentials(value)}`)
+    .join(" | ");
+
+const toCsv = (header: ReadonlyArray<string>, rows: ReadonlyArray<ReadonlyArray<string>>) =>
+  // The byte order mark makes Excel read UTF-8, so "•" and non-English names are not garbled.
+  `\uFEFF${[header, ...rows].map((row) => row.map(csvCell).join(",")).join("\r\n")}`;
+
+type Column<T> = [header: string, value: (row: T) => string];
+
+const findingColumns: Array<Column<Finding>> = [
   ["finding_key", (finding) => finding.latest.locationKey],
+  ["credential_id", (finding) => finding.credentialId],
   ["trufflehog_verification", (finding) => finding.verification],
   ["was_verified", (finding) => String(finding.wasVerified)],
   ["detector", (finding) => finding.detector],
-  ["secret_preview", (finding) => finding.redacted || finding.latest.raw],
+  ["secret_preview", secretPreview],
   ["organization", (finding) => finding.orgName],
   ["repository", (finding) => finding.repository],
   ["file", (finding) => finding.file],
@@ -51,31 +121,62 @@ const columns: Array<Column> = [
   ["users", (finding) => finding.users.join(" | ")],
   ["first_seen", (finding) => isoOrEmpty(finding.firstSeen)],
   ["last_seen", (finding) => isoOrEmpty(finding.lastSeen)],
-  ["occurrences", (finding) => String(finding.occurrences.length)],
-  ["sources", (finding) => finding.sources.join(" | ")],
-  [
-    "uploaded_files",
-    (finding) => [...new Set(finding.occurrences.map((item) => item.fileName))].join(" | "),
-  ],
   ["link", (finding) => finding.link],
+  ["details", details],
+  ["rotation_guide", rotationGuide],
 ];
 
-export const toCsvExport = (findings: ReadonlyArray<Finding>): string => {
-  const paths = new Set<string>();
-  for (const finding of findings) {
-    for (const path of Object.keys(finding.latest.fields)) {
-      paths.add(path);
-    }
-  }
-  const fieldPaths = [...paths].toSorted();
-  const header = [...columns.map(([name]) => name), ...fieldPaths];
-  const rows = findings.map((finding) => {
-    const base = columns.map(([, value]) => value(finding));
-    const rest = fieldPaths.map((path) => finding.latest.fields[path] ?? "");
-    return [...base, ...rest].map(csvCell).join(",");
-  });
-  // The byte order mark makes Excel read UTF-8, so "•" and non-English names are not garbled.
-  return `\uFEFF${[header.map(csvCell).join(","), ...rows].join("\r\n")}`;
+/** One row per finding or uploaded line. */
+export const toCsvExport = (findings: ReadonlyArray<Finding>): string =>
+  toCsv(
+    findingColumns.map(([name]) => name),
+    findings.map((finding) => findingColumns.map(([, value]) => value(finding))),
+  );
+
+const place = (finding: Finding) =>
+  [finding.repository, `${finding.file}${finding.line === null ? "" : `:${finding.line}`}`]
+    .filter(Boolean)
+    .join(" ");
+
+const list = (values: ReadonlyArray<string>) => [...new Set(values.filter(Boolean))].join("\n");
+
+const credentialColumns: Array<Column<Array<Finding>>> = [
+  ["credential_id", ([first]) => first?.credentialId ?? ""],
+  ["detector", ([first]) => first?.detector ?? ""],
+  ["secret_preview", ([first]) => (first ? secretPreview(first) : "")],
+  [
+    "trufflehog_verification",
+    (group) =>
+      group
+        .map((finding) => finding.verification)
+        .reduce((worst, status) =>
+          verificationRank[status] > verificationRank[worst] ? status : worst,
+        ),
+  ],
+  ["was_verified", (group) => String(group.some((finding) => finding.wasVerified))],
+  ["repositories", (group) => String(new Set(group.map((finding) => finding.repository)).size)],
+  ["places", (group) => String(new Set(group.map((finding) => finding.latest.locationKey)).size)],
+  ["locations", (group) => list(group.map(place))],
+  ["users", (group) => list(group.flatMap((finding) => finding.users))],
+  ["first_seen", (group) => isoOrEmpty(bounds(group.map((finding) => finding.firstSeen))[0])],
+  ["last_seen", (group) => isoOrEmpty(bounds(group.map((finding) => finding.lastSeen))[1])],
+  ["links", (group) => list(group.map((finding) => finding.link))],
+  ["finding_keys", (group) => list(group.map((finding) => finding.latest.locationKey))],
+  ["rotation_guide", ([first]) => (first ? rotationGuide(first) : "")],
+  ["status", () => ""],
+  ["notes", () => ""],
+];
+
+/** One row per credential, for the team that rotates it: one fix covers every listed place. */
+export const toCredentialCsvExport = (findings: ReadonlyArray<Finding>): string => {
+  const groups = [...Map.groupBy(findings, (finding) => finding.credentialId).values()].toSorted(
+    (a, b) =>
+      (a[0]?.credentialId ?? "").localeCompare(b[0]?.credentialId ?? "", "en", { numeric: true }),
+  );
+  return toCsv(
+    credentialColumns.map(([name]) => name),
+    groups.map((group) => credentialColumns.map(([, value]) => value(group))),
+  );
 };
 
 export const downloadText = (name: string, text: string, type: string) =>

@@ -51,11 +51,13 @@ const FilesMenu = ({
   onClear,
   onNotChecked,
   onRemove,
+  onSaveSession,
 }: {
   files: ReadonlyArray<UploadedFile>;
   onClear: () => void;
   onNotChecked: (id: string, notChecked: boolean) => void;
   onRemove: (id: string) => void;
+  onSaveSession: () => void;
 }) => (
   <Popover
     align="right"
@@ -108,9 +110,12 @@ const FilesMenu = ({
           ))}
         </ul>
         <p className="hint">
-          Nothing is saved: closing or reloading this page drops every file. Track decisions in your
-          ticketing system, starting from the CSV export.
+          Nothing is saved: closing or reloading this page drops every file. Save session downloads
+          every loaded result (masked) as one JSON file to upload here later.
         </p>
+        <button disabled={files.length === 0} onClick={onSaveSession} type="button">
+          Save session (JSON)
+        </button>
         <button
           className="danger"
           disabled={files.length === 0}
@@ -135,6 +140,7 @@ export const AppBar = ({
   onRemoveFile,
   onReport,
   onSample,
+  onSaveSession,
   onTab,
   tab,
 }: {
@@ -147,6 +153,7 @@ export const AppBar = ({
   onRemoveFile: (id: string) => void;
   onReport: () => void;
   onSample: () => void;
+  onSaveSession: () => void;
 }) => (
   <header className="appbar">
     <h1 className="brand">
@@ -189,6 +196,7 @@ export const AppBar = ({
       onClear={onClear}
       onNotChecked={onNotChecked}
       onRemove={onRemoveFile}
+      onSaveSession={onSaveSession}
     />
   </header>
 );
@@ -234,8 +242,8 @@ export const EmptyState = ({
         blocks them.
       </li>
       <li>
-        Nothing is stored. Reloading the page clears it; export CSV for your ticketing system, or a
-        PDF summary for security leads.
+        Nothing is stored. Reloading the page clears it; export a CSV for the owning teams, or a PDF
+        summary for leadership.
       </li>
     </ul>
   </div>

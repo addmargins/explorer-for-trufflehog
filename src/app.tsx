@@ -18,6 +18,7 @@ import {
   downloadBlob,
   downloadText,
   timestampForFile,
+  toCredentialCsvExport,
   toCsvExport,
   toJsonExport,
 } from "./lib/export.ts";
@@ -46,18 +47,12 @@ const toDateInput = (time: number) => {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
 };
 
-const exportFindings = (
-  format: "csv" | "json",
-  findings: ReadonlyArray<Finding>,
-  unit: "findings" | "lines",
-) => {
-  const name = `trufflehog-${unit}-${timestampForFile()}.${format}`;
-  if (format === "csv") {
-    downloadText(name, toCsvExport(findings), "text/csv");
-  } else {
-    downloadText(name, toJsonExport(findings), "application/json");
-  }
-};
+const exportCsv = (unit: "credentials" | "findings" | "lines", findings: ReadonlyArray<Finding>) =>
+  downloadText(
+    `trufflehog-${unit}-${timestampForFile()}.csv`,
+    unit === "credentials" ? toCredentialCsvExport(findings) : toCsvExport(findings),
+    "text/csv",
+  );
 
 const quote = (value: string) => `"${value.replaceAll(/["\\]/g, String.raw`\$&`)}"`;
 
@@ -226,6 +221,13 @@ export default function App() {
         onFiles={addFiles}
         onNotChecked={onNotChecked}
         onReport={exportReport}
+        onSaveSession={() =>
+          downloadText(
+            `trufflehog-session-${timestampForFile()}.json`,
+            toJsonExport(groupFindings(occurrences)),
+            "application/json",
+          )
+        }
         onClear={() => {
           dispatch({ type: "clear" });
           notify("All files cleared from this page.");
@@ -289,8 +291,11 @@ export default function App() {
                 byOccurrence={byOccurrence}
                 findings={filtered}
                 onByOccurrence={setByOccurrence}
-                onExport={(format, rows) =>
-                  exportFindings(format, rows, byOccurrence ? "lines" : "findings")
+                onExport={(perCredential, rows) =>
+                  exportCsv(
+                    perCredential ? "credentials" : byOccurrence ? "lines" : "findings",
+                    rows,
+                  )
                 }
                 onOpen={(finding) => setOpenKey(finding.key)}
                 onOrder={setOrder}

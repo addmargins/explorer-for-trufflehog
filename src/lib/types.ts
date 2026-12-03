@@ -85,6 +85,8 @@ export interface Occurrence {
 /** A secret at one location. Repeated lines from rescans fold into one finding. */
 export interface Finding {
   key: string;
+  /** C-001, C-002…: per page load, most urgent first. Shared by the table, CSV and PDF. */
+  credentialId: string;
   credentialKey: string;
   weakCredential: boolean;
   /** Newest upload first. */
