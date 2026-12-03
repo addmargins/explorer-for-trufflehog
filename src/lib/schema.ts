@@ -3,7 +3,8 @@ import { z } from "zod";
 // Written from observed `--json` output; no TruffleHog code is used or copied. Loose, so fields
 // TruffleHog adds later are kept and shown in the field explorer.
 
-const stringMap = z.record(z.string(), z.string()).nullish();
+// Any JSON: one odd-shaped field must not drop the whole result. Sanitizing handles every shape.
+const anyJson = z.json().nullish();
 
 const tlsPrivateKey = z.looseObject({
   certificate_fingerprint: z.string().optional(),
@@ -32,11 +33,11 @@ export const findingSchema = z
     DetectorDescription: z.string().optional(),
     DetectorName: z.string().optional(),
     DetectorType: z.number().optional(),
-    ExtraData: stringMap,
+    ExtraData: anyJson,
     Raw: z.string().optional(),
     RawV2: z.string().optional(),
     Redacted: z.string().optional(),
-    SecretParts: stringMap,
+    SecretParts: anyJson,
     SourceID: z.number().optional(),
     SourceMetadata: sourceMetadataSchema.nullish(),
     SourceName: z.string().optional(),

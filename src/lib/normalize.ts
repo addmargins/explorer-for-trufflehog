@@ -124,7 +124,8 @@ export const parseTimestamp = (value: Json | undefined): number | null => {
 };
 
 const splitRepoUrl = (value: string): [host: string, path: string] => {
-  const scp = /^[\w.-]+@([\w.-]+):(.+)$/.exec(value);
+  // The host needs a dot, so a Docker digest such as `nginx@sha256:…` is not read as one.
+  const scp = /^[\w.-]+@([\w-]+\.[\w.-]+):(.+)$/.exec(value);
   if (scp) {
     return [scp[1] ?? "", scp[2] ?? ""];
   }

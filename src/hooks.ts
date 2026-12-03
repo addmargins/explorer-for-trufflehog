@@ -27,6 +27,7 @@ export const readResultFiles = async (files: ReadonlyArray<File>): Promise<Array
             errors: [
               `File is larger than ${maxFileBytes / 1024 / 1024} MB; split it and upload the parts`,
             ],
+            failed: 1,
             records: [],
             skipped: 0,
           }
@@ -49,7 +50,7 @@ export const describeUpload = (file: UploadedFile): string => {
     const reason = file.errors[0] ?? "no TruffleHog results found";
     return `${file.name}: ${reason}. Expected the output of \`trufflehog … --json\`.`;
   }
-  const problems = file.errors.length > 0 ? `, ${plural(file.errors.length, "problem line")}` : "";
+  const problems = file.failed > 0 ? `, ${plural(file.failed, "problem line")}` : "";
   return `${file.name}: ${plural(file.records.length, "result")}${problems}`;
 };
 

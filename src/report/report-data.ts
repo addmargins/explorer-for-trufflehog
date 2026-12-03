@@ -274,7 +274,7 @@ export const buildReportData = (input: ReportInput, drawable: DrawableCodePoints
     }
     if (credentialTotals.unknown > 0) {
       takeaways.push(
-        `${plural(credentialTotals.unknown, "credential")} could not be checked: verification failed with an error.`,
+        `${plural(credentialTotals.unknown, "credential")} ${credentialTotals.unknown === 1 ? "is" : "are"} Unknown: verification failed with an error.`,
       );
     }
     if (credentialTotals.spreadVerified > 0) {

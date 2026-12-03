@@ -20,8 +20,10 @@ export interface UploadedFile {
   size: number;
   uploadedAt: string;
   records: Array<StoredRecord>;
-  /** Non-blank lines that were not results: log lines, broken JSON, schema mismatches. */
+  /** Non-blank lines that are not results, such as TruffleHog's log lines. */
   skipped: number;
+  /** Lines that look like results but could not be read; `errors` holds the first few. */
+  failed: number;
   errors: Array<string>;
   /** Scanned with `--no-verification`: results show "Not checked", not "Unverified". */
   notChecked: boolean;

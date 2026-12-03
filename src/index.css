@@ -308,7 +308,8 @@ code,
   min-width: 60%;
 }
 
-.search-input input::placeholder {
+.search-input input::placeholder,
+.fields input::placeholder {
   color: var(--muted);
 }
 
@@ -1087,6 +1088,7 @@ code,
   width: 100%;
   background: none;
   border: none;
+  min-height: 24px;
   padding: 3px 4px;
   text-align: left;
   color: var(--blue);

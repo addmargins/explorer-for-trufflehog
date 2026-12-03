@@ -201,6 +201,7 @@ export const FindingsTable = ({
           Export {selected.length > 0 ? `${selected.length} selected` : "all rows"}:
         </span>
         <button
+          disabled={exportSet.length === 0}
           onClick={() => onExport(true, exportSet)}
           title="One row per credential, with every location it appears in"
           type="button"
@@ -208,6 +209,7 @@ export const FindingsTable = ({
           Credentials CSV
         </button>
         <button
+          disabled={exportSet.length === 0}
           onClick={() => onExport(false, exportSet)}
           title={`One row per ${byOccurrence ? "uploaded line" : "finding"}`}
           type="button"

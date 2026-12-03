@@ -103,11 +103,19 @@ describe("parseTruffleHogText", () => {
       [line(gitResult), logLine, "{oops", "", wrongType].join("\n"),
     );
     expect(result.records).toHaveLength(1);
-    expect(result.skipped).toBe(3);
+    expect(result.skipped).toBe(1);
+    expect(result.failed).toBe(2);
     expect(result.errors).toEqual([
       "Line 3: not valid JSON",
       expect.stringMatching(/^Line 5: SourceType/),
     ]);
+  });
+
+  it("counts every broken line though it lists only the first 20", () => {
+    const result = parseTruffleHogText(
+      [line(gitResult), ...Array.from({ length: 30 }, () => "{broken")].join("\n"),
+    );
+    expect([result.failed, result.errors.length, result.skipped]).toEqual([30, 20, 0]);
   });
 
   it("reads a JSON array", () => {
@@ -126,15 +134,52 @@ describe("secret protection", () => {
     expect(stored).not.toContain("ghpass");
   });
 
-  it("drops SecretParts that is not an object", () => {
+  it("keeps results whose SecretParts or ExtraData has an unexpected shape", () => {
     const token = "ghp_ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
-    const loose = parseTruffleHogText(line({ ...gitResult, secretparts: token }));
-    expect(loose.records).toHaveLength(1);
-    expect(loose.records[0]?.data["secretparts"]).toBeNull();
-    // The schema rejects the exact-case key outright, so nothing is kept to leak.
-    const strict = parseTruffleHogText(line({ ...gitResult, SecretParts: [token] }));
-    expect(strict.records).toHaveLength(0);
-    expect(JSON.stringify(strict)).not.toContain(token.slice(8));
+    for (const parts of [
+      { secretparts: token },
+      { SecretParts: [token] },
+      { SecretParts: token },
+    ]) {
+      const { records } = parseTruffleHogText(line({ ...gitResult, ...parts }));
+      expect(records).toHaveLength(1);
+      expect(records[0]?.data[Object.keys(parts)[0] ?? ""]).toBeNull();
+      expect(JSON.stringify(records)).not.toContain(token.slice(8));
+    }
+    const nested = {
+      ...gitResult,
+      ExtraData: { count: 1, nested: { api_token: "tok_Hidden1234Value" } },
+    };
+    const { records } = parseTruffleHogText(line(nested));
+    expect(records).toHaveLength(1);
+    expect(JSON.stringify(records)).not.toContain("Hidden1234Value");
+  });
+
+  it("masks every shape under a sensitive ExtraData key or a keyless ExtraData", () => {
+    const token = "tok_Hidden1234ValueXyz";
+    const shapes = [
+      { ExtraData: { api_key: [token] } },
+      { ExtraData: { token: { value: token } } },
+      { ExtraData: { password: 987_654_321_987_654 } },
+      { ExtraData: [token] },
+      { ExtraData: token },
+      { SecretParts: [[token]], VerificationError: `bad ${token}` },
+      { SecretParts: { a: { b: token } }, VerificationError: `bad ${token}` },
+    ];
+    for (const shape of shapes) {
+      const stored = JSON.stringify(parseTruffleHogText(line({ ...gitResult, ...shape })));
+      expect(stored).not.toContain("Hidden1234");
+      expect(stored).not.toContain("321987654");
+    }
+  });
+
+  it("loses only the line that is nested too deeply", () => {
+    const deep = line({ ...gitResult, ExtraData: { n: 0 } }).replace(
+      '"n":0',
+      `"n":${"[".repeat(5000)}${"]".repeat(5000)}`,
+    );
+    const result = parseTruffleHogText([line(gitResult), deep].join("\n"));
+    expect([result.records.length, result.failed]).toEqual([1, 1]);
   });
 
   it("keeps a short prefix and a fixed-length mask", () => {
@@ -282,6 +327,16 @@ describe("hierarchy", () => {
     expect(git?.link).toBe(
       "https://github.com/Example-Org/Payments/blob/1111111111111111111111111111111111111111/config/.env#L4",
     );
+  });
+
+  it("keeps a Docker image pinned by digest", () => {
+    const image = `nginx@sha256:${"0".repeat(64)}`;
+    const docker = {
+      ...gitResult,
+      SourceMetadata: { Data: { Docker: { file: "/etc/app.conf", image } } },
+    };
+    expect(findingsOf(upload(line(docker)))[0]?.repository).toBe(image);
+    expect(parseRepoUrl("git@github.com:example-org/web.git")?.host).toBe("github.com");
   });
 
   it("names verification errors and proto enums", () => {

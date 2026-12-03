@@ -70,11 +70,14 @@ export const FilesMenu = ({
                 </small>
                 {file.errors.length > 0 ? (
                   <details>
-                    <summary>{plural(file.errors.length, "problem")}</summary>
+                    <summary>{plural(file.failed, "problem")}</summary>
                     <ul className="errors">
                       {file.errors.map((error) => (
                         <li key={error}>{error}</li>
                       ))}
+                      {file.failed > file.errors.length ? (
+                        <li>…and {file.failed - file.errors.length} more</li>
+                      ) : null}
                     </ul>
                   </details>
                 ) : null}

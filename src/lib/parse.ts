@@ -6,6 +6,7 @@ import type { JsonObject, StoredRecord } from "./types.ts";
 export interface ParseResult {
   records: Array<StoredRecord>;
   skipped: number;
+  failed: number;
   errors: Array<string>;
 }
 
@@ -14,10 +15,10 @@ const maxErrors = 20;
 const looksLikeFinding = (value: JsonObject) => "DetectorName" in value || "DetectorType" in value;
 
 const createCollector = () => {
-  const result: ParseResult = { errors: [], records: [], skipped: 0 };
+  const result: ParseResult = { errors: [], failed: 0, records: [], skipped: 0 };
   const upload = crypto.randomUUID();
   const fail = (message: string) => {
-    result.skipped++;
+    result.failed++;
     if (result.errors.length < maxErrors) {
       result.errors.push(message);
     }
@@ -27,11 +28,16 @@ const createCollector = () => {
       result.skipped++;
       return;
     }
-    const checked = findingSchema.safeParse(value);
-    if (checked.success) {
-      result.records.push({ ...sanitizeRecord(value, checked.data, upload, line), line });
-    } else {
-      fail(`${label}: ${describeIssue(checked.error)}`);
+    try {
+      const checked = findingSchema.safeParse(value);
+      if (checked.success) {
+        result.records.push({ ...sanitizeRecord(value, checked.data, upload, line), line });
+      } else {
+        fail(`${label}: ${describeIssue(checked.error)}`);
+      }
+    } catch {
+      // Recursion runs out of stack on extreme nesting; lose this line, not the file.
+      fail(`${label}: nested too deeply to read`);
     }
   };
   return { add, fail, result };
@@ -71,7 +77,7 @@ const tryWholeDocument = (text: string): ParseResult | null => {
   return collector.result;
 };
 
-/** NDJSON from `trufflehog --json`; also a JSON array, one object, or this tool's export. */
+/** NDJSON from `trufflehog --json`; also a JSON array or one object. */
 export const parseTruffleHogText = (text: string): ParseResult => {
   const whole = tryWholeDocument(text);
   if (whole && (whole.records.length > 0 || !text.trim().includes("\n"))) {

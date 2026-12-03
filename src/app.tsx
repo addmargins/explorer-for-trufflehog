@@ -7,6 +7,7 @@ import {
   SampleBanner,
   type Tab,
 } from "./components/app-bar.tsx";
+import { plural } from "./components/common.tsx";
 import { FieldSidebar } from "./components/field-sidebar.tsx";
 import { FilterBar } from "./components/filter-bar.tsx";
 import { FindingDrawer } from "./components/finding-drawer.tsx";
@@ -53,16 +54,28 @@ const toDateInput = (time: number) => {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
 };
 
+/** Returns what was saved, for the confirmation toast. */
 const exportCsv = (
   unit: "credentials" | "findings" | "lines",
   findings: ReadonlyArray<Finding>,
   all: ReadonlyArray<Finding>,
-) =>
+): string => {
+  const name = `trufflehog-${unit}-${timestampForFile()}.csv`;
   downloadText(
-    `trufflehog-${unit}-${timestampForFile()}.csv`,
+    name,
     unit === "credentials" ? toCredentialCsvExport(findings, all) : toCsvExport(findings),
     "text/csv",
   );
+  const rows =
+    unit === "credentials"
+      ? plural(new Set(findings.map((finding) => finding.credentialKey)).size, "credential")
+      : plural(findings.length, unit === "lines" ? "line" : "finding");
+  return `Exported ${rows} to ${name}`;
+};
+
+// The empty screen's buttons vanish once data loads; move focus to the results instead of <body>.
+const focusMain = () =>
+  requestAnimationFrame(() => document.querySelector<HTMLElement>("#main")?.focus());
 
 const quote = (value: string) => `"${value.replaceAll(/["\\]/g, String.raw`\$&`)}"`;
 
@@ -114,6 +127,9 @@ export default function App() {
             notify("Sample data removed so it does not mix with your scan.");
           }
           dispatch({ files: real, type: "addFiles" });
+          if (state.files.length === 0) {
+            focusMain();
+          }
         })
         .catch(() => notify("Could not read the file.", "error"));
     },
@@ -128,6 +144,7 @@ export default function App() {
     }
     dispatch({ files: [sample], type: "addFiles" });
     notify(describeUpload(sample));
+    focusMain();
   };
   const dragging = useDropzone(addFiles);
   useGlobalKeys(searchRef);
@@ -183,7 +200,11 @@ export default function App() {
           scope: scopeLabel(),
         }),
       )
-      .then((blob) => downloadBlob(`trufflehog-report-${timestampForFile()}.pdf`, blob))
+      .then((blob) => {
+        const name = `trufflehog-report-${timestampForFile()}.pdf`;
+        downloadBlob(name, blob);
+        notify(`Exported the PDF report to ${name}`, "info");
+      })
       .catch(() => notify("Could not build the PDF report.", "error"));
   };
   const setScope = (scope: Scope) => {
@@ -294,10 +315,13 @@ export default function App() {
                 findings={filtered}
                 onByOccurrence={setByOccurrence}
                 onExport={(perCredential, rows) =>
-                  exportCsv(
-                    perCredential ? "credentials" : byOccurrence ? "lines" : "findings",
-                    rows,
-                    allFindings,
+                  notify(
+                    exportCsv(
+                      perCredential ? "credentials" : byOccurrence ? "lines" : "findings",
+                      rows,
+                      allFindings,
+                    ),
+                    "info",
                   )
                 }
                 onOpen={(finding) => setOpenKey(finding.key)}
