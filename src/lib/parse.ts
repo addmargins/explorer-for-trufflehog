@@ -29,7 +29,7 @@ const createCollector = () => {
     }
     const checked = findingSchema.safeParse(value);
     if (checked.success) {
-      result.records.push({ ...sanitizeRecord(value, checked.data, upload), line });
+      result.records.push({ ...sanitizeRecord(value, checked.data, upload, line), line });
     } else {
       fail(`${label}: ${describeIssue(checked.error)}`);
     }

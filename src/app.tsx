@@ -27,7 +27,6 @@ import {
   timestampForFile,
   toCredentialCsvExport,
   toCsvExport,
-  toJsonExport,
 } from "./lib/export.ts";
 import { applyFilters } from "./lib/filters.ts";
 import { buildOccurrences, groupFindings } from "./lib/normalize.ts";
@@ -245,13 +244,6 @@ export default function App() {
           }}
           onNotChecked={onNotChecked}
           onRemove={removeFile}
-          onSaveSession={() =>
-            downloadText(
-              `trufflehog-session-${timestampForFile()}.json`,
-              toJsonExport(groupFindings(occurrences)),
-              "application/json",
-            )
-          }
         />
       </AppBar>
       {state.files.length === 0 ? (

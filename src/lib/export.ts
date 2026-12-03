@@ -5,27 +5,6 @@ import type { Finding } from "./types.ts";
 
 // Exports hold only what the app holds: records whose secrets were masked on upload.
 
-/** Keys go under `_explorer` so a re-upload keeps its grouping. */
-export const toJsonExport = (findings: ReadonlyArray<Finding>): string =>
-  JSON.stringify(
-    findings.flatMap((finding) =>
-      // Oldest first: on re-upload every record shares one upload time, so line order decides
-      // which occurrence is the latest.
-      finding.occurrences.toReversed().map((occurrence) => ({
-        ...occurrence.record,
-        _explorer: {
-          credentialKey: finding.credentialKey,
-          // In "every uploaded line" mode the row key is per line; export the finding key.
-          findingKey: finding.latest.locationKey,
-          uploadedFile: occurrence.fileName,
-          weakCredential: finding.weakCredential,
-        },
-      })),
-    ),
-    null,
-    2,
-  );
-
 /** Spreadsheets run cells starting with = + - @ (also after spaces or full-width forms). */
 const formulaStart = /^[\s　]*[=+\-@＝＋－＠]|^[\t\r]/;
 

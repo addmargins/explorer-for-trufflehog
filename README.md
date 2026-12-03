@@ -14,7 +14,7 @@ trufflehog filesystem ./path --json > fs.json
 
 Drop the files on the page. To try it first, click **Load sample data** on the first screen; uploading a scan removes the sample.
 
-- **Input:** `--json` output, a JSON array, or a saved session. Log lines are skipped. **Max 512 MB per file.**
+- **Input:** `--json` output or a JSON array. Log lines are skipped. **Max 512 MB per file.**
 - **Explore:** Organization › Repository › Finding. Filter by verification, detector, user, source, uploaded file, date, any field, or **in 2+ repositories**.
 - **Search:** [Lucene syntax](https://lucene.apache.org/core/9_12_0/queryparser/org/apache/lucene/queryparser/classic/package-summary.html#package.description). `field:value`, `AND` / `OR` / `NOT` / `-`, `"phrase"`, `wild*`, `/regex/`, `line:[10 TO 20]`, `line:>10`, `field:*`.
   - Fields: `credential` `status` `verified` `detector` `repo` `file` `line` `user` `org` `source` `upload` `commit` `test`, or a record path like `Git.commit`.
@@ -31,7 +31,6 @@ Drop the files on the page. To try it first, click **Load sample data** on the f
 - **Credential IDs** (`C-001`: Verified first, then Unknown, then by repository count) match across the table, CSV and PDF from one page load. Search with `credential:C-001`. They change when the page reloads.
 - **PDF report:** a one-page summary, then appendices: findings, patterns, each organization and definitions. **No secrets, links or commit hashes.** Search terms on non-built-in fields print as "(hidden term)".
 - **PDF fonts:** Latin, Vietnamese, Greek, Cyrillic, common Hangul, Han and kana. Anything else prints as `[U+XXXX]`.
-- **Save session** (Files menu) downloads every loaded result, masked, as JSON to upload here later.
 
 ## Terms
 
@@ -44,7 +43,7 @@ Drop the files on the page. To try it first, click **Load sample data** on the f
 
 - **Masked on upload.** `Raw`, `RawV2`, `Redacted`, `SecretParts` keep at most 6 leading characters. URL passwords, `password=` / `token:` pairs and secret-like `ExtraData` are masked everywhere. Links lose credentials and token parameters.
 - **No network.** The build's Content-Security-Policy blocks every request. No analytics, error reporting, external scripts or fonts.
-- **Exports cannot confirm a guessed secret.** `finding_key` holds no secret. The JSON `credentialKey` is salted per page load, so a re-uploaded session groups only with itself.
+- **Exports cannot confirm a guessed secret.** `finding_key` and `credential_id` hold no secret or hash of one.
 - **CSV is spreadsheet-safe.** Formula starts (`=` `+` `-` `@`, also after `;` or a tab) get a leading `'`. UTF-8 with BOM.
 
 ## Develop

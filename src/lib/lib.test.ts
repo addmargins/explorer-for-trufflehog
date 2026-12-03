@@ -1,13 +1,7 @@
 import { createHash } from "node:crypto";
 import { describe, expect, it } from "vite-plus/test";
 import { bounds } from "./collections.ts";
-import {
-  csvCell,
-  rotationGuide,
-  toCredentialCsvExport,
-  toCsvExport,
-  toJsonExport,
-} from "./export.ts";
+import { csvCell, rotationGuide, toCredentialCsvExport, toCsvExport } from "./export.ts";
 import { applyFilters } from "./filters.ts";
 import { sha256 } from "./hash.ts";
 import {
@@ -151,22 +145,12 @@ describe("secret protection", () => {
     expect(maskSecret("EXAM••••••••")).toBe("EXAM••••••••");
   });
 
-  it("masks again when an export is loaded", () => {
-    const reimport = parseTruffleHogText(
-      JSON.stringify([{ ...gitResult, _explorer: { credentialKey: "b".repeat(64) } }]),
-    );
-    expect(JSON.stringify(reimport)).not.toContain(secret);
-    // The real secret is in the file, so the key is recomputed instead of trusted.
-    expect(reimport.records[0]?.credentialKey).not.toBe("b".repeat(64));
-    const exported = JSON.stringify([
-      { ...reimport.records[0]?.data, _explorer: { credentialKey: "b".repeat(64) } },
-      { ...reimport.records[0]?.data, _explorer: { credentialKey: "b".repeat(64) } },
-    ]);
-    const [first, second] = parseTruffleHogText(exported).records;
-    expect(first?.credentialKey).toBe(second?.credentialKey);
-    // Another file cannot claim the key and join these findings.
-    const crafted = parseTruffleHogText(exported).records[0];
-    expect(crafted?.credentialKey).not.toBe(first?.credentialKey);
+  it("never groups different secrets from an already-masked file", () => {
+    const masked = { ...gitResult, Raw: "", RawV2: `EXAMPL${"•".repeat(8)}` };
+    const text = [line(masked), line({ ...masked, Verified: false })].join("\n");
+    const records = parseTruffleHogText(text).records;
+    expect(records[0]?.credentialKey).not.toBe(records[1]?.credentialKey);
+    expect(records.every((record) => record.weakCredential)).toBe(true);
   });
 
   it("exports no key that confirms a guessed secret", () => {
@@ -200,7 +184,6 @@ describe("secret protection", () => {
 
   it("does not put secrets in exports", () => {
     const findings = findingsOf(upload(text));
-    expect(toJsonExport(findings)).not.toContain(secret);
     expect(toCsvExport(findings)).not.toContain(secret);
     expect(toCredentialCsvExport(findings)).not.toContain(secret);
   });
@@ -218,19 +201,6 @@ describe("secret protection", () => {
     expect(stripUrlCredentials("https://b.test/k?X-Amz-Signature=abcdef0123456789")).not.toContain(
       "abcdef0123456789",
     );
-  });
-
-  it("keeps the latest scan's verification after a session reload", () => {
-    const old = upload(line(gitResult), "old.json", "2024-01-01T00:00:00.000Z");
-    const rescan = upload(
-      line({ ...gitResult, Verified: false }),
-      "new.json",
-      "2024-02-01T00:00:00.000Z",
-    );
-    const before = findingsOf(old, rescan);
-    const after = findingsOf(upload(toJsonExport(before), "session.json"));
-    expect(after.map((item) => item.verification)).toEqual(before.map((item) => item.verification));
-    expect(after[0]?.verification).toBe("unverified");
   });
 
   it("strips URL credentials even when the password has / @ or :", () => {

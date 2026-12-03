@@ -128,17 +128,12 @@ const stripCredentialsDeep = (value: Json, known: Known): Json => {
   return mapObject(value, (_key, item) => stripCredentialsDeep(item, known));
 };
 
-const credentialKeyPattern = /^[\da-f]{64}$/;
-
-interface ExportedKey {
+interface CredentialKey {
   key: string;
   weak: boolean;
 }
 
-const isMasked = (value: Json | undefined) =>
-  typeof value !== "string" || value === "" || maskSecret(value) === value;
-
-// Random per page load, so exported keys still group findings but cannot confirm a guessed secret.
+// Random per page load, so a key cannot confirm a guessed secret.
 const sessionSalt = Array.from(crypto.getRandomValues(new Uint8Array(32)), (byte) =>
   byte.toString(16).padStart(2, "0"),
 ).join("");
@@ -146,28 +141,13 @@ const sessionSalt = Array.from(crypto.getRandomValues(new Uint8Array(32)), (byte
 const saltedKey = (...parts: Array<number | string>) =>
   sha256([sessionSalt, ...parts].join("\u0000"));
 
-/**
- * Masked secrets cannot be rehashed, so our export carries the key. Trusted only for masked
- * records and only within its upload, so a crafted file cannot join another file's findings.
- */
-const exportedKey = (record: JsonObject, upload: string): ExportedKey | null => {
-  const explorer = record._explorer;
-  if (!(isMasked(record.Raw) && isMasked(record.RawV2))) {
-    return null;
-  }
-  if (!isJsonObject(explorer)) {
-    return null;
-  }
-  const key = explorer.credentialKey;
-  if (typeof key !== "string" || !credentialKeyPattern.test(key)) {
-    return null;
-  }
-  return { key: saltedKey("imported", upload, key), weak: explorer.weakCredential === true };
-};
-
-const credentialOf = (finding: TruffleHogFinding): ExportedKey => {
+const credentialOf = (finding: TruffleHogFinding, upload: string, line: number): CredentialKey => {
   const detector = finding.DetectorType ?? finding.DetectorName ?? "";
   const secret = finding.RawV2 || finding.Raw || "";
+  // An already-masked file: different secrets share a masked prefix, so never group them.
+  if (secret !== "" && maskSecret(secret) === secret) {
+    return { key: saltedKey("masked", upload, line), weak: true };
+  }
   if (secret !== "") {
     return { key: saltedKey(detector, secret), weak: false };
   }
@@ -221,13 +201,13 @@ export const sanitizeRecord = (
   record: JsonObject,
   finding: TruffleHogFinding,
   upload: string,
+  line: number,
 ): Omit<StoredRecord, "line"> => {
-  const credential = exportedKey(record, upload) ?? credentialOf(finding);
-  const { _explorer: _, ...rest } = record;
-  const known = knownOf(knownSecrets(rest));
+  const credential = credentialOf(finding, upload, line);
+  const known = knownOf(knownSecrets(record));
   // fromEntries: see mapObject.
   const data: JsonObject = Object.fromEntries(
-    Object.entries(rest).map(([key, value]) => [key, sanitizeField(key, value, known)]),
+    Object.entries(record).map(([key, value]) => [key, sanitizeField(key, value, known)]),
   );
   return { credentialKey: credential.key, data, weakCredential: credential.weak };
 };

@@ -42,13 +42,11 @@ export const FilesMenu = ({
   onClear,
   onNotChecked,
   onRemove,
-  onSaveSession,
 }: {
   files: ReadonlyArray<UploadedFile>;
   onClear: () => void;
   onNotChecked: (id: string, notChecked: boolean) => void;
   onRemove: (id: string) => void;
-  onSaveSession: () => void;
 }) => (
   <Popover
     align="right"
@@ -100,13 +98,7 @@ export const FilesMenu = ({
             </li>
           ))}
         </ul>
-        <p className="hint">
-          Nothing is saved: closing or reloading this page drops every file. Save session downloads
-          every loaded result (masked) as one JSON file to upload here later.
-        </p>
-        <button disabled={files.length === 0} onClick={onSaveSession} type="button">
-          Save session (JSON)
-        </button>
+        <p className="hint">Nothing is saved: closing or reloading this page drops every file.</p>
         <button
           className="danger"
           disabled={files.length === 0}
