@@ -9,7 +9,9 @@ import type { Finding } from "./types.ts";
 export const toJsonExport = (findings: ReadonlyArray<Finding>): string =>
   JSON.stringify(
     findings.flatMap((finding) =>
-      finding.occurrences.map((occurrence) => ({
+      // Oldest first: on re-upload every record shares one upload time, so line order decides
+      // which occurrence is the latest.
+      finding.occurrences.toReversed().map((occurrence) => ({
         ...occurrence.record,
         _explorer: {
           credentialKey: finding.credentialKey,

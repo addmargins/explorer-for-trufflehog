@@ -132,6 +132,17 @@ describe("secret protection", () => {
     expect(stored).not.toContain("ghpass");
   });
 
+  it("drops SecretParts that is not an object", () => {
+    const token = "ghp_ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
+    const loose = parseTruffleHogText(line({ ...gitResult, secretparts: token }));
+    expect(loose.records).toHaveLength(1);
+    expect(loose.records[0]?.data["secretparts"]).toBeNull();
+    // The schema rejects the exact-case key outright, so nothing is kept to leak.
+    const strict = parseTruffleHogText(line({ ...gitResult, SecretParts: [token] }));
+    expect(strict.records).toHaveLength(0);
+    expect(JSON.stringify(strict)).not.toContain(token.slice(8));
+  });
+
   it("keeps a short prefix and a fixed-length mask", () => {
     expect(maskSecret("EXAMPLEKEYID0000")).toBe("EXAM••••••••");
     expect(maskSecret("abcdefgh")).toBe("••••••••");
@@ -191,6 +202,35 @@ describe("secret protection", () => {
     const findings = findingsOf(upload(text));
     expect(toJsonExport(findings)).not.toContain(secret);
     expect(toCsvExport(findings)).not.toContain(secret);
+    expect(toCredentialCsvExport(findings)).not.toContain(secret);
+  });
+
+  it("masks digit-free pieces of a secret and signature parameters elsewhere", () => {
+    const quoted = "QwErTyUiOpAsDfGhJkLzXcVb";
+    const record = {
+      ...gitResult,
+      RawV2: `EXAMPLEKEYID0000:${quoted}`,
+      VerificationError: `rejected ${quoted.slice(4, 20)}`,
+    };
+    expect(JSON.stringify(parseTruffleHogText(line(record)))).not.toContain(quoted.slice(4, 20));
+    const extra = { ...gitResult, ExtraData: { signature: "9f86d081884c7d659a2feaa0c55ad015" } };
+    expect(JSON.stringify(parseTruffleHogText(line(extra)))).not.toContain("884c7d659a2f");
+    expect(stripUrlCredentials("https://b.test/k?X-Amz-Signature=abcdef0123456789")).not.toContain(
+      "abcdef0123456789",
+    );
+  });
+
+  it("keeps the latest scan's verification after a session reload", () => {
+    const old = upload(line(gitResult), "old.json", "2024-01-01T00:00:00.000Z");
+    const rescan = upload(
+      line({ ...gitResult, Verified: false }),
+      "new.json",
+      "2024-02-01T00:00:00.000Z",
+    );
+    const before = findingsOf(old, rescan);
+    const after = findingsOf(upload(toJsonExport(before), "session.json"));
+    expect(after.map((item) => item.verification)).toEqual(before.map((item) => item.verification));
+    expect(after[0]?.verification).toBe("unverified");
   });
 
   it("strips URL credentials even when the password has / @ or :", () => {

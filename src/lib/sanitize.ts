@@ -41,7 +41,7 @@ const urlCredentials =
  * `k8s/secret.yaml` is left alone.
  */
 const inlineSecrets =
-  /\b((?:(?:[\w-]*(?:pass(?:word|wd)?|pwd|secret|token|api[_-]?key|access[_-]?key|private[_-]?key|auth)|key)["']?\s*[=:]\s*["']?|(?:bearer|basic)\s+))([^\s"',;&]{4,})/gi;
+  /\b((?:(?:[\w-]*(?:pass(?:word|wd)?|pwd|secret|token|api[_-]?key|access[_-]?key|private[_-]?key|auth|sig(?:nature)?)|key)["']?\s*[=:]\s*["']?|(?:bearer|basic)\s+))([^\s"',;&]{4,})/gi;
 
 /** Also masks `password=…` pairs, not only URL userinfo. */
 export const stripUrlCredentials = (value: string): string =>
@@ -55,7 +55,7 @@ export const stripUrlCredentials = (value: string): string =>
 const secretFields = new Set(["raw", "rawv2", "redacted"]);
 
 const sensitiveExtraKey =
-  /secret|passw|pass$|pwd|pin$|token|api.?key|private|credential|auth|session|cookie|(?:^|_)key$/i;
+  /secret|passw|pass$|pwd|pin$|token|api.?key|private|credential|auth|session|cookie|signature|(?:^|_)key$/i;
 const harmlessExtraKey = /(?:_type|_name|_id|_url|scopes?|guide|expir\w*)$/i;
 
 export const isSensitiveExtraKey = (key: string): boolean =>
@@ -74,7 +74,9 @@ const pieceLength = 8;
  * merely share a host with a connection-string secret.
  */
 const isTokenPiece = (piece: string) =>
-  /^[\w+/=-]+$/.test(piece) && /\d/.test(piece) && /[a-z]/i.test(piece);
+  /^[\w+/=-]+$/.test(piece) &&
+  // Mixed case also counts: a quarter of base62 windows have no digit.
+  (/\d/.test(piece) ? /[a-z]/i.test(piece) : /[a-z]/.test(piece) && /[A-Z]/.test(piece));
 
 interface Known {
   longestFirst: ReadonlyArray<string>;
@@ -200,7 +202,10 @@ const sanitizeField = (key: string, value: Json, known: Known): Json => {
     return typeof value === "string" ? maskSecret(value) : null;
   }
   if (lower === "secretparts") {
-    return mapObject(value, (_key, item) => (typeof item === "string" ? maskSecret(item) : null));
+    // Only the object form is expected; a string or array here would otherwise pass through whole.
+    return isJsonObject(value)
+      ? mapObject(value, (_key, item) => (typeof item === "string" ? maskSecret(item) : null))
+      : null;
   }
   // URLs and `password=` pairs can turn up anywhere: VerificationError often echoes a
   // connection string, and ExtraData can carry tokens.
