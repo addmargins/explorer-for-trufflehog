@@ -321,13 +321,13 @@ type Location = ReturnType<typeof locationOf>;
  * Commit and source kind are left out, so rescans, branches and org-versus-repository scans
  * fold together. Sources without a repository or file add kind and link to stay apart.
  */
-const findingKeyOf = (
-  credentialKey: string,
+const placeKeyOf = (
+  identity: number | string,
   kind: string,
   location: Location,
   sourceName: string,
 ) => {
-  const parts = [credentialKey, location.repository, location.file, location.line ?? ""];
+  const parts = [identity, location.repository, location.file, location.line ?? ""];
   if (location.repository === "" || location.file === "") {
     parts.push(kind, sourceName, location.link, location.timestampText);
   }
@@ -366,10 +366,17 @@ export const toOccurrence = (
     fields,
     fileId: file.id,
     fileName: file.name,
-    findingKey: findingKeyOf(stored.credentialKey, kind, location, sourceName),
+    findingKey: placeKeyOf(stored.credentialKey, kind, location, sourceName),
     id: `${file.id}:${index}`,
     fileLine: stored.line,
     index,
+    // Leaves the secret out, so exports keep the same key across sessions.
+    locationKey: placeKeyOf(
+      finding.DetectorType ?? finding.DetectorName ?? "",
+      kind,
+      location,
+      sourceName,
+    ),
     metadata,
     raw: finding.Raw ?? "",
     rawV2: finding.RawV2 ?? "",

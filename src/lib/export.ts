@@ -11,7 +11,7 @@ export const toJsonExport = (findings: ReadonlyArray<Finding>): string =>
         _explorer: {
           credentialKey: finding.credentialKey,
           // In "every uploaded line" mode the row key is per line; export the finding key.
-          findingKey: finding.latest.findingKey,
+          findingKey: finding.latest.locationKey,
           uploadedFile: occurrence.fileName,
           weakCredential: finding.weakCredential,
         },
@@ -38,7 +38,7 @@ const isoOrEmpty = (time: number | null) => (time === null ? "" : new Date(time)
 type Column = [header: string, value: (finding: Finding) => string];
 
 const columns: Array<Column> = [
-  ["finding_key", (finding) => finding.latest.findingKey],
+  ["finding_key", (finding) => finding.latest.locationKey],
   ["trufflehog_verification", (finding) => finding.verification],
   ["was_verified", (finding) => String(finding.wasVerified)],
   ["detector", (finding) => finding.detector],

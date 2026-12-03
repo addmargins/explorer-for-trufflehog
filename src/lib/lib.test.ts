@@ -531,8 +531,15 @@ describe("export", () => {
     const lines = groupFindings(buildOccurrences([file]), true);
     const [finding] = findingsOf(file);
     expect(toCsvExport(lines).startsWith("\uFEFFfinding_key,")).toBe(true);
-    expect(toCsvExport(lines)).toContain(finding?.key);
+    expect(toCsvExport(lines)).toContain(finding?.latest.locationKey);
     expect(lines.map((item) => item.latest.fileLine)).toEqual([2, 3]);
+  });
+
+  it("keys exported rows by place, not by secret", () => {
+    const [one] = findingsOf(upload(line(gitResult)));
+    const [other] = findingsOf(upload(line({ ...gitResult, Raw: "x", RawV2: "y" })));
+    expect(one?.latest.locationKey).toBe(other?.latest.locationKey);
+    expect(one?.key).not.toBe(other?.key);
   });
 
   it("hashes with SHA-256", () => {

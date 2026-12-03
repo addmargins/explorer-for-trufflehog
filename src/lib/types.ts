@@ -77,6 +77,7 @@ export interface Occurrence {
   searchText: string;
 
   findingKey: string;
+  locationKey: string;
   credentialKey: string;
   weakCredential: boolean;
 }
