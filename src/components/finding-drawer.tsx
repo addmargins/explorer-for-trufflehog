@@ -294,14 +294,13 @@ export const FindingDrawer = ({
   const [showJson, setShowJson] = useState(false);
   const heading = useRef<HTMLHeadingElement>(null);
 
-  // Move focus into the drawer, and back to where it was (usually the table row) on close.
   useEffect(() => {
-    const previous = document.activeElement as HTMLElement | null;
+    const focusedBeforeOpen = document.activeElement as HTMLElement | null;
     heading.current?.focus();
-    return () => previous?.focus();
+    return () => focusedBeforeOpen?.focus();
   }, []);
 
-  // j/k swap the finding in place: move focus to the new heading so it is announced.
+  // Refocus so screen readers announce the finding j/k switched to.
   useEffect(() => {
     if (document.activeElement === heading.current) {
       heading.current?.blur();
@@ -331,7 +330,7 @@ export const FindingDrawer = ({
     <aside
       aria-labelledby="drawer-title"
       className="drawer"
-      // The drawer covers the page (all of it on small screens): keep Tab inside, Esc leaves.
+      // Focus trap: the drawer covers the page (all of it on small screens).
       onKeyDown={(event) => {
         if (event.key !== "Tab") {
           return;

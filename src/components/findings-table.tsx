@@ -14,7 +14,7 @@ export type Spread = Map<string, { findings: number; repositories: Set<string> }
 
 const helper = createColumnHelper<Features, Finding>();
 
-/** One-line path that keeps its end visible: the file name matters more than the prefix. */
+/** Truncates from the start: the file name matters more than the prefix. */
 const CellPath = ({ value }: { value: string }) => (
   <span className="cell-path" title={value}>
     <bdi>{value || "—"}</bdi>

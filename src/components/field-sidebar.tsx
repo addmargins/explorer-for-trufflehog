@@ -8,8 +8,7 @@ interface FieldStat {
   distinct: number;
 }
 
-/** Fields whose values are masked secrets: listed, but values are previews only. */
-const secretPath = /^(Raw|RawV2|Redacted|SecretParts)(\.|$)/;
+const maskedSecretField = /^(Raw|RawV2|Redacted|SecretParts)(\.|$)/;
 
 const statsOf = (findings: ReadonlyArray<Finding>): Array<FieldStat> => {
   const present = new Map<string, number>();
@@ -58,7 +57,7 @@ const FieldValues = ({
   const values = useMemo(() => topValues(findings, path), [findings, path]);
   return (
     <ul className="field-values">
-      {secretPath.test(path) ? (
+      {maskedSecretField.test(path) ? (
         <li className="muted">Masked on upload: only the first characters are kept.</li>
       ) : null}
       {values.map(([value, count]) => (

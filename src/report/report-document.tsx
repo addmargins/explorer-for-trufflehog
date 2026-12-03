@@ -15,11 +15,9 @@ import bold from "./fonts/report-sans-bold.woff2?inline";
 import regular from "./fonts/report-sans-regular.woff2?inline";
 import type { ReportCredential, ReportData, ReportRow, ReportSection } from "./report-data.ts";
 
-// SIL OFL 1.1 fonts, made by scripts/build-pdf-fonts.py, so names, channels and paths in
-// any CJK or Latin script print. Report Sans (from Pretendard) has Latin, Greek, Cyrillic
-// and common Hangul; Report CJK (from Noto Sans CJK), regular only, the common Han
-// characters and kana. Fonts load from data URLs: the page's security policy blocks every
-// network request.
+// SIL OFL 1.1 subsets from scripts/build-pdf-fonts.py: Report Sans (from Pretendard) for Latin,
+// Greek, Cyrillic and common Hangul; Report CJK (from Noto Sans CJK, regular only) for common
+// Han and kana. Data URLs, because the CSP blocks every network request.
 export const fontFamilies = ["Report Sans", "Report CJK"];
 Font.register({
   family: "Report Sans",
@@ -29,13 +27,13 @@ Font.register({
   ],
 });
 Font.register({ family: "Report CJK", src: cjk });
-// No English hyphenation: it would split detector names at odd places. Paths, URLs and
-// e-mail addresses may wrap after `/`, `@`, `_` or `-`, without an added hyphen. A run of
-// over 12 characters without one may wrap every 8: the narrowest column holds about 12.
+// No English hyphenation: it splits detector names oddly. The narrowest column fits about 12
+// characters.
+const maxUnbrokenRun = 12;
 Font.registerHyphenationCallback((word) =>
   word
     .split(/(?<=[/@_-])/)
-    .flatMap((part) => (part.length > 12 ? (part.match(/.{1,8}/gsu) ?? []) : [part]))
+    .flatMap((part) => (part.length > maxUnbrokenRun ? (part.match(/.{1,8}/gsu) ?? []) : [part]))
     .map((string) => ({ hyphen: null, string })),
 );
 

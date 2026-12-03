@@ -8,15 +8,11 @@ const scriptPattern = /<script\b[^>]*>([\s\S]*?)<\/script>/g;
 const hashOf = (source: string) =>
   `'sha256-${createHash("sha256").update(source, "utf8").digest("base64")}'`;
 
-/**
- * Adds a Content-Security-Policy meta tag to the single-file build. Only the inlined
- * scripts (by hash) may run, and the page may not load or send anything: no fetch,
- * no beacons, no images or fonts from the network, no form posts.
- */
+/** CSP for the single-file build: only the inlined scripts (by hash) run, and the page loads or sends nothing. */
 export const contentSecurityPolicy = (): Plugin => ({
   apply: "build",
   enforce: "post",
-  // Runs after vite-plugin-singlefile has inlined the scripts, on the written file.
+  // After vite-plugin-singlefile inlines the scripts, so the hashes cover the final code.
   async writeBundle(options, bundle) {
     for (const fileName of Object.keys(bundle).filter((name) => name.endsWith(".html"))) {
       const path = join(options.dir ?? "dist", fileName);
@@ -24,8 +20,7 @@ export const contentSecurityPolicy = (): Plugin => ({
       const hashes = [...html.matchAll(scriptPattern)].map(([, source]) => hashOf(source ?? ""));
       const policy = [
         "default-src 'none'",
-        // 'wasm-unsafe-eval' lets the PDF layout engine (WebAssembly) compile. It does not
-        // allow eval() or new Function() for JavaScript.
+        // The PDF engine compiles WebAssembly; JavaScript eval() and new Function() stay blocked.
         `script-src ${hashes.join(" ")} 'wasm-unsafe-eval'`,
         "style-src 'unsafe-inline'",
         "img-src data:",

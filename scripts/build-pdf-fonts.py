@@ -114,13 +114,19 @@ def build(source, codes, target, family, units_per_em=None):
 
 
 def main(pretendard, noto, unihan_dir):
+    ascii_printable = set(range(0x20, 0x7F))
+    latin_extended = set(range(0xA0, 0x250))
+    combining_marks = set(range(0x300, 0x370))
+    greek_cyrillic = set(range(0x370, 0x530))
+    vietnamese = set(range(0x1E00, 0x1F00))
+    punctuation = set(range(0x2000, 0x2070))
     latin = (
-        set(range(0x20, 0x7F))
-        | set(range(0xA0, 0x250))  # Latin-1, Extended-A and -B
-        | set(range(0x300, 0x370))  # combining marks
-        | set(range(0x370, 0x530))  # Greek, Cyrillic
-        | set(range(0x1E00, 0x1F00))  # Latin Extended Additional, Vietnamese
-        | set(range(0x2000, 0x2070))  # punctuation
+        ascii_printable
+        | latin_extended
+        | combining_marks
+        | greek_cyrillic
+        | vietnamese
+        | punctuation
         | {0x20AC, 0x2116, 0x2122}
     )
     hangul = double_byte("euc_kr", range(0xB0, 0xC9)) | set(range(0x3131, 0x318F))
@@ -134,10 +140,15 @@ def main(pretendard, noto, unihan_dir):
         )
     kana = set(range(0x3040, 0x3100)) | set(range(0x31F0, 0x3200))
     symbols = set(range(0x3000, 0x3040)) | set(range(0xFF00, 0xFFF0))
-    # Pretendard comes first in the report's font stack: leave out what it already has.
-    # 256 units per em instead of 1,000 makes the outlines 30% smaller; at report sizes the
-    # difference does not show.
-    build(Path(noto), (han(unihan_dir) | kana | symbols) - kept, OUT / "report-cjk.woff2", "Report CJK", 256)
+    # Pretendard comes first in the font stack, so skip what it has. 256 units per em instead
+    # of 1,000 cuts the outlines by about 30%, invisible at report sizes.
+    build(
+        Path(noto),
+        (han(unihan_dir) | kana | symbols) - kept,
+        OUT / "report-cjk.woff2",
+        "Report CJK",
+        units_per_em=256,
+    )
 
 
 if __name__ == "__main__":

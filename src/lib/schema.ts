@@ -1,9 +1,8 @@
 import { z } from "zod";
 import type { Json } from "./types.ts";
 
-// Independent description of the JSON objects `trufflehog --json` prints, one per line.
-// Written from observed output; no TruffleHog code is used or copied.
-// Objects are loose: fields TruffleHog adds later are kept and shown in the field explorer.
+// Written from observed `--json` output; no TruffleHog code is used or copied. Loose, so fields
+// TruffleHog adds later are kept and shown in the field explorer.
 
 export const jsonSchema: z.ZodType<Json> = z.lazy(() =>
   z.union([

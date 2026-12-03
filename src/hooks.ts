@@ -33,7 +33,6 @@ const toUpload = (name: string, size: number, text: string): UploadedFile => {
   };
 };
 
-/** The file text is dropped as soon as it is parsed and masked. */
 export const readResultFiles = async (files: ReadonlyArray<File>): Promise<Array<UploadedFile>> => {
   const uploaded: Array<UploadedFile> = [];
   for (const file of files) {
@@ -60,7 +59,7 @@ export const describeUpload = (file: UploadedFile): string => {
   return `${file.name}: ${plural(file.records.length, "result")}${problems}`;
 };
 
-/** Nothing is stored: leaving the page drops the uploads, so ask first. */
+/** Uploads are never persisted, so leaving the page loses them. */
 export const useLeaveWarning = (hasData: boolean) => {
   useEffect(() => {
     if (!hasData) {

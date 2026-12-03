@@ -1,4 +1,4 @@
-// `--json` writes SourceType as a number. These are our display labels for those numbers.
+// Our labels, indexed by the numeric SourceType that `--json` writes.
 const sourceTypeNames = [
   "Azure Storage",
   "Bitbucket",
@@ -54,11 +54,9 @@ export const sourceTypeLabel = (id: number | null): string => {
   return sourceTypeNames[id] ?? `Source type ${id}`;
 };
 
-// `visibility` numbers in source metadata.
-const visibilityNames = ["public", "private", "shared", "unknown"];
+const visibilityLabels = ["public", "private", "shared", "unknown"];
 
-// Postman `location_type` numbers, with our own labels.
-const postmanLocationNames = [
+const postmanLocationTypeLabels = [
   "unknown",
   "request query parameter",
   "request authorization",
@@ -81,10 +79,10 @@ const postmanLocationNames = [
 
 export const metadataEnumLabel = (key: string, value: number): string | null => {
   if (key === "visibility") {
-    return visibilityNames[value] ?? null;
+    return visibilityLabels[value] ?? null;
   }
   if (key === "location_type") {
-    return postmanLocationNames[value] ?? null;
+    return postmanLocationTypeLabels[value] ?? null;
   }
   return null;
 };

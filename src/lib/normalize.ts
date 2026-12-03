@@ -160,7 +160,7 @@ export const parseRepoUrl = (value: string): RepoUrl | null => {
   return host === "" ? null : { host, segments };
 };
 
-/** `host/org/repo`, lower-cased so case differences do not split a repository. */
+/** Lower-cased so case differences do not split a repository. */
 const repositoryKey = (value: string): string => {
   const parsed = parseRepoUrl(value);
   return parsed ? [parsed.host, ...parsed.segments].join("/").toLowerCase() : value;
@@ -174,11 +174,7 @@ interface OrgParts {
   name: string;
 }
 
-/**
- * Organization: an explicit metadata field, else the first path segment of the
- * repository URL. Keyed with the host, so `acme` on two forges stays apart.
- * Sources with neither use their source type, such as `(Slack)`.
- */
+/** Keyed with the host, so `acme` on two forges stays apart. */
 const deriveOrg = (metadata: JsonObject, repository: string, fallback: string): OrgParts => {
   const host = hostOf(metadata, repository);
   let name = pick(metadata, orgKeys);
@@ -196,7 +192,7 @@ const deriveOrg = (metadata: JsonObject, repository: string, fallback: string): 
 const sensitiveQueryParam =
   /token|secret|key|sig|auth|pass|pwd|session|code|credential|x-amz-|x-goog-/i;
 
-/** Only http(s) links reach an href. Credentials in the URL are removed. */
+/** http(s) only, without credentials or token parameters. */
 export const safeLink = (value: string): string => {
   try {
     const url = new URL(value);
@@ -205,8 +201,7 @@ export const safeLink = (value: string): string => {
     }
     url.username = "";
     url.password = "";
-    // Clicking a link sends its query string to that host, so drop parameters that carry
-    // tokens or signatures (presigned URLs, `?token=…`).
+    // A clicked link sends its query to that host: drop token and signature parameters.
     // A Set copy: deleting while iterating the live key list would skip entries.
     for (const name of new Set(url.searchParams.keys())) {
       if (sensitiveQueryParam.test(name)) {
@@ -298,7 +293,6 @@ const repositoryOf = (metadata: JsonObject, kind: string, explicit: string): str
   if (explicit !== "") {
     return repositoryKey(explicit);
   }
-  // Filesystem scans have no repository: group by folder.
   return kind === "Filesystem" ? directoryOf(asString(metadata.file)) : "";
 };
 
@@ -324,11 +318,8 @@ const locationOf = (metadata: JsonObject, kind: string, sourceLabel: string) => 
 type Location = ReturnType<typeof locationOf>;
 
 /**
- * A finding is one secret at one place. The commit is left out on purpose: the same
- * line seen on several commits or branches is one finding with several occurrences.
- * The source kind is left out too, so a repository scan and an organization scan of the same
- * repository agree. Sources without a repository or file add their kind and link, so distinct
- * messages stay apart.
+ * Commit and source kind are left out, so rescans, branches and org-versus-repository scans
+ * fold together. Sources without a repository or file add kind and link to stay apart.
  */
 const findingKeyOf = (
   credentialKey: string,
@@ -400,10 +391,7 @@ export const toOccurrence = (
   };
 };
 
-/**
- * True when no line carries any sign that verification ran: no Verified=true, no
- * VerificationError and no VerificationFromCache. That is what `--no-verification` produces.
- */
+/** What `--no-verification` output looks like. */
 export const lacksVerification = (records: ReadonlyArray<StoredRecord>): boolean =>
   records.length > 0 &&
   records.every(
@@ -421,9 +409,8 @@ const newestFirst = (a: Occurrence, b: Occurrence) =>
 
 const unique = (values: Iterable<string>) => [...new Set(values)].filter((value) => value !== "");
 
-// Each framework's default test layout. Config and data files (yaml, json, .env) are left
-// out on purpose: names like `config.test.json` or `overlays/test/` usually belong to a test
-// environment, whose credentials are real.
+// Code files only: `config.test.json` or `overlays/test/` usually hold a real test
+// environment's credentials.
 const codeFile = /\.(c|m)?[jt]sx?$|\.(py|rb|go|rs|java|kt|scala|groovy|cs|php|swift|ex|exs)$/i;
 const testOnlyDirectory = /(^|\/)(__tests__|__mocks__|testdata)\//i;
 const testDirectory = /(^|\/)(tests?|spec|fixtures|mocks|[^/]+\.(unit|integration)?tests)\//i;
@@ -433,8 +420,8 @@ const testClassName =
   /[a-z0-9]Tests?\.(java|kt|scala|groovy|cs|php|swift)$|[a-z0-9]IT\.(java|kt|scala|groovy)$|[a-z0-9]Spec\.(groovy|scala|kt)$/;
 
 /**
- * Filesystem scans report absolute paths, and a checkout under a `tests` folder would mark
- * every file, so only their file names count.
+ * Filesystem paths are absolute, so a checkout under `tests/` would match everything: only the
+ * file name counts.
  */
 export const isTestPath = (file: string, kind: string): boolean => {
   const path = file.replaceAll("\\", "/");
@@ -479,12 +466,11 @@ export const toFinding = (key: string, group: Array<Occurrence>): Finding => {
   };
 };
 
-/** `byOccurrence` keeps one row per uploaded line. */
 export const groupFindings = (
   occurrences: ReadonlyArray<Occurrence>,
-  byOccurrence = false,
+  onePerLine = false,
 ): Array<Finding> => {
-  if (byOccurrence) {
+  if (onePerLine) {
     return occurrences.map((item) => toFinding(item.id, [item]));
   }
   return [...groupBy(occurrences, (item) => item.findingKey)].map(([key, group]) =>

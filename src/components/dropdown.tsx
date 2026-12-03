@@ -8,7 +8,7 @@ export const Popover = ({
   label,
 }: {
   button: ReactNode;
-  /** Only for a button without visible text: otherwise its text is the name people see and say. */
+  /** Only for icon-only buttons: visible text is already the accessible name. */
   label?: string;
   children: (close: () => void) => ReactNode;
   align?: "left" | "right";
@@ -20,7 +20,7 @@ export const Popover = ({
   const panel = useRef<HTMLDivElement>(null);
   const wasOpen = useRef(false);
 
-  // After Esc or a choice, focus would fall back to the page: return it to the button.
+  // Esc or a choice would otherwise drop focus to the page.
   useEffect(() => {
     const focused = document.activeElement;
     if (
@@ -33,29 +33,29 @@ export const Popover = ({
     wasOpen.current = open;
   }, [open]);
 
-  // Keep the panel on screen when its button sits near an edge, as on narrow windows.
   useLayoutEffect(() => {
     const element = panel.current;
     if (!element) {
       return;
     }
-    const place = () => {
+    const keepPanelInViewport = () => {
       // Move the box itself: a transform would still widen the page by the panel's old position.
       const side = align === "left" ? "left" : "right";
       element.style[side] = "";
       element.style.width = "";
       const { left, right, top, width } = element.getBoundingClientRect();
       const gutter = 8;
-      // Scroll inside the panel rather than past the window's bottom edge; keep a usable height.
-      element.style.maxHeight = `${Math.max(200, window.innerHeight - top - gutter)}px`;
+      const minPanelHeight = 200;
+      // Scroll inside the panel, not past the window.
+      element.style.maxHeight = `${Math.max(minPanelHeight, window.innerHeight - top - gutter)}px`;
       const shift = left < gutter ? gutter - left : Math.min(0, window.innerWidth - gutter - right);
       // Fix the width first: a moved absolute box would otherwise grow into the space it gains.
       element.style.width = `${width}px`;
       element.style[side] = `${align === "left" ? shift : -shift}px`;
     };
-    place();
-    window.addEventListener("resize", place);
-    return () => window.removeEventListener("resize", place);
+    keepPanelInViewport();
+    window.addEventListener("resize", keepPanelInViewport);
+    return () => window.removeEventListener("resize", keepPanelInViewport);
   }, [align, open]);
 
   useEffect(() => {
@@ -84,7 +84,7 @@ export const Popover = ({
     <div
       className={`popover ${className}`}
       onBlur={(event) => {
-        // Only when focus moves to another control: clicking text inside the panel blurs to nothing.
+        // relatedTarget is null when text inside the panel is clicked.
         if (open && event.relatedTarget && !root.current?.contains(event.relatedTarget)) {
           setOpen(false);
         }

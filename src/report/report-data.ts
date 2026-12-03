@@ -12,9 +12,8 @@ import type {
   VerificationStatus,
 } from "../lib/types.ts";
 
-// The PDF is built only from this file's output. It is a whitelist: detector, location,
-// status and counts. No Raw, Redacted, SecretParts, ExtraData or masked prefix reaches it,
-// so a change to the report layout cannot leak a secret by accident.
+// A whitelist: the PDF sees only this file's output (detector, location, status, counts), so
+// a layout change cannot leak a secret by accident.
 
 export interface ReportCredential {
   id: string;
@@ -68,8 +67,7 @@ export interface ReportData {
   };
   hasVerification: boolean;
   notCheckedFindings: number;
-  /** Findings whose path looks like a test file, and how many of them were ever verified. */
-  testFiles: { findings: number; verified: number };
+  testFiles: { findings: number; everVerified: number };
   takeaways: Array<string>;
   orgs: Array<ReportRow>;
   moreOrgs: number;
@@ -142,9 +140,8 @@ const hideSecret = (path: string, value: string) =>
   secretPath.test(path) || value.includes("•") ? "(masked secret value)" : `"${value}"`;
 
 /**
- * Only terms on our own short field names are printed: any other field name can match a
- * secret field by its suffix (`key` matches `SecretParts.key`), and a bare word can be a
- * secret prefix.
+ * Only our own field aliases print: other names can suffix-match a secret field (`key` matches
+ * `SecretParts.key`), and bare words can be secret prefixes.
  */
 const printTerm = ({ expression, field, operator }: TagToken, query: string) => {
   if (field.type === "ImplicitField" || !fieldAliases.has(field.name.toLowerCase())) {
@@ -182,7 +179,6 @@ const printQuery = (ast: ParserAst, query: string): string => {
   }
 };
 
-/** An invalid query filters nothing, so it is left out. */
 const searchText = (query: string): Array<string> => {
   const compiled = compileQuery(query);
   return "error" in compiled ? [] : [`Search: ${printQuery(compiled.ast, query)}`];
@@ -280,7 +276,7 @@ const takeawaysOf = (
   }
   if (data.testFiles.findings > 0) {
     lines.push(
-      `In test files (judged by path): ${plural(data.testFiles.findings, "finding")}, ${data.testFiles.verified.toLocaleString("en-US")} verified. A verified secret there is live all the same.`,
+      `In test files (judged by path): ${plural(data.testFiles.findings, "finding")}, ${data.testFiles.everVerified.toLocaleString("en-US")} verified. A verified secret there is live all the same.`,
     );
   }
   return lines;
@@ -313,13 +309,12 @@ const sectionOf = (
   };
 };
 
-/** Code points the report's fonts can draw: read from the fonts themselves when exporting. */
-export interface Drawable {
+export interface DrawableCodePoints {
   has: (code: number) => boolean;
 }
 
 // A character no font has prints as an unrelated Latin glyph, so write its code point.
-export const printable = (text: string, drawable: Drawable): string =>
+export const printable = (text: string, drawable: DrawableCodePoints): string =>
   // NFC first: macOS file names store Hangul and accents decomposed.
   text.normalize("NFC").replaceAll(/[^\t\n\u0020-\u007E\u00A0-\u00FF]/gu, (character) => {
     const code = character.codePointAt(0) ?? 0;
@@ -328,7 +323,7 @@ export const printable = (text: string, drawable: Drawable): string =>
       : `[U+${code.toString(16).toUpperCase().padStart(4, "0")}]`;
   });
 
-const printableDeep = <T>(value: T, drawable: Drawable): T => {
+const printableDeep = <T>(value: T, drawable: DrawableCodePoints): T => {
   if (typeof value === "string") {
     return printable(value, drawable) as T;
   }
@@ -351,7 +346,7 @@ export interface ReportInput {
   now: number;
 }
 
-export const buildReportData = (input: ReportInput, drawable: Drawable): ReportData => {
+export const buildReportData = (input: ReportInput, drawable: DrawableCodePoints): ReportData => {
   const { findings } = input;
   const totals = totalsOf(findings);
   const credentials = credentialsOf(findings);
@@ -388,7 +383,7 @@ export const buildReportData = (input: ReportInput, drawable: Drawable): ReportD
     orgs,
     testFiles: {
       findings: findings.filter((finding) => finding.testFile).length,
-      verified: findings.filter((finding) => finding.testFile && finding.wasVerified).length,
+      everVerified: findings.filter((finding) => finding.testFile && finding.wasVerified).length,
     },
   };
   return printableDeep(

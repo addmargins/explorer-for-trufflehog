@@ -1,19 +1,16 @@
 export type Json = boolean | number | string | null | Array<Json> | JsonObject;
 export type JsonObject = { [key: string]: Json };
 
-/**
- * TruffleHog's own verdict, named as in its `--results` flag. `not_checked` is ours:
- * the user marked the file as scanned with `--no-verification`.
- */
+/** As in `--results`; `not_checked` is ours, for files scanned with `--no-verification`. */
 export type VerificationStatus = "verified" | "unknown" | "unverified" | "not_checked";
 
-/** A result as kept in memory: secrets masked, plus a SHA-256 key of the secret. */
+/** Secrets masked. */
 export interface StoredRecord {
   credentialKey: string;
   /** No Raw or RawV2: the key falls back to Redacted and may merge distinct secrets. */
   weakCredential: boolean;
   data: JsonObject;
-  /** Line of the uploaded file (item of a JSON array), counting from 1. */
+  /** 1-based; the item index for a JSON array. */
   line: number;
 }
 
@@ -22,15 +19,11 @@ export interface UploadedFile {
   name: string;
   size: number;
   uploadedAt: string;
-  /** Lines that passed the result schema, in file order, with secrets masked. */
   records: Array<StoredRecord>;
-  /** Lines that were not results (log lines, blank, broken JSON, schema mismatch). */
+  /** Non-blank lines that were not results: log lines, broken JSON, schema mismatches. */
   skipped: number;
   errors: Array<string>;
-  /**
-   * The scan ran without verification (`--no-verification`), so every result in this file
-   * shows as "Not checked" instead of TruffleHog's "Unverified".
-   */
+  /** Scanned with `--no-verification`: results show "Not checked", not "Unverified". */
   notChecked: boolean;
 }
 
@@ -40,7 +33,7 @@ export interface Occurrence {
   fileName: string;
   uploadedAt: string;
   index: number;
-  /** Line of the uploaded file (item of a JSON array), counting from 1. */
+  /** 1-based; the item index for a JSON array. */
   fileLine: number;
   record: JsonObject;
 
@@ -85,7 +78,6 @@ export interface Occurrence {
 
   findingKey: string;
   credentialKey: string;
-  /** No Raw or RawV2: the credential key falls back to Redacted. */
   weakCredential: boolean;
 }
 
@@ -107,7 +99,7 @@ export interface Finding {
   link: string;
   redacted: string;
 
-  /** TruffleHog's check on the newest upload. */
+  /** Newest verdict from a scan that verified; `not_checked` only when none did. */
   verification: VerificationStatus;
   /** Any occurrence was live, even if the newest is not. */
   wasVerified: boolean;

@@ -87,8 +87,8 @@ export const statusColors: Record<VerificationStatus, string> = {
 };
 
 /**
- * A button that removes or disables itself drops focus to the page. Use as `onClick` on its
- * container: focus moves to the container's nearest enabled button instead.
+ * Container `onClick`: when the clicked button disables or removes itself, focus goes to the
+ * nearest enabled button instead of the page.
  */
 export const keepFocus = (event: MouseEvent<HTMLElement>) => {
   const container = event.currentTarget;
@@ -109,9 +109,9 @@ export const keepFocus = (event: MouseEvent<HTMLElement>) => {
     const enabled = before
       .filter((button) => button.isConnected && !button.disabled)
       .toSorted((a, b) => distance(a) - distance(b));
-    // With nothing left to focus (the last file removed), go back to the popover's button.
-    (
-      enabled[0] ?? container.closest(".popover")?.querySelector<HTMLElement>(".popover-button")
-    )?.focus();
+    const popoverTrigger = container
+      .closest(".popover")
+      ?.querySelector<HTMLElement>(".popover-button");
+    (enabled[0] ?? popoverTrigger)?.focus();
   }, 0);
 };

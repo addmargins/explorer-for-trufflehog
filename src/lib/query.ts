@@ -33,8 +33,7 @@ export const expressionText = (expression: ExpressionToken, query: string): stri
     ? (/^[^\s()]+/.exec(query.slice(expression.location.start))?.[0] ?? "")
     : query.slice(expression.location.start, expression.location.end);
 
-/** Thrown for queries that parse but cannot run; its message is shown to the user. */
-class QueryError extends Error {}
+class UnrunnableQueryError extends Error {}
 
 const literalTest = (
   expression: LiteralExpressionToken,
@@ -62,7 +61,7 @@ const regexTest = (literal: string): ValueTest => {
   try {
     regex = new RegExp(source, "i");
   } catch {
-    throw new QueryError("Invalid query: bad regular expression");
+    throw new UnrunnableQueryError("Invalid query: bad regular expression");
   }
   return (value) => regex.test(value);
 };
@@ -74,7 +73,7 @@ const numberTest =
 
 const rangeTest = ({ max, maxInclusive, min, minInclusive }: RangeExpressionToken["range"]) => {
   if (typeof min !== "number" || typeof max !== "number") {
-    throw new QueryError("Invalid query: ranges need numbers");
+    throw new UnrunnableQueryError("Invalid query: ranges need numbers");
   }
   return numberTest(
     (number) =>
@@ -135,7 +134,7 @@ export const fieldValues = (finding: Finding, field: string): Array<string> => {
   return values;
 };
 
-/** Enum-like aliases: `status:verified` must match exactly. */
+/** `status:verified` must not match "unverified". */
 const exactFields = new Set(["status", "test", "verified"]);
 
 const valueTest = (
@@ -144,7 +143,7 @@ const valueTest = (
   exact: boolean,
 ): ValueTest => {
   if (expression.type === "EmptyExpression") {
-    throw new QueryError("Invalid query: missing value after :");
+    throw new UnrunnableQueryError("Invalid query: missing value after :");
   }
   if (expression.type === "RegexExpression") {
     return regexTest(expression.value);
@@ -159,7 +158,7 @@ const valueTest = (
   const compare = comparisons[operator.operator];
   const limit = expression.value;
   if (compare === undefined || typeof limit !== "number") {
-    throw new QueryError(`Invalid query: ${operator.operator} needs a number`);
+    throw new UnrunnableQueryError(`Invalid query: ${operator.operator} needs a number`);
   }
   return numberTest((number) => compare(number, limit));
 };
@@ -202,7 +201,7 @@ const findingTest = (ast: ParserAst, query: string): FindingTest => {
 export type CompiledQuery = { ast: ParserAst; matches: FindingTest } | { error: string };
 
 const errorText = (error: unknown): string => {
-  if (error instanceof QueryError) {
+  if (error instanceof UnrunnableQueryError) {
     return error.message;
   }
   if (error instanceof LiqeSyntaxError) {
@@ -220,8 +219,8 @@ const maxQueryLength = 500;
 let last: { query: string; compiled: CompiledQuery } | null = null;
 
 /**
- * Parses Lucene query syntax, such as `aws AND NOT detector:github repo:"my repo"`.
- * Bare words match anywhere; terms without an operator are joined with AND.
+ * Lucene syntax, e.g. `aws AND NOT detector:github`. Bare words match any field; terms without
+ * an operator are joined with AND.
  */
 export const compileQuery = (query: string): CompiledQuery => {
   if (last?.query === query) {

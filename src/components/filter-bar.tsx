@@ -36,9 +36,11 @@ export const optionsFor = (
   const counts = new Map(countValues(findings, listFilterValues[key]));
   const order = fixedOrder[key];
   const values = order ?? [...counts.keys()];
-  // Keep selected values listed even when the other filters leave none of them.
-  const all = [...values, ...selected.filter((value) => !values.includes(value))];
-  return all.map((value) => ({
+  const valuesIncludingSelected = [
+    ...values,
+    ...selected.filter((value) => !values.includes(value)),
+  ];
+  return valuesIncludingSelected.map((value) => ({
     count: counts.get(value) ?? 0,
     label: labelOf(key, value, files),
     value,
@@ -56,7 +58,7 @@ export const FilterBar = ({
   onReset,
   onToggleTestFiles,
 }: {
-  /** Findings for each facet with that facet's own filter left out. */
+  /** Filtered by every facet except this one. */
   facetFindings: (key: ListFilterKey) => ReadonlyArray<Finding>;
   files: ReadonlyArray<UploadedFile>;
   filters: Filters;

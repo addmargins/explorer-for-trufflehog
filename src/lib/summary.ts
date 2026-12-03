@@ -33,10 +33,10 @@ export type HierarchyLevel = "org" | "repository" | "file";
 export interface HierarchyRow {
   key: string;
   label: string;
-  /** Second line, such as the host of an organization. */
+  /** Second line, e.g. an organization's host. */
   detail: string;
   totals: Totals;
-  /** Repositories under an org, or files under a repository. */
+  /** How many repositories or files sit beneath this row. */
   children: number;
   lastSeen: number | null;
   detectors: Array<string>;

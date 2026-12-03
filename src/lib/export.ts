@@ -2,10 +2,7 @@ import type { Finding } from "./types.ts";
 
 // Exports hold only what the app holds: records whose secrets were masked on upload.
 
-/**
- * Every occurrence of the given findings as a masked TruffleHog record, with this tool's
- * keys under `_explorer`. The file can be uploaded again and keeps its keys.
- */
+/** Keys go under `_explorer` so a re-upload keeps its grouping. */
 export const toJsonExport = (findings: ReadonlyArray<Finding>): string =>
   JSON.stringify(
     findings.flatMap((finding) =>

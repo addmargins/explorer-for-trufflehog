@@ -5,7 +5,7 @@ import { defineConfig, lazyPlugins } from "vite-plus";
 import { contentSecurityPolicy } from "./csp-plugin.ts";
 
 export default defineConfig({
-  // Relative asset base so the page works from any GitHub Pages path.
+  // Works from any GitHub Pages subpath.
   base: "./",
   staged: {
     "*": "vp check --fix",

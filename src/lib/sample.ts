@@ -1,7 +1,6 @@
 import type { JsonObject } from "./types.ts";
 
-// Demo data in TruffleHog's `--json` shape. Secrets are generated at runtime from a
-// seeded generator, so no secret-like literal lives in the source tree.
+// Secrets come from a seeded generator, so no secret-like literal sits in the source tree.
 
 const createRandom = (seed: number) => {
   let state = seed;
@@ -279,17 +278,17 @@ const createRecord = (gen: Generator, now: number): JsonObject => {
   };
 };
 
-/** NDJSON text that looks like `trufflehog ... --json` output, plus one log line. */
 export const createSampleFile = (count: number, seed: number, now = Date.now()): string => {
   const gen = createGenerator(seed);
   const records = Array.from({ length: count }, () => createRecord(gen, now));
-  // Rescans report the same secret again: repeat a few to show duplicate handling.
-  const repeats = records.slice(0, Math.floor(count / 12));
+  const rescannedDuplicates = records.slice(0, Math.floor(count / 12));
   const log = {
     level: "info-0",
     logger: "trufflehog",
     msg: "finished scanning",
     ts: new Date(now).toISOString(),
   };
-  return [...records, ...repeats, log].map((record) => JSON.stringify(record)).join("\n");
+  return [...records, ...rescannedDuplicates, log]
+    .map((record) => JSON.stringify(record))
+    .join("\n");
 };

@@ -126,29 +126,28 @@ export default function App() {
     [occurrences, byOccurrence],
   );
   const spread = useMemo(() => credentialSpread(allFindings), [allFindings]);
-  // Relative date presets count back from the moment they are picked.
-  const [now, setNow] = useState(Date.now);
+  const [presetPickedAt, setPresetPickedAt] = useState(Date.now);
   const filtered = useMemo(
-    () => applyFilters(allFindings, filters, now),
-    [allFindings, filters, now],
+    () => applyFilters(allFindings, filters, presetPickedAt),
+    [allFindings, filters, presetPickedAt],
   );
-  // The overview and the PDF count findings even while the table lists every uploaded line.
-  const findings = useMemo(
-    () => (byOccurrence ? applyFilters(groupFindings(occurrences), filters, now) : filtered),
-    [byOccurrence, occurrences, filters, now, filtered],
+  const findingsForSummary = useMemo(
+    () =>
+      byOccurrence ? applyFilters(groupFindings(occurrences), filters, presetPickedAt) : filtered,
+    [byOccurrence, occurrences, filters, presetPickedAt, filtered],
   );
   const unscoped = useMemo(
-    () => applyFilters(allFindings, filters, now, { ignoreScope: true }),
-    [allFindings, filters, now],
+    () => applyFilters(allFindings, filters, presetPickedAt, { ignoreScope: true }),
+    [allFindings, filters, presetPickedAt],
   );
   const facetFindings = useCallback(
-    (key: ListFilterKey) => applyFilters(allFindings, filters, now, { skip: key }),
-    [allFindings, filters, now],
+    (key: ListFilterKey) => applyFilters(allFindings, filters, presetPickedAt, { skipFacet: key }),
+    [allFindings, filters, presetPickedAt],
   );
 
   const setFilters = (next: Partial<Filters>) => {
     if (next.datePreset !== undefined) {
-      setNow(Date.now());
+      setPresetPickedAt(Date.now());
     }
     dispatch({ filters: next, type: "setFilters" });
   };
@@ -160,12 +159,13 @@ export default function App() {
   };
   const exportReport = () => {
     notify("Building the PDF report…", "info");
+    // Loads the PDF engine and fonts only on export.
     import("./report/index.ts")
       .then(({ renderReport }) =>
         renderReport({
           files: state.files,
           filters: state.filters,
-          findings,
+          findings: findingsForSummary,
           now: Date.now(),
           scope: scopeLabel(),
         }),
@@ -189,7 +189,7 @@ export default function App() {
       setFilters({ query: query === "" ? file : `(${query}) AND ${file}` });
       setTab("findings");
     }
-    // The drilled row goes away; keep keyboard focus on the scope it opened.
+    // The drilled row unmounts and would drop focus to the page.
     requestAnimationFrame(() => {
       if (document.activeElement === document.body) {
         document.querySelector(".scopebar .current")?.closest("button")?.focus();
@@ -256,7 +256,7 @@ export default function App() {
           {tab === "overview" ? (
             <Overview
               filters={state.filters}
-              findings={findings}
+              findings={findingsForSummary}
               level={levelOf(state.filters.scope)}
               onDrill={drill}
               onRange={(start, end) =>
@@ -269,7 +269,7 @@ export default function App() {
               onTile={(next) => {
                 setFilters(next);
                 setTab("findings");
-                // The tile goes away with the Overview: keep focus on the view it opened.
+                // The tile unmounts with the Overview and would drop focus to the page.
                 requestAnimationFrame(() =>
                   document.querySelector<HTMLElement>(".tabs [aria-current='page']")?.focus(),
                 );

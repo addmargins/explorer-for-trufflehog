@@ -31,7 +31,7 @@ const verdictTile = (hasVerification: boolean, count: number, tone: string) =>
     ? { tone: count > 0 ? tone : "ok", value: formatNumber(count) }
     : { tone: "neutral", value: "—" };
 
-/** Findings, like the other tiles, so the number matches the rows its click opens. */
+/** Counts findings, not credentials, to match the rows its click opens. */
 const spreadCount = (findings: ReadonlyArray<Finding>, spread: Spread) =>
   findings.filter(
     (finding) =>

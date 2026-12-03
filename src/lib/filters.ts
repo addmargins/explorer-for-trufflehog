@@ -35,10 +35,14 @@ export const listFilterValues: Record<ListFilterKey, (finding: Finding) => Reado
 
 export const listKeys = Object.keys(listFilterValues) as Array<ListFilterKey>;
 
-const matchesLists = (finding: Finding, filters: Filters, skip: ListFilterKey | null): boolean =>
+const matchesLists = (
+  finding: Finding,
+  filters: Filters,
+  skipFacet: ListFilterKey | null,
+): boolean =>
   listKeys.every((key) => {
     const selected: ReadonlyArray<string> = filters[key];
-    if (key === skip || selected.length === 0) {
+    if (key === skipFacet || selected.length === 0) {
       return true;
     }
     return listFilterValues[key](finding).some((value) => selected.includes(value));
@@ -71,9 +75,8 @@ const matchesDate = (
 };
 
 export interface FilterOptions {
-  /** Leave one dropdown out, so it can count the values it would add (faceted search). */
-  skip?: ListFilterKey | null;
-  /** Leave the scope out, for the breadcrumb's sibling lists. */
+  /** For faceted counts. */
+  skipFacet?: ListFilterKey | null;
   ignoreScope?: boolean;
 }
 
@@ -81,7 +84,7 @@ export const applyFilters = (
   findings: ReadonlyArray<Finding>,
   filters: Filters,
   now: number,
-  { ignoreScope = false, skip = null }: FilterOptions = {},
+  { ignoreScope = false, skipFacet = null }: FilterOptions = {},
 ): Array<Finding> => {
   const query = compileQuery(filters.query);
   // An invalid query (often one still being typed) filters nothing; the search bar shows why.
@@ -91,7 +94,7 @@ export const applyFilters = (
   return findings.filter(
     (finding) =>
       (ignoreScope || matchesScope(finding, filters.scope)) &&
-      matchesLists(finding, filters, skip) &&
+      matchesLists(finding, filters, skipFacet) &&
       matchesDate(finding, range, filters.includeUndated) &&
       (!filters.hideTestFiles || !finding.testFile || finding.wasVerified) &&
       (spread === null || (spread.get(finding.credentialKey)?.repositories.size ?? 1) > 1) &&

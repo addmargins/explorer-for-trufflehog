@@ -74,11 +74,7 @@ const tryWholeDocument = (text: string): ParseResult | null => {
   return collector.result;
 };
 
-/**
- * Reads `trufflehog --json` output: one JSON object per line (NDJSON).
- * Also accepts a JSON array, a single object, or this tool's own JSON export.
- * TruffleHog log lines in the same file are skipped and counted.
- */
+/** NDJSON from `trufflehog --json`; also a JSON array, one object, or this tool's export. */
 export const parseTruffleHogText = (text: string): ParseResult => {
   const whole = tryWholeDocument(text);
   if (whole && (whole.records.length > 0 || !text.trim().includes("\n"))) {
