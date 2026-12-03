@@ -121,7 +121,11 @@ a {
 }
 
 code,
-.mono {
+.mono,
+.path,
+.cell-path,
+.search-prompt,
+.command {
   font-family: var(--mono);
   font-size: 12px;
 }
@@ -172,12 +176,24 @@ code,
   white-space: nowrap;
 }
 
-.truncate {
-  display: inline-block;
-  max-width: 100%;
+.truncate,
+.search-error,
+.facet-value,
+.option-label,
+.chip .mono,
+.bar-label,
+.name-cell strong,
+.kv dt,
+.cell-org,
+.cell-path {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.truncate {
+  display: inline-block;
+  max-width: 100%;
   vertical-align: bottom;
 }
 
@@ -275,8 +291,6 @@ code,
 .search-prompt {
   padding: 0 10px;
   color: var(--accent);
-  font-family: var(--mono);
-  font-size: 12px;
   border-right: 1px solid var(--border);
   align-self: stretch;
   display: flex;
@@ -305,10 +319,7 @@ code,
 .search-error {
   color: var(--red-text);
   font-size: 12px;
-  white-space: nowrap;
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
 
 .search-help .popover-button {
@@ -370,12 +381,6 @@ code,
 
 .facet-label {
   color: var(--muted);
-  white-space: nowrap;
-}
-
-.facet-value {
-  overflow: hidden;
-  text-overflow: ellipsis;
   white-space: nowrap;
 }
 
@@ -463,9 +468,6 @@ code,
 
 .option-label {
   flex: 1;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .option-label small {
@@ -537,9 +539,6 @@ code,
 
 .chip .mono {
   min-width: 0;
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
 }
 
 .chip button {
@@ -681,10 +680,6 @@ code,
   border-top-color: var(--green);
 }
 
-.kpi.tone-info {
-  border-top-color: var(--blue);
-}
-
 .panel {
   background: var(--panel);
   border: 1px solid var(--border);
@@ -805,9 +800,6 @@ code,
 
 .bar-label {
   width: 40%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .bar-track {
@@ -949,14 +941,12 @@ code,
   margin: 3px;
 }
 
-.col-verifiedOpen,
-.col-verified,
-.col-unknown,
-.col-open,
-.col-total,
-.col-children,
-.col-spread,
-.col-occurrences {
+.data-table .col-verified,
+.data-table .col-unknown,
+.data-table .col-total,
+.data-table .col-children,
+.data-table .col-spread,
+.data-table .col-occurrences {
   text-align: right;
   font-variant-numeric: tabular-nums;
 }
@@ -973,9 +963,6 @@ code,
 
 .name-cell strong {
   max-width: 280px;
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
 }
 
 .name-cell small {
@@ -983,8 +970,6 @@ code,
 }
 
 .path {
-  font-family: var(--mono);
-  font-size: 12px;
   overflow-wrap: anywhere;
 }
 
@@ -1277,9 +1262,6 @@ code,
 
 .kv dt {
   color: var(--muted);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .kv dd {
@@ -1340,10 +1322,6 @@ code,
   font-size: 11.5px;
 }
 
-.small {
-  font-size: 11px;
-}
-
 .menu {
   display: flex;
   flex-direction: column;
@@ -1354,13 +1332,6 @@ code,
 
 .menu > button {
   text-align: left;
-}
-
-.menu hr {
-  border: none;
-  border-top: 1px solid var(--border);
-  width: 100%;
-  margin: 2px 0;
 }
 
 .files-menu {
@@ -1423,8 +1394,6 @@ code,
   border: 1px solid var(--border);
   border-left: 3px solid var(--accent);
   padding: 12px;
-  font-family: var(--mono);
-  font-size: 12px;
   overflow: auto;
 }
 
@@ -1534,32 +1503,13 @@ code,
 .cell-org {
   display: block;
   max-width: 220px;
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
 }
 
 .cell-path {
   display: block;
   max-width: 300px;
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
   direction: rtl;
   text-align: left;
-  font-family: var(--mono);
-  font-size: 12px;
-}
-
-.data-table th.col-verifiedOpen,
-.data-table th.col-verified,
-.data-table th.col-unknown,
-.data-table th.col-open,
-.data-table th.col-total,
-.data-table th.col-children,
-.data-table th.col-spread,
-.data-table th.col-occurrences {
-  text-align: right;
 }
 
 .data-table td.col-user {

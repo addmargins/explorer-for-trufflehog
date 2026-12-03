@@ -79,6 +79,8 @@ export const ExternalLink = ({ children, href }: { href: string; children: React
     </a>
   );
 
+export const verificationOrder = ["verified", "unknown", "unverified", "not_checked"] as const;
+
 export const statusColors: Record<VerificationStatus, string> = {
   not_checked: "#4a5561",
   unknown: "var(--amber)",

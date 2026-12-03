@@ -61,7 +61,6 @@ export interface Occurrence {
   redacted: string;
   extraData: Record<string, string>;
   secretParts: Record<string, string>;
-  structuredData: JsonObject | null;
 
   /** Organization key, such as `github.com/acme` or `(Slack)`. */
   org: string;

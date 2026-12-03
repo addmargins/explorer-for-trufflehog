@@ -1,4 +1,6 @@
-import { keepFocus } from "./common.tsx";
+import type { Dispatch } from "react";
+import type { Action } from "../state.ts";
+import { keepFocus, verificationOrder } from "./common.tsx";
 import { verificationLabels } from "../lib/enums.ts";
 import { activeFilterCount, listFilterValues } from "../lib/filters.ts";
 import { countValues } from "../lib/summary.ts";
@@ -13,8 +15,8 @@ const facets: Array<[ListFilterKey, string]> = [
   ["files", "Uploaded file"],
 ];
 
-const fixedOrder: Partial<Record<ListFilterKey, Array<string>>> = {
-  verification: ["verified", "unknown", "unverified", "not_checked"],
+const fixedOrder: Partial<Record<ListFilterKey, ReadonlyArray<string>>> = {
+  verification: verificationOrder,
 };
 
 const labelOf = (key: ListFilterKey, value: string, files: ReadonlyArray<UploadedFile>): string => {
@@ -27,7 +29,7 @@ const labelOf = (key: ListFilterKey, value: string, files: ReadonlyArray<Uploade
   return value;
 };
 
-export const optionsFor = (
+const optionsFor = (
   key: ListFilterKey,
   findings: ReadonlyArray<Finding>,
   files: ReadonlyArray<UploadedFile>,
@@ -48,27 +50,18 @@ export const optionsFor = (
 };
 
 export const FilterBar = ({
+  dispatch,
   facetFindings,
   files,
   filters,
-  onAddFacet,
-  onClearFacet,
-  onClearSpread,
-  onRemoveField,
-  onReset,
-  onToggleTestFiles,
 }: {
+  dispatch: Dispatch<Action>;
   /** Filtered by every facet except this one. */
   facetFindings: (key: ListFilterKey) => ReadonlyArray<Finding>;
   files: ReadonlyArray<UploadedFile>;
   filters: Filters;
-  onAddFacet: (key: ListFilterKey, value: string, only: boolean) => void;
-  onClearFacet: (key: ListFilterKey) => void;
-  onClearSpread: () => void;
-  onRemoveField: (index: number) => void;
-  onReset: () => void;
-  onToggleTestFiles: (hide: boolean) => void;
 }) => {
+  const setFilters = (next: Partial<Filters>) => dispatch({ filters: next, type: "setFilters" });
   const active = activeFilterCount(filters);
   return (
     <div className="filterbar" onClick={keepFocus}>
@@ -76,8 +69,8 @@ export const FilterBar = ({
         <MultiSelect
           key={key}
           label={label}
-          onClear={() => onClearFacet(key)}
-          onToggle={(value, only) => onAddFacet(key, value, only)}
+          onClear={() => setFilters({ [key]: [] })}
+          onToggle={(value, only) => dispatch({ key, only, type: "toggleValue", value })}
           options={optionsFor(key, facetFindings(key), files, filters[key])}
           selected={filters[key]}
         />
@@ -87,7 +80,7 @@ export const FilterBar = ({
           <span>In 2+ repositories</span>
           <button
             aria-label="Remove filter: in 2+ repositories"
-            onClick={onClearSpread}
+            onClick={() => setFilters({ spreadOnly: false })}
             type="button"
           >
             ×
@@ -103,7 +96,7 @@ export const FilterBar = ({
           </span>
           <button
             aria-label={`Remove filter: ${field.path}${field.negate ? " != " : " = "}${field.value || "(empty)"}`}
-            onClick={() => onRemoveField(index)}
+            onClick={() => dispatch({ index, type: "removeFieldFilter" })}
             type="button"
           >
             ×
@@ -116,12 +109,17 @@ export const FilterBar = ({
       >
         <input
           checked={filters.hideTestFiles}
-          onChange={(event) => onToggleTestFiles(event.target.checked)}
+          onChange={(event) => setFilters({ hideTestFiles: event.target.checked })}
           type="checkbox"
         />
         Hide test files (keeps verified)
       </label>
-      <button className="link-button reset" disabled={active === 0} onClick={onReset} type="button">
+      <button
+        className="link-button reset"
+        disabled={active === 0}
+        onClick={() => dispatch({ type: "resetFilters" })}
+        type="button"
+      >
         Reset filters{active > 0 ? ` (${active})` : ""}
       </button>
     </div>

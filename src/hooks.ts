@@ -1,6 +1,6 @@
 import { useEffect } from "react";
 import { plural } from "./components/common.tsx";
-import { parseTruffleHogText } from "./lib/parse.ts";
+import { type ParseResult, parseTruffleHogText } from "./lib/parse.ts";
 import { createSampleFile } from "./lib/sample.ts";
 import type { UploadedFile } from "./lib/types.ts";
 
@@ -9,44 +9,39 @@ export type Notify = (message: string, tone?: "error" | "info") => void;
 /** Larger files would freeze the tab: the whole text has to sit in memory to be parsed. */
 const maxFileBytes = 512 * 1024 * 1024;
 
-const tooLarge = (file: File): UploadedFile => ({
-  errors: [`File is larger than ${maxFileBytes / 1024 / 1024} MB; split it and upload the parts`],
+const toUpload = (name: string, size: number, result: ParseResult): UploadedFile => ({
+  ...result,
   id: crypto.randomUUID(),
-  name: file.name,
+  name,
   notChecked: false,
-  records: [],
-  size: file.size,
-  skipped: 0,
+  size,
   uploadedAt: new Date().toISOString(),
 });
-
-const toUpload = (name: string, size: number, text: string): UploadedFile => {
-  const result = parseTruffleHogText(text);
-  return {
-    ...result,
-    id: crypto.randomUUID(),
-    name,
-    notChecked: false,
-    size,
-    uploadedAt: new Date().toISOString(),
-  };
-};
 
 export const readResultFiles = async (files: ReadonlyArray<File>): Promise<Array<UploadedFile>> => {
   const uploaded: Array<UploadedFile> = [];
   for (const file of files) {
-    if (file.size > maxFileBytes) {
-      uploaded.push(tooLarge(file));
-      continue;
-    }
-    uploaded.push(toUpload(file.name, file.size, await file.text()));
+    const result =
+      file.size > maxFileBytes
+        ? {
+            errors: [
+              `File is larger than ${maxFileBytes / 1024 / 1024} MB; split it and upload the parts`,
+            ],
+            records: [],
+            skipped: 0,
+          }
+        : parseTruffleHogText(await file.text());
+    uploaded.push(toUpload(file.name, file.size, result));
   }
   return uploaded;
 };
 
 export const sampleFile = (): UploadedFile => {
   const text = createSampleFile(240, 7);
-  return { ...toUpload("sample-trufflehog.json", text.length, text), sample: true };
+  return {
+    ...toUpload("sample-trufflehog.json", text.length, parseTruffleHogText(text)),
+    sample: true,
+  };
 };
 
 export const describeUpload = (file: UploadedFile): string => {

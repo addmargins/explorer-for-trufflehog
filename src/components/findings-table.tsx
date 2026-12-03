@@ -181,22 +181,17 @@ export const FindingsTable = ({
     <div className="findings-table">
       <div className="table-toolbar">
         <div className="segmented" role="group" aria-label="Row unit">
-          <button
-            aria-pressed={!byOccurrence}
-            className={byOccurrence ? "" : "current"}
-            onClick={() => onByOccurrence(false)}
-            type="button"
-          >
-            Findings
-          </button>
-          <button
-            aria-pressed={byOccurrence}
-            className={byOccurrence ? "current" : ""}
-            onClick={() => onByOccurrence(true)}
-            type="button"
-          >
-            Every uploaded line
-          </button>
+          {[false, true].map((value) => (
+            <button
+              aria-pressed={byOccurrence === value}
+              className={byOccurrence === value ? "current" : ""}
+              key={String(value)}
+              onClick={() => onByOccurrence(value)}
+              type="button"
+            >
+              {value ? "Every uploaded line" : "Findings"}
+            </button>
+          ))}
         </div>
         <span className="muted" role="status">
           {plural(findings.length, "row")}

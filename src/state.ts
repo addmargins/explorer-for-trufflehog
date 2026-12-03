@@ -29,24 +29,6 @@ export type Action =
   | { type: "addFieldFilter"; filter: FieldFilter }
   | { type: "removeFieldFilter"; index: number };
 
-const toggle = <T extends string>(values: ReadonlyArray<T>, value: T, only: boolean): Array<T> => {
-  if (only) {
-    return [value];
-  }
-  return values.includes(value) ? values.filter((item) => item !== value) : [...values, value];
-};
-
-const removeFile = (state: State, id: string): State => ({
-  ...state,
-  files: state.files.filter((file) => file.id !== id),
-  filters: { ...state.filters, files: state.filters.files.filter((fileId) => fileId !== id) },
-});
-
-const toggleValue = (state: State, key: ListFilterKey, value: string, only: boolean): State => {
-  const current: ReadonlyArray<string> = state.filters[key];
-  return { ...state, filters: { ...state.filters, [key]: toggle(current, value, only) } };
-};
-
 type Handlers = {
   [Type in Action["type"]]: (state: State, action: Extract<Action, { type: Type }>) => State;
 };
@@ -74,7 +56,11 @@ const handlers: Handlers = {
       fields: state.filters.fields.filter((_, index) => index !== action.index),
     },
   }),
-  removeFile: (state, action) => removeFile(state, action.id),
+  removeFile: (state, { id }) => ({
+    ...state,
+    files: state.files.filter((file) => file.id !== id),
+    filters: { ...state.filters, files: state.filters.files.filter((fileId) => fileId !== id) },
+  }),
   setNotChecked: (state, action) => ({
     ...state,
     files: state.files.map((file) =>
@@ -84,8 +70,13 @@ const handlers: Handlers = {
   resetFilters: (state) => ({ ...state, filters: { ...emptyFilters, scope: state.filters.scope } }),
   setFilters: (state, action) => ({ ...state, filters: { ...state.filters, ...action.filters } }),
   setScope: (state, action) => ({ ...state, filters: { ...state.filters, scope: action.scope } }),
-  toggleValue: (state, action) =>
-    toggleValue(state, action.key, action.value, action.only ?? false),
+  toggleValue: (state, { key, only = false, value }) => {
+    const current: ReadonlyArray<string> = state.filters[key];
+    const next = current.includes(value)
+      ? current.filter((item) => item !== value)
+      : [...current, value];
+    return { ...state, filters: { ...state.filters, [key]: only ? [value] : next } };
+  },
 };
 
 export const reducer = (state: State, action: Action): State =>

@@ -4,14 +4,7 @@ import { bounds } from "../lib/collections.ts";
 import { activeFilterCount } from "../lib/filters.ts";
 import { verificationRank } from "../lib/normalize.ts";
 import { compileQuery, expressionText, fieldAliases } from "../lib/query.ts";
-import {
-  countValues,
-  hierarchyRows,
-  orgLabel,
-  repositoriesOf,
-  type Totals,
-  totalsOf,
-} from "../lib/summary.ts";
+import { countValues, hierarchyRows, orgLabel, repositoriesOf, totalsOf } from "../lib/summary.ts";
 import type {
   DatePreset,
   Filters,
@@ -23,84 +16,16 @@ import type {
 // A whitelist: the PDF sees only this file's output (detector, location, status, counts), so
 // a layout change cannot leak a secret by accident.
 
-export interface ReportCredential {
-  id: string;
-  detector: string;
-  verification: VerificationStatus;
-  /** Findings (secret × location) that share this credential. */
-  locations: number;
-  repositories: number;
-  org: string;
-  repository: string;
-  file: string;
-  line: number | null;
-  firstSeen: number | null;
-  lastSeen: number | null;
-}
-
-export interface ReportRow {
-  key: string;
-  label: string;
-  detail: string;
-  totals: Totals;
-  children: number;
-  lastSeen: number | null;
-  detectors: Array<string>;
-}
-
-export interface ReportSection {
-  org: string;
-  totals: Totals;
-  repositories: Array<ReportRow>;
-  moreRepositories: number;
-  /** Verified and Unknown credentials, or every credential when no scan was verified. */
-  actions: Array<ReportCredential>;
-  moreActions: number;
-}
-
-export interface ReportData {
-  generatedAt: number;
-  scope: string;
-  filters: Array<string>;
-  filtered: boolean;
-  files: Array<{ name: string; uploadedAt: string; results: number; notChecked: boolean }>;
-  span: [number | null, number | null];
-  undated: number;
-  totals: Totals;
-  credentials: {
-    total: number;
-    verified: number;
-    unknown: number;
-    spreadVerified: number;
-  };
-  hasVerification: boolean;
-  notCheckedFindings: number;
-  takeaways: Array<string>;
-  /** Verified and Unknown credentials first, for page one. */
-  topRisks: Array<ReportCredential>;
-  moreRisks: number;
-  orgs: Array<ReportRow>;
-  moreOrgs: number;
-  repositories: Array<ReportRow>;
-  moreRepositories: number;
-  detectors: Array<[string, number]>;
-  otherDetectors: number;
-  sources: Array<[string, number]>;
-  spread: Array<ReportCredential>;
-  sections: Array<ReportSection>;
-  definitions: Array<[string, string]>;
-}
+export type ReportCredential = ReturnType<typeof credentialsOf>[number];
+export type ReportRow = ReturnType<typeof rowsOf>[number];
+export type ReportSection = ReturnType<typeof sectionOf>;
+export type ReportData = ReturnType<typeof buildReportData>;
 
 const newest = (a: Finding, b: Finding) => (b.lastSeen ?? 0) - (a.lastSeen ?? 0);
 
-export const credentialsOf = (findings: ReadonlyArray<Finding>): Array<ReportCredential> => {
-  return [...Map.groupBy(findings, (finding) => finding.credentialKey).values()].map((group) => {
+const credentialsOf = (findings: ReadonlyArray<Finding>) =>
+  [...Map.groupBy(findings, (finding) => finding.credentialKey).values()].map((group) => {
     const latest = group.toSorted(newest)[0] ?? group[0];
-    const verification = group
-      .map((finding) => finding.verification)
-      .reduce((worst, status) =>
-        verificationRank[status] > verificationRank[worst] ? status : worst,
-      );
     return {
       detector: latest.detector,
       file: latest.file,
@@ -108,20 +33,35 @@ export const credentialsOf = (findings: ReadonlyArray<Finding>): Array<ReportCre
       id: latest.credentialId,
       lastSeen: latest.lastSeen,
       line: latest.line,
+      /** Findings (secret × location) that share this credential. */
       locations: group.length,
       org: orgLabel(latest),
       repositories: repositoriesOf(group).size,
       repository: latest.repository,
-      verification,
+      verification: group
+        .map((finding) => finding.verification)
+        .reduce((worst, status) =>
+          verificationRank[status] > verificationRank[worst] ? status : worst,
+        ),
     };
   });
-};
 
 const byUrgency = (a: ReportCredential, b: ReportCredential) =>
   verificationRank[b.verification] - verificationRank[a.verification] ||
   b.repositories - a.repositories ||
   b.locations - a.locations ||
   a.id.localeCompare(b.id, "en", { numeric: true });
+
+const verified = (credential: ReportCredential) => credential.verification === "verified";
+
+/** Verified and Unknown credentials, or every credential when no scan was verified. */
+const urgentOf = (credentials: Array<ReportCredential>, hasVerification: boolean) =>
+  (hasVerification
+    ? credentials.filter(
+        ({ verification }) => verification === "verified" || verification === "unknown",
+      )
+    : credentials
+  ).toSorted(byUrgency);
 
 const presetText: Record<DatePreset, string> = {
   "1d": "last 24 hours",
@@ -138,19 +78,16 @@ const listText = (label: string, values: ReadonlyArray<string>, name = (value: s
 
 const secretPath = /^(?:raw|rawv2|redacted|secretparts)(?:\.|$)/i;
 
-/** A filter on a secret field holds a masked prefix: the PDF says so instead of printing it. */
-const hideSecret = (path: string, value: string) =>
-  secretPath.test(path) || value.includes("•") ? "(masked secret value)" : `"${value}"`;
-
 /**
  * Only our own field aliases print: other names can suffix-match a secret field (`key` matches
  * `SecretParts.key`), and bare words can be secret prefixes.
  */
 const printTerm = ({ expression, field, operator }: TagToken, query: string) => {
-  if (field.type === "ImplicitField" || !fieldAliases.has(field.name.toLowerCase())) {
-    return "(hidden term)";
-  }
-  if (expression.type === "RegexExpression") {
+  if (
+    field.type === "ImplicitField" ||
+    !fieldAliases.has(field.name.toLowerCase()) ||
+    expression.type === "RegexExpression"
+  ) {
     return "(hidden term)";
   }
   // liqe's location of a quoted value is cut short by backslash escapes, so print the parsed value.
@@ -182,11 +119,6 @@ const printQuery = (ast: ParserAst, query: string): string => {
   }
 };
 
-const searchText = (query: string): Array<string> => {
-  const compiled = compileQuery(query);
-  return "error" in compiled ? [] : [`Search: ${printQuery(compiled.ast, query)}`];
-};
-
 export const describeFilters = (
   filters: Filters,
   files: ReadonlyArray<UploadedFile>,
@@ -195,6 +127,8 @@ export const describeFilters = (
     filters.datePreset === "custom"
       ? `${filters.dateFrom || "…"} to ${filters.dateTo || "…"}`
       : presetText[filters.datePreset];
+  const query = filters.query.trim();
+  const compiled = query === "" ? { error: "" } : compileQuery(query);
   return [
     ...(filters.datePreset === "all"
       ? []
@@ -212,125 +146,51 @@ export const describeFilters = (
       filters.files,
       (id) => files.find((file) => file.id === id)?.name ?? id,
     ),
+    // A filter on a secret field holds a masked prefix: the PDF says so instead of printing it.
     ...filters.fields.map(
-      (field) =>
-        `Field ${field.path} ${field.negate ? "is not" : "is"} ${hideSecret(field.path, field.value)}`,
+      ({ negate, path, value }) =>
+        `Field ${path} ${negate ? "is not" : "is"} ${secretPath.test(path) || value.includes("•") ? "(masked secret value)" : `"${value}"`}`,
     ),
     ...(filters.spreadOnly ? ["Only secrets in 2 or more repositories"] : []),
     ...(filters.hideTestFiles
       ? ["Test files hidden (judged by path; findings ever verified are kept)"]
       : []),
-    ...(filters.query.trim() === "" ? [] : searchText(filters.query.trim())),
+    ...("error" in compiled ? [] : [`Search: ${printQuery(compiled.ast, query)}`]),
   ];
 };
 
-const toRow = (row: ReturnType<typeof hierarchyRows>[number]): ReportRow => ({
-  children: row.children,
-  detail: row.detail,
-  key: row.key,
-  detectors: row.detectors,
-  label: row.label,
-  lastSeen: row.lastSeen,
-  totals: row.totals,
-});
+const rowsOf = (findings: ReadonlyArray<Finding>, level: "org" | "repository") =>
+  hierarchyRows(findings, level).map(
+    ({ children, detail, key, detectors, label, lastSeen, totals }) => ({
+      children,
+      detail,
+      key,
+      detectors,
+      label,
+      lastSeen,
+      totals,
+    }),
+  );
 
 const top = <T>(items: ReadonlyArray<T>, count: number): [Array<T>, number] => [
   items.slice(0, count),
   Math.max(0, items.length - count),
 ];
 
-const plural = (count: number, one: string, many = `${one}s`) =>
-  `${count.toLocaleString("en-US")} ${count === 1 ? one : many}`;
+const number = (count: number) => count.toLocaleString("en-US");
+
+const plural = (count: number, one: string) => `${number(count)} ${count === 1 ? one : `${one}s`}`;
 
 const joinAnd = (items: ReadonlyArray<string>) =>
   items.length < 2 ? items.join("") : `${items.slice(0, -1).join(", ")} and ${items.at(-1)}`;
 
-const dayMs = 86_400_000;
-
-const verifiedCredentials = (findings: ReadonlyArray<Finding>) =>
-  new Set(
-    findings.flatMap((finding) =>
-      finding.verification === "verified" ? [finding.credentialKey] : [],
-    ),
-  ).size;
-
-interface TakeawayInput extends Pick<
-  ReportData,
-  "credentials" | "hasVerification" | "notCheckedFindings"
-> {
-  /** Organization and its Verified credentials, most first. */
-  hotspots: Array<[string, number]>;
-  oldestVerified: number | null;
-  now: number;
-}
-
-const takeawaysOf = (data: TakeawayInput): Array<string> => {
-  const { credentials } = data;
-  const lines: Array<string> = [];
-  if (data.hasVerification) {
-    const hotspots = data.hotspots
-      .slice(0, 3)
-      .map(([label, count]) => `${label}: ${count.toLocaleString("en-US")}`);
-    lines.push(
-      `${plural(credentials.verified, "credential")} of ${credentials.total.toLocaleString("en-US")} ${credentials.verified === 1 ? "was" : "were"} Verified by TruffleHog${hotspots.length > 0 ? `. Most in ${joinAnd(hotspots)}` : ""}.`,
-    );
-    if (data.oldestVerified !== null) {
-      const days = Math.max(0, Math.floor((data.now - data.oldestVerified) / dayMs));
-      lines.push(
-        `The earliest timestamp of a Verified credential is ${new Date(data.oldestVerified).toISOString().slice(0, 10)}, ${plural(days, "day")} ago.`,
-      );
-    }
-    if (credentials.unknown > 0) {
-      lines.push(
-        `${plural(credentials.unknown, "credential")} could not be checked: verification failed with an error.`,
-      );
-    }
-    if (credentials.spreadVerified > 0) {
-      lines.push(
-        `Verified credentials in 2 or more repositories: ${credentials.spreadVerified.toLocaleString("en-US")}.`,
-      );
-    }
-  } else {
-    lines.push("No finding in this report has a TruffleHog verification result.");
-  }
-  if (data.hasVerification && data.notCheckedFindings > 0) {
-    lines.push(
-      `${plural(data.notCheckedFindings, "finding")} come from files marked as scanned with --no-verification.`,
-    );
-  }
-  return lines;
+const sectionOf = (findings: ReadonlyArray<Finding>, org: string, hasVerification: boolean) => {
+  const [repositories, moreRepositories] = top(rowsOf(findings, "repository"), 10);
+  const [actions, moreActions] = top(urgentOf(credentialsOf(findings), hasVerification), 25);
+  return { actions, moreActions, moreRepositories, org, repositories, totals: totalsOf(findings) };
 };
 
-const needsAction = (credential: ReportCredential) =>
-  credential.verification === "verified" || credential.verification === "unknown";
-
-const sectionOf = (
-  findings: ReadonlyArray<Finding>,
-  org: string,
-  hasVerification: boolean,
-): ReportSection => {
-  const [repositories, moreRepositories] = top(
-    hierarchyRows(findings, "repository").map(toRow),
-    10,
-  );
-  const credentials = credentialsOf(findings);
-  const urgent = (hasVerification ? credentials.filter(needsAction) : credentials).toSorted(
-    byUrgency,
-  );
-  const [actions, moreActions] = top(urgent, 25);
-  return {
-    actions,
-    moreActions,
-    moreRepositories,
-    org,
-    repositories,
-    totals: totalsOf(findings),
-  };
-};
-
-export interface DrawableCodePoints {
-  has: (code: number) => boolean;
-}
+export type DrawableCodePoints = Pick<Set<number>, "has">;
 
 // A character no font has prints as an unrelated Latin glyph, so write its code point.
 export const printable = (text: string, drawable: DrawableCodePoints): string =>
@@ -365,66 +225,80 @@ export interface ReportInput {
   now: number;
 }
 
-export const buildReportData = (input: ReportInput, drawable: DrawableCodePoints): ReportData => {
+export const buildReportData = (input: ReportInput, drawable: DrawableCodePoints) => {
   const { findings } = input;
   const totals = totalsOf(findings);
   const credentials = credentialsOf(findings);
   const hasVerification = totals.verified + totals.unknown + totals.unverified > 0;
-  const orgRows = hierarchyRows(findings, "org").map(toRow);
-  const [orgs, moreOrgs] = top(orgRows, 10);
-  const [repositories, moreRepositories] = top(
-    hierarchyRows(findings, "repository").map(toRow),
-    12,
-  );
+  const orgRows = rowsOf(findings, "org");
+  const orgGroups = orgRows.map((row) => ({
+    findings: findings.filter((finding) => finding.org === row.key),
+    label: row.detail === "" ? row.label : `${row.detail}/${row.label}`,
+  }));
   const detectorCounts = countValues(findings, (finding) => [finding.detector]);
-  const [detectors] = top(detectorCounts, 8);
   const spread = credentials
     .filter((credential) => credential.repositories > 1)
     .toSorted(byUrgency);
-  const filters = describeFilters(input.filters, input.files);
   const credentialTotals = {
-    spreadVerified: spread.filter((credential) => credential.verification === "verified").length,
+    spreadVerified: spread.filter(verified).length,
     total: credentials.length,
     unknown: credentials.filter((credential) => credential.verification === "unknown").length,
-    verified: credentials.filter((credential) => credential.verification === "verified").length,
+    verified: credentials.filter(verified).length,
   };
-  const sections = orgRows.slice(0, 10).map((row) =>
-    sectionOf(
-      findings.filter((finding) => finding.org === row.key),
-      row.detail === "" ? row.label : `${row.detail}/${row.label}`,
-      hasVerification,
-    ),
-  );
-  const hotspots = orgRows
-    .map((row): [string, number] => [
-      row.detail === "" ? row.label : `${row.detail}/${row.label}`,
-      verifiedCredentials(findings.filter((finding) => finding.org === row.key)),
-    ])
-    .filter(([, count]) => count > 0)
-    .toSorted((a, b) => b[1] - a[1]);
-  const urgent = (hasVerification ? credentials.filter(needsAction) : credentials).toSorted(
-    byUrgency,
-  );
-  const [topRisks, moreRisks] = top(urgent, 5);
-  const base = {
-    credentials: credentialTotals,
-    hasVerification,
-    hotspots,
-    notCheckedFindings: totals.not_checked,
-    now: input.now,
-    oldestVerified: bounds(
+  const [orgs, moreOrgs] = top(orgRows, 10);
+  const [repositories, moreRepositories] = top(rowsOf(findings, "repository"), 12);
+  const [topRisks, moreRisks] = top(urgentOf(credentials, hasVerification), 5);
+  const takeaways: Array<string> = [];
+  if (hasVerification) {
+    const hotspots = orgGroups
+      .map(({ findings: group, label }): [string, number] => [
+        label,
+        new Set(group.flatMap((f) => (f.verification === "verified" ? [f.credentialKey] : [])))
+          .size,
+      ])
+      .filter(([, count]) => count > 0)
+      .toSorted((a, b) => b[1] - a[1])
+      .slice(0, 3)
+      .map(([label, count]) => `${label}: ${number(count)}`);
+    takeaways.push(
+      `${plural(credentialTotals.verified, "credential")} of ${number(credentialTotals.total)} ${credentialTotals.verified === 1 ? "was" : "were"} Verified by TruffleHog${hotspots.length > 0 ? `. Most in ${joinAnd(hotspots)}` : ""}.`,
+    );
+    const [oldestVerified] = bounds(
       findings.filter((finding) => finding.verification === "verified").map((f) => f.firstSeen),
-    )[0],
-  };
+    );
+    if (oldestVerified !== null) {
+      const days = Math.max(0, Math.floor((input.now - oldestVerified) / 86_400_000));
+      takeaways.push(
+        `The earliest timestamp of a Verified credential is ${new Date(oldestVerified).toISOString().slice(0, 10)}, ${plural(days, "day")} ago.`,
+      );
+    }
+    if (credentialTotals.unknown > 0) {
+      takeaways.push(
+        `${plural(credentialTotals.unknown, "credential")} could not be checked: verification failed with an error.`,
+      );
+    }
+    if (credentialTotals.spreadVerified > 0) {
+      takeaways.push(
+        `Verified credentials in 2 or more repositories: ${number(credentialTotals.spreadVerified)}.`,
+      );
+    }
+    if (totals.not_checked > 0) {
+      takeaways.push(
+        `${plural(totals.not_checked, "finding")} come from files marked as scanned with --no-verification.`,
+      );
+    }
+  } else {
+    takeaways.push("No finding in this report has a TruffleHog verification result.");
+  }
   return printableDeep(
     {
-      credentials: base.credentials,
+      credentials: credentialTotals,
       hasVerification,
-      notCheckedFindings: base.notCheckedFindings,
+      notCheckedFindings: totals.not_checked,
       definitions: (["verified", "unknown", "unverified", "not_checked"] as const).map(
         (status): [string, string] => [verificationLabels[status], verificationHelp[status]],
       ),
-      detectors,
+      detectors: detectorCounts.slice(0, 8),
       files: input.files.map((file) => ({
         name: file.name,
         notChecked: file.notChecked,
@@ -432,7 +306,7 @@ export const buildReportData = (input: ReportInput, drawable: DrawableCodePoints
         uploadedAt: file.uploadedAt,
       })),
       filtered: activeFilterCount(input.filters) > 0,
-      filters,
+      filters: describeFilters(input.filters, input.files),
       generatedAt: input.now,
       moreOrgs,
       moreRepositories,
@@ -441,11 +315,13 @@ export const buildReportData = (input: ReportInput, drawable: DrawableCodePoints
       otherDetectors: detectorCounts.slice(8).reduce((sum, [, count]) => sum + count, 0),
       repositories,
       scope: input.scope,
-      sections,
+      sections: orgGroups
+        .slice(0, 10)
+        .map((group) => sectionOf(group.findings, group.label, hasVerification)),
       sources: countValues(findings, (finding) => finding.sources).slice(0, 6),
       span: bounds(findings.flatMap((finding) => [finding.firstSeen, finding.lastSeen])),
       spread: spread.slice(0, 12),
-      takeaways: takeawaysOf(base),
+      takeaways,
       topRisks,
       totals,
       undated: findings.filter((finding) => finding.lastSeen === null).length,

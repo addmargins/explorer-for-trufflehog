@@ -10,20 +10,19 @@ import {
   type Totals,
   totalsOf,
 } from "../lib/summary.ts";
-import type { Filters, Finding, ListFilterKey, VerificationStatus } from "../lib/types.ts";
+import type { Filters, Finding, ListFilterKey } from "../lib/types.ts";
 import { BarList, Donut, Timeline } from "./charts.tsx";
-import { formatDay, formatNumber, Panel, plural, statusColors } from "./common.tsx";
+import {
+  formatDay,
+  formatNumber,
+  Panel,
+  plural,
+  statusColors,
+  verificationOrder,
+} from "./common.tsx";
 import { DataTable } from "./data-table.tsx";
 import type { Spread } from "./findings-table.tsx";
 import { features, type Features } from "./table-features.ts";
-
-interface Tile {
-  label: string;
-  value: string;
-  detail: string;
-  tone: string;
-  filters?: Partial<Filters>;
-}
 
 /** Without any verification result a 0 would read as "safe", so show a dash instead. */
 const verdictTile = (hasVerification: boolean, count: number, tone: string) =>
@@ -38,6 +37,14 @@ const spreadCount = (findings: ReadonlyArray<Finding>, spread: Spread) =>
       finding.verification === "verified" &&
       (spread.get(finding.credentialKey)?.repositories.size ?? 0) > 1,
   ).length;
+
+interface Tile {
+  label: string;
+  value: string;
+  detail: string;
+  tone: string;
+  filters: Partial<Filters>;
+}
 
 const tilesOf = (totals: Totals, spreadVerified: number): Array<Tile> => {
   const hasVerification = totals.verified + totals.unknown + totals.unverified > 0;
@@ -72,56 +79,14 @@ const tilesOf = (totals: Totals, spreadVerified: number): Array<Tile> => {
   ];
 };
 
-const Kpis = ({
-  onTile,
-  spreadVerified,
-  totals,
-}: {
-  totals: Totals;
-  spreadVerified: number;
-  onTile: (filters: Partial<Filters>) => void;
-}) => (
-  <div className="kpis">
-    {tilesOf(totals, spreadVerified).map((tile) => (
-      <button
-        className={`kpi tone-${tile.tone}`}
-        key={tile.label}
-        onClick={() => onTile(tile.filters ?? {})}
-        type="button"
-      >
-        <span className="kpi-label">{tile.label}</span>
-        <span className="kpi-value">{tile.value}</span>
-        <span className="kpi-detail">{tile.detail}</span>
-      </button>
-    ))}
-  </div>
-);
-
-const levelNames: Record<HierarchyLevel, [string, string]> = {
-  file: ["File / path", "Lines"],
-  org: ["Organization", "Repositories"],
-  repository: ["Repository / location", "Files"],
-};
-
-const childNouns: Record<HierarchyLevel, [string, string]> = {
-  file: ["line", "lines"],
-  org: ["repository", "repositories"],
-  repository: ["file", "files"],
+/** Row noun, child column, child noun singular and plural. */
+const levels: Record<HierarchyLevel, [string, string, string, string]> = {
+  file: ["File / path", "Lines", "line", "lines"],
+  org: ["Organization", "Repositories", "repository", "repositories"],
+  repository: ["Repository / location", "Files", "file", "files"],
 };
 
 const helper = createColumnHelper<Features, HierarchyRow>();
-
-const RiskBar = ({ totals }: { totals: Totals }) => (
-  <span aria-hidden="true" className="riskbar">
-    {(["verified", "unknown", "unverified", "not_checked"] as const).map((status) => (
-      <span
-        key={status}
-        style={{ background: statusColors[status], flexGrow: totals[status] }}
-        title={`${verificationLabels[status]}: ${totals[status]}`}
-      />
-    ))}
-  </span>
-);
 
 const hierarchyColumns = (level: HierarchyLevel) =>
   helper.columns([
@@ -132,7 +97,7 @@ const hierarchyColumns = (level: HierarchyLevel) =>
           {info.row.original.detail ? <small>{info.row.original.detail}</small> : null}
         </span>
       ),
-      header: levelNames[level][0],
+      header: levels[level][0],
     }),
     helper.accessor((row) => row.totals.verified, {
       cell: (info) => (
@@ -145,9 +110,19 @@ const hierarchyColumns = (level: HierarchyLevel) =>
     }),
     helper.accessor((row) => row.totals.unknown, { header: "Unknown", id: "unknown" }),
     helper.accessor((row) => row.totals.total, { header: "Findings", id: "total" }),
-    helper.accessor("children", { header: levelNames[level][1] }),
+    helper.accessor("children", { header: levels[level][1] }),
     helper.display({
-      cell: (info) => <RiskBar totals={info.row.original.totals} />,
+      cell: ({ row: { original } }) => (
+        <span aria-hidden="true" className="riskbar">
+          {verificationOrder.map((status) => (
+            <span
+              key={status}
+              style={{ background: statusColors[status], flexGrow: original.totals[status] }}
+              title={`${verificationLabels[status]}: ${original.totals[status]}`}
+            />
+          ))}
+        </span>
+      ),
       header: "TruffleHog verification",
       id: "mix",
     }),
@@ -180,7 +155,7 @@ const HierarchyTable = ({
     getRowId: (row) => row.key,
     initialState: { pagination: { pageIndex: 0, pageSize: 10_000 } },
   });
-  const [name] = levelNames[level];
+  const [name, , one, many] = levels[level];
   const children = rows.reduce((sum, row) => sum + row.children, 0);
   return (
     <Panel
@@ -190,18 +165,24 @@ const HierarchyTable = ({
         </span>
       }
       className="span-all"
-      title={`${name}s (${formatNumber(rows.length)}) · ${plural(children, ...childNouns[level])}`}
+      title={`${name}s (${formatNumber(rows.length)}) · ${plural(children, one, many)}`}
     >
       <DataTable onRowClick={(row) => onDrill(row.key)} table={table} />
     </Panel>
   );
 };
 
-const verificationOrder: Array<VerificationStatus> = [
-  "verified",
-  "unknown",
-  "unverified",
-  "not_checked",
+const barLists: Array<
+  [string, ListFilterKey, (finding: Finding) => ReadonlyArray<string>, string | undefined]
+> = [
+  ["Top detectors", "detectors", (finding) => [finding.detector], undefined],
+  [
+    "Top users (commit author / poster)",
+    "users",
+    (finding) => finding.users,
+    "No user data in these findings",
+  ],
+  ["Sources", "sources", (finding) => finding.sources, undefined],
 ];
 
 export const Overview = ({
@@ -227,23 +208,34 @@ export const Overview = ({
 }) => {
   const totals = useMemo(() => totalsOf(findings), [findings]);
   const timeline = useMemo(() => timelineOf(findings), [findings]);
-  const detectors = useMemo(
-    () => countValues(findings, (finding) => [finding.detector]).slice(0, 8),
-    [findings],
-  );
-  const users = useMemo(
-    () => countValues(findings, (finding) => finding.users).slice(0, 8),
-    [findings],
-  );
-  const sources = useMemo(
-    () => countValues(findings, (finding) => finding.sources).slice(0, 8),
+  const lists = useMemo(
+    () =>
+      barLists.map(([title, key, values, empty]) => ({
+        empty,
+        items: countValues(findings, values).slice(0, 8),
+        key,
+        title,
+      })),
     [findings],
   );
   const spreadVerified = useMemo(() => spreadCount(findings, spread), [findings, spread]);
 
   return (
     <div className="dashboard">
-      <Kpis onTile={onTile} spreadVerified={spreadVerified} totals={totals} />
+      <div className="kpis">
+        {tilesOf(totals, spreadVerified).map((tile) => (
+          <button
+            className={`kpi tone-${tile.tone}`}
+            key={tile.label}
+            onClick={() => onTile(tile.filters)}
+            type="button"
+          >
+            <span className="kpi-label">{tile.label}</span>
+            <span className="kpi-value">{tile.value}</span>
+            <span className="kpi-detail">{tile.detail}</span>
+          </button>
+        ))}
+      </div>
       <Panel className="span-all" title="Findings by commit / event time">
         <Timeline
           buckets={timeline.buckets}
@@ -264,28 +256,16 @@ export const Overview = ({
           }))}
         />
       </Panel>
-      <Panel title="Top detectors">
-        <BarList
-          items={detectors}
-          onPick={(value) => onToggle("detectors", value)}
-          selected={filters.detectors}
-        />
-      </Panel>
-      <Panel title="Top users (commit author / poster)">
-        <BarList
-          empty="No user data in these findings"
-          items={users}
-          onPick={(value) => onToggle("users", value)}
-          selected={filters.users}
-        />
-      </Panel>
-      <Panel title="Sources">
-        <BarList
-          items={sources}
-          onPick={(value) => onToggle("sources", value)}
-          selected={filters.sources}
-        />
-      </Panel>
+      {lists.map(({ empty, items, key, title }) => (
+        <Panel key={key} title={title}>
+          <BarList
+            empty={empty}
+            items={items}
+            onPick={(value) => onToggle(key, value)}
+            selected={filters[key]}
+          />
+        </Panel>
+      ))}
       <HierarchyTable findings={findings} level={level} onDrill={onDrill} />
       {level === "file" ? (
         <div className="span-all view-findings">

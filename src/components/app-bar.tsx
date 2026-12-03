@@ -1,5 +1,5 @@
 import { lacksVerification } from "../lib/normalize.ts";
-import { useRef } from "react";
+import { type ReactNode, useRef } from "react";
 import type { UploadedFile } from "../lib/types.ts";
 import { keepFocus, plural } from "./common.tsx";
 import { Popover } from "./dropdown.tsx";
@@ -7,33 +7,25 @@ import { Logo } from "./logo.tsx";
 
 export type Tab = "overview" | "findings";
 
+const resultFileTypes = ".json,.jsonl,.ndjson,.txt,.log,application/json,text/plain";
+
 const FilePicker = ({
-  accept,
   label,
-  multiple = false,
   onFiles,
-  primary = false,
 }: {
   label: string;
-  accept: string;
-  multiple?: boolean;
-  primary?: boolean;
   onFiles: (files: Array<File>) => void;
 }) => {
   const input = useRef<HTMLInputElement>(null);
   return (
     <>
-      <button
-        className={primary ? "primary" : ""}
-        onClick={() => input.current?.click()}
-        type="button"
-      >
+      <button className="primary" onClick={() => input.current?.click()} type="button">
         {label}
       </button>
       <input
-        accept={accept}
+        accept={resultFileTypes}
         hidden
-        multiple={multiple}
+        multiple
         onChange={(event) => {
           onFiles([...(event.target.files ?? [])]);
           event.target.value = "";
@@ -45,9 +37,7 @@ const FilePicker = ({
   );
 };
 
-export const resultFileTypes = ".json,.jsonl,.ndjson,.txt,.log,application/json,text/plain";
-
-const FilesMenu = ({
+export const FilesMenu = ({
   files,
   onClear,
   onNotChecked,
@@ -134,25 +124,20 @@ const FilesMenu = ({
 );
 
 export const AppBar = ({
+  children,
   files,
-  onClear,
   onFiles,
-  onNotChecked,
-  onRemoveFile,
   onReport,
-  onSaveSession,
   onTab,
   tab,
 }: {
   tab: Tab;
   onTab: (tab: Tab) => void;
   files: ReadonlyArray<UploadedFile>;
-  onClear: () => void;
   onFiles: (files: Array<File>) => void;
-  onNotChecked: (id: string, notChecked: boolean) => void;
-  onRemoveFile: (id: string) => void;
   onReport: () => void;
-  onSaveSession: () => void;
+  /** The files menu. */
+  children: ReactNode;
 }) => (
   <header className="appbar">
     <h1 className="brand">
@@ -160,25 +145,20 @@ export const AppBar = ({
       <strong>TruffleHog Explorer</strong>
     </h1>
     <nav aria-label="Views" className="tabs">
-      <button
-        aria-current={tab === "overview" ? "page" : undefined}
-        className={tab === "overview" ? "current" : ""}
-        onClick={() => onTab("overview")}
-        type="button"
-      >
-        Overview
-      </button>
-      <button
-        aria-current={tab === "findings" ? "page" : undefined}
-        className={tab === "findings" ? "current" : ""}
-        onClick={() => onTab("findings")}
-        type="button"
-      >
-        Findings
-      </button>
+      {(["overview", "findings"] as const).map((name) => (
+        <button
+          aria-current={tab === name ? "page" : undefined}
+          className={tab === name ? "current" : ""}
+          key={name}
+          onClick={() => onTab(name)}
+          type="button"
+        >
+          {name === "overview" ? "Overview" : "Findings"}
+        </button>
+      ))}
     </nav>
     <span className="spacer" />
-    <FilePicker accept={resultFileTypes} label="Upload JSON" multiple onFiles={onFiles} primary />
+    <FilePicker label="Upload JSON" onFiles={onFiles} />
     <button
       disabled={files.length === 0}
       onClick={onReport}
@@ -187,13 +167,7 @@ export const AppBar = ({
     >
       PDF report
     </button>
-    <FilesMenu
-      files={files}
-      onClear={onClear}
-      onNotChecked={onNotChecked}
-      onRemove={onRemoveFile}
-      onSaveSession={onSaveSession}
-    />
+    {children}
   </header>
 );
 
@@ -212,13 +186,7 @@ export const EmptyState = ({
       them below. They are read in this browser and never sent anywhere.
     </p>
     <div className="empty-actions">
-      <FilePicker
-        accept={resultFileTypes}
-        label="Choose JSON files"
-        multiple
-        onFiles={onFiles}
-        primary
-      />
+      <FilePicker label="Choose JSON files" onFiles={onFiles} />
       <button onClick={onSample} type="button">
         Load sample data
       </button>
@@ -242,6 +210,23 @@ export const EmptyState = ({
   </div>
 );
 
+const Banner = ({
+  action,
+  children,
+  onAction,
+}: {
+  children: ReactNode;
+  action: string;
+  onAction: () => void;
+}) => (
+  <div className="banner" role="status">
+    <span>{children}</span>
+    <button className="link-button" onClick={onAction} type="button">
+      {action}
+    </button>
+  </div>
+);
+
 export const SampleBanner = ({
   files,
   onRemove,
@@ -250,27 +235,11 @@ export const SampleBanner = ({
   onRemove: (id: string) => void;
 }) => {
   const samples = files.filter((file) => file.sample);
-  if (samples.length === 0) {
-    return null;
-  }
-  return (
-    <div className="banner" role="status">
-      <span>
-        <strong>Sample data: made-up findings, not from a real scan.</strong> Uploading a scan
-        removes it.
-      </span>
-      <button
-        className="link-button"
-        onClick={() => {
-          for (const file of samples) {
-            onRemove(file.id);
-          }
-        }}
-        type="button"
-      >
-        Remove sample
-      </button>
-    </div>
+  return samples.length === 0 ? null : (
+    <Banner action="Remove sample" onAction={() => samples.forEach((file) => onRemove(file.id))}>
+      <strong>Sample data: made-up findings, not from a real scan.</strong> Uploading a scan removes
+      it.
+    </Banner>
   );
 };
 
@@ -283,31 +252,18 @@ export const NotCheckedBanner = ({
 }) => {
   // TruffleHog writes Verified:false either way, so the file alone cannot tell; the user says.
   const unsure = files.filter((file) => !file.notChecked && lacksVerification(file.records));
-  if (unsure.length === 0) {
-    return null;
-  }
-  return (
-    <div className="banner" role="status">
-      <span>
-        <strong>
-          {unsure.length === 1
-            ? `No result in ${unsure[0]?.name ?? "this file"} is Verified or has a VerificationError.`
-            : `No result in ${unsure.length} files is Verified or has a VerificationError.`}
-        </strong>{" "}
-        If the scan ran with <code>--no-verification</code>, mark it so its results show as{" "}
-        <em>Not checked</em> instead of Unverified.
-      </span>
-      <button
-        className="link-button"
-        onClick={() => {
-          for (const file of unsure) {
-            onNotChecked(file.id, true);
-          }
-        }}
-        type="button"
-      >
-        Mark as scanned with --no-verification
-      </button>
-    </div>
+  return unsure.length === 0 ? null : (
+    <Banner
+      action="Mark as scanned with --no-verification"
+      onAction={() => unsure.forEach((file) => onNotChecked(file.id, true))}
+    >
+      <strong>
+        {unsure.length === 1
+          ? `No result in ${unsure[0]?.name ?? "this file"} is Verified or has a VerificationError.`
+          : `No result in ${unsure.length} files is Verified or has a VerificationError.`}
+      </strong>{" "}
+      If the scan ran with <code>--no-verification</code>, mark it so its results show as{" "}
+      <em>Not checked</em> instead of Unverified.
+    </Banner>
   );
 };

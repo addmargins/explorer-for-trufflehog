@@ -74,17 +74,15 @@ const matchesDate = (
   );
 };
 
-export interface FilterOptions {
-  /** For faceted counts. */
-  skipFacet?: ListFilterKey | null;
-  ignoreScope?: boolean;
-}
-
 export const applyFilters = (
   findings: ReadonlyArray<Finding>,
   filters: Filters,
   now: number,
-  { ignoreScope = false, skipFacet = null }: FilterOptions = {},
+  // skipFacet is for faceted counts.
+  {
+    ignoreScope = false,
+    skipFacet = null,
+  }: { skipFacet?: ListFilterKey | null; ignoreScope?: boolean } = {},
 ): Array<Finding> => {
   const query = compileQuery(filters.query);
   // An invalid query (often one still being typed) filters nothing; the search bar shows why.

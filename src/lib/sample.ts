@@ -154,24 +154,16 @@ const gitMetadata = (
   const line = 1 + Math.floor(gen.random() * 200);
   const email = gen.pickOne(people);
   const repository = `https://github.com/${org}/${repo}.git`;
+  const timestamp = gitTimestamp(time);
   if (scanType === 0) {
-    return {
-      Data: { Git: { commit, email, file, line, repository, timestamp: gitTimestamp(time) } },
-    };
+    return { Data: { Git: { commit, email, file, line, repository, timestamp } } };
   }
+  const link = `https://github.com/${org}/${repo}/blob/${commit}/${file}#L${line}`;
+  const username = email.split(" ")[0]?.toLowerCase() ?? "";
+  const visibility = Math.floor(gen.random() * 2);
   return {
     Data: {
-      Github: {
-        commit,
-        email,
-        file,
-        line,
-        link: `https://github.com/${org}/${repo}/blob/${commit}/${file}#L${line}`,
-        repository,
-        timestamp: gitTimestamp(time),
-        username: email.split(" ")[0]?.toLowerCase() ?? "",
-        visibility: Math.floor(gen.random() * 2),
-      },
+      Github: { commit, email, file, line, link, repository, timestamp, username, visibility },
     },
   };
 };

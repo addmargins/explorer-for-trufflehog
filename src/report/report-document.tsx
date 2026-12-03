@@ -29,76 +29,48 @@ Font.register({
 Font.register({ family: "Report CJK", src: cjk });
 // No English hyphenation: it splits detector names oddly. The narrowest column fits about 12
 // characters.
-const maxUnbrokenRun = 12;
 Font.registerHyphenationCallback((word) =>
   word
     .split(/(?<=[/@_-])/)
-    .flatMap((part) => (part.length > maxUnbrokenRun ? (part.match(/.{1,8}/gsu) ?? []) : [part]))
+    .flatMap((part) => (part.length > 12 ? (part.match(/.{1,8}/gsu) ?? []) : [part]))
     .map((string) => ({ hyphen: null, string })),
 );
 
-const ink = "#1b1f24";
 const muted = "#5b6570";
 const rule = "#d8dde3";
 
-export const printColors: Record<VerificationStatus, string> = {
+const printColors: Record<VerificationStatus, string> = {
   not_checked: "#e3e7ec",
   unknown: "#c98a00",
   unverified: "#9aa3ad",
   verified: "#b3261e",
 };
 
+const statuses = ["verified", "unknown", "unverified", "not_checked"] as const;
+
+const chrome = {
+  color: muted,
+  flexDirection: "row",
+  fontSize: 7,
+  justifyContent: "space-between",
+  left: 36,
+  position: "absolute",
+  right: 36,
+} as const;
+
 const styles = StyleSheet.create({
-  barLabel: { width: 120 },
-  barTrack: { backgroundColor: "#eef1f4", flexGrow: 1, height: 8, marginHorizontal: 6 },
+  bold: { fontWeight: 700 },
+  bullet: { marginBottom: 3 },
   cell: { paddingHorizontal: 3, paddingVertical: 3 },
-  footer: {
-    borderTopColor: rule,
-    borderTopWidth: 0.5,
-    color: muted,
-    flexDirection: "row",
-    fontSize: 7,
-    justifyContent: "space-between",
-    left: 36,
-    paddingTop: 4,
-    position: "absolute",
-    right: 36,
-    // A4 is 842pt tall. `bottom` is not honoured for fixed elements, so place it from the top.
-    top: 812,
-  },
+  // A4 is 842pt tall. `bottom` is not honoured for fixed elements, so place it from the top.
+  footer: { ...chrome, borderTopColor: rule, borderTopWidth: 0.5, paddingTop: 4, top: 812 },
   h1: { fontSize: 20, fontWeight: 700, lineHeight: 1.25, marginBottom: 2 },
   h2: { fontSize: 12, fontWeight: 700, lineHeight: 1.3, marginBottom: 6, marginTop: 14 },
-  header: {
-    color: muted,
-    flexDirection: "row",
-    fontSize: 7,
-    justifyContent: "space-between",
-    left: 36,
-    position: "absolute",
-    right: 36,
-    top: 18,
-  },
-  kpi: {
-    borderColor: rule,
-    borderTopWidth: 3,
-    borderWidth: 0.5,
-    flex: 1,
-    padding: 8,
-  },
-  kpiDetail: { color: muted, fontSize: 7.5, marginTop: 2 },
-  kpiLabel: { color: muted, fontSize: 7.5, fontWeight: 700, textTransform: "uppercase" },
-  kpiValue: { fontSize: 22, fontWeight: 700, lineHeight: 1.2, marginTop: 4 },
-  meta: { flexDirection: "row", flexWrap: "wrap", marginTop: 10 },
-  metaItem: { marginBottom: 6, width: "50%" },
-  metaLabel: { color: muted, fontSize: 7.5 },
+  header: { ...chrome, top: 18 },
   muted: { color: muted },
-  notice: {
-    borderLeftWidth: 3,
-    marginTop: 10,
-    padding: 8,
-  },
+  notice: { borderLeftWidth: 3, marginTop: 10, padding: 8 },
   page: {
-    color: ink,
+    color: "#1b1f24",
     fontFamily: fontFamilies,
     fontSize: 9,
     lineHeight: 1.35,
@@ -106,8 +78,12 @@ const styles = StyleSheet.create({
     paddingHorizontal: 36,
     paddingTop: 40,
   },
-  row: { borderBottomColor: rule, borderBottomWidth: 0.5, flexDirection: "row" },
+  kpi: { borderColor: rule, borderTopWidth: 3, borderWidth: 0.5, flex: 1, padding: 8 },
+  kpiValue: { fontSize: 22, fontWeight: 700, lineHeight: 1.2, marginTop: 4 },
+  mono: { fontFamily: "Courier" },
+  row: { alignItems: "center", flexDirection: "row" },
   small: { color: muted, fontSize: 7.5 },
+  swatch: { borderColor: "#c4cad1", borderWidth: 0.5, height: 7, marginRight: 4, width: 7 },
   tableHead: {
     backgroundColor: "#f3f5f7",
     color: muted,
@@ -115,34 +91,31 @@ const styles = StyleSheet.create({
     fontSize: 7.5,
     fontWeight: 700,
   },
+  tableRow: { borderBottomColor: rule, borderBottomWidth: 0.5, flexDirection: "row" },
 });
+
+const intro = [styles.small, { marginBottom: 6 }];
+const note = [styles.small, { marginTop: 4 }];
+const h2Top = [styles.h2, { marginTop: 0 }];
+const verifiedStyle = { color: printColors.verified, fontWeight: 700 };
 
 const number = (value: number) => value.toLocaleString("en-US");
 
+const dateParts = { day: "2-digit", month: "short", year: "numeric" } as const;
+
 const day = (time: number | null) =>
-  time === null
-    ? "—"
-    : new Date(time).toLocaleDateString("en-US", {
-        day: "2-digit",
-        month: "short",
-        year: "numeric",
-      });
+  time === null ? "—" : new Date(time).toLocaleDateString("en-US", dateParts);
 
 const stamp = (time: number) =>
   new Date(time).toLocaleString("en-US", {
-    day: "2-digit",
+    ...dateParts,
     hour: "2-digit",
     minute: "2-digit",
-    month: "short",
     timeZoneName: "short",
-    year: "numeric",
   });
 
-const percentOf = (part: number, total: number) =>
-  total === 0 ? "0%" : `${Math.round((part / total) * 100)}%`;
-
-const Chrome = ({ data }: { data: ReportData }) => (
-  <>
+const ReportPage = ({ data, children }: { data: ReportData; children: ReactNode }) => (
+  <Page size="A4" style={styles.page}>
     <View fixed style={styles.header}>
       <Text>TruffleHog Explorer · TruffleHog results report</Text>
       <Text>Scope: {data.scope}</Text>
@@ -151,29 +124,18 @@ const Chrome = ({ data }: { data: ReportData }) => (
       <Text>Contains no secret values · generated {stamp(data.generatedAt)}</Text>
       <Text render={({ pageNumber, totalPages }) => `Page ${pageNumber} of ${totalPages}`} />
     </View>
-  </>
+    {children}
+  </Page>
 );
 
-interface Column<T> {
-  title: string;
-  width: number | string;
-  align?: "left" | "right";
-  value: (row: T) => ReactNode;
-}
+const Bullets = ({ lines }: { lines: ReadonlyArray<string> }) =>
+  lines.map((line) => (
+    <Text key={line} style={styles.bullet}>
+      • {line}
+    </Text>
+  ));
 
-const Cell = <T,>({ column, row }: { column: Column<T>; row: T }) => {
-  const value = column.value(row);
-  return (
-    <View
-      style={[
-        styles.cell,
-        { alignItems: column.align === "right" ? "flex-end" : "flex-start", width: column.width },
-      ]}
-    >
-      {typeof value === "string" ? <Text>{value}</Text> : value}
-    </View>
-  );
-};
+type Column<T> = [title: string, width: string, value: (row: T) => ReactNode, align?: "right"];
 
 const Table = <T,>({
   columns,
@@ -186,68 +148,86 @@ const Table = <T,>({
 }) => (
   <View>
     <View style={styles.tableHead} wrap={false}>
-      {columns.map((column) => (
-        <Text
-          key={column.title}
-          style={[styles.cell, { textAlign: column.align ?? "left", width: column.width }]}
-        >
-          {column.title}
+      {columns.map(([title, width, , align]) => (
+        <Text key={title} style={[styles.cell, { textAlign: align ?? "left", width }]}>
+          {title}
         </Text>
       ))}
     </View>
     {rows.map((row, index) => (
       // Rows have no stable id of their own; the order is fixed for one render.
-      <View key={index} style={styles.row} wrap={false}>
-        {columns.map((column) => (
-          <Cell column={column} key={column.title} row={row} />
-        ))}
+      <View key={index} style={styles.tableRow} wrap={false}>
+        {columns.map(([title, width, value, align]) => {
+          const content = value(row);
+          return (
+            <View
+              key={title}
+              style={[
+                styles.cell,
+                { alignItems: align === "right" ? "flex-end" : "flex-start", width },
+              ]}
+            >
+              {typeof content === "string" ? <Text>{content}</Text> : content}
+            </View>
+          );
+        })}
       </View>
     ))}
-    {rows.length === 0 ? <Text style={[styles.small, { marginTop: 4 }]}>None.</Text> : null}
-    {more ? <Text style={[styles.small, { marginTop: 4 }]}>{more}</Text> : null}
+    {rows.length === 0 ? <Text style={note}>None.</Text> : null}
+    {more ? <Text style={note}>{more}</Text> : null}
   </View>
 );
 
+const andMore = (more: number, rest: string) =>
+  more > 0 ? `…and ${number(more)} more${rest}` : undefined;
+
 const Swatch = ({ color }: { color: string }) => (
-  <View
-    style={{
-      backgroundColor: color,
-      borderColor: "#c4cad1",
-      borderWidth: 0.5,
-      height: 7,
-      marginRight: 4,
-      width: 7,
-    }}
-  />
+  <View style={[styles.swatch, { backgroundColor: color }]} />
 );
 
-const StatusText = ({ status }: { status: VerificationStatus }) => (
-  <View style={{ alignItems: "center", flexDirection: "row" }}>
+const Status = ({ status }: { status: VerificationStatus }) => (
+  <View style={styles.row}>
     <Swatch color={printColors[status]} />
     <Text>{verificationLabels[status]}</Text>
   </View>
 );
 
+const Label = ({ bold, row }: { bold?: boolean; row: ReportRow }) => (
+  <View>
+    <Text style={bold ? styles.bold : {}}>{row.label}</Text>
+    {row.detail ? <Text style={styles.small}>{row.detail}</Text> : null}
+  </View>
+);
+
+const Verified = ({ row }: { row: ReportRow }) => (
+  <Text style={row.totals.verified > 0 ? verifiedStyle : {}}>{number(row.totals.verified)}</Text>
+);
+
 /** A 100% stacked bar with every number printed, so it reads in grayscale too. */
-const StackedBar = ({ parts }: { parts: Array<[label: string, value: number, color: string]> }) => {
-  const total = parts.reduce((sum, [, value]) => sum + value, 0);
+const StackedBar = ({ totals }: { totals: ReportData["totals"] }) => {
+  const total = statuses.reduce((sum, status) => sum + totals[status], 0);
   return (
     <View>
       <View style={{ flexDirection: "row", height: 12 }}>
-        {parts
-          .filter(([, value]) => value > 0)
-          .map(([label, value, color]) => (
-            <View key={label} style={{ backgroundColor: color, flexGrow: value }} />
-          ))}
+        {statuses.map((status) =>
+          totals[status] > 0 ? (
+            <View
+              key={status}
+              style={{ backgroundColor: printColors[status], flexGrow: totals[status] }}
+            />
+          ) : null,
+        )}
         {total === 0 ? <View style={{ backgroundColor: "#eef1f4", flexGrow: 1 }} /> : null}
       </View>
       <View style={{ flexDirection: "row", flexWrap: "wrap", marginTop: 4 }}>
-        {parts.map(([label, value, color]) => (
-          <View key={label} style={{ alignItems: "center", flexDirection: "row", marginRight: 12 }}>
-            <Swatch color={color} />
+        {statuses.map((status) => (
+          <View key={status} style={[styles.row, { marginRight: 12 }]}>
+            <Swatch color={printColors[status]} />
             <Text>
-              {label} <Text style={{ fontWeight: 700 }}>{number(value)}</Text>{" "}
-              <Text style={styles.muted}>({percentOf(value, total)})</Text>
+              {verificationLabels[status]} <Text style={styles.bold}>{number(totals[status])}</Text>{" "}
+              <Text style={styles.muted}>
+                ({total === 0 ? "0%" : `${Math.round((totals[status] / total) * 100)}%`})
+              </Text>
             </Text>
           </View>
         ))}
@@ -257,22 +237,18 @@ const StackedBar = ({ parts }: { parts: Array<[label: string, value: number, col
 };
 
 const BarList = ({ items, more }: { items: Array<[string, number]>; more?: string }) => {
-  const max = Math.max(1, ...items.map(([, count]) => count));
+  const max = Math.max(1, ...items.map(([, value]) => value));
   return (
     <View>
-      {items.map(([label, count]) => (
-        <View
-          key={label}
-          style={{ alignItems: "center", flexDirection: "row", marginBottom: 3 }}
-          wrap={false}
-        >
-          <Text style={styles.barLabel}>{label || "(none)"}</Text>
-          <View style={styles.barTrack}>
+      {items.map(([label, value]) => (
+        <View key={label} style={[styles.row, { marginBottom: 3 }]} wrap={false}>
+          <Text style={{ width: 120 }}>{label || "(none)"}</Text>
+          <View style={{ backgroundColor: "#eef1f4", flexGrow: 1, height: 8, marginHorizontal: 6 }}>
             <View
-              style={{ backgroundColor: "#4f6d8a", height: 8, width: `${(count / max) * 100}%` }}
+              style={{ backgroundColor: "#4f6d8a", height: 8, width: `${(value / max) * 100}%` }}
             />
           </View>
-          <Text style={{ textAlign: "right", width: 34 }}>{number(count)}</Text>
+          <Text style={{ textAlign: "right", width: 34 }}>{number(value)}</Text>
         </View>
       ))}
       {more ? <Text style={styles.small}>{more}</Text> : null}
@@ -280,60 +256,49 @@ const BarList = ({ items, more }: { items: Array<[string, number]>; more?: strin
   );
 };
 
-interface Kpi {
-  label: string;
-  value: string;
-  detail: string;
-  color: string;
-}
-
-const kpisOf = (data: ReportData): Array<Kpi> => {
+const Kpis = ({ data }: { data: ReportData }) => {
   const { credentials, hasVerification } = data;
-  const verdict = (count: number) => (hasVerification ? number(count) : "—");
-  const noData = "no verification results in these files";
-  return [
-    {
-      color: printColors.verified,
-      detail: hasVerification ? "credentials TruffleHog Verified" : noData,
-      label: "Verified",
-      value: verdict(credentials.verified),
-    },
-    {
-      color: printColors.unknown,
-      detail: hasVerification ? "verification failed with an error" : noData,
-      label: "Unknown",
-      value: verdict(credentials.unknown),
-    },
-    {
-      color: "#7a4b9a",
-      detail: hasVerification ? "Verified credentials in 2 or more repositories" : noData,
-      label: "Verified in 2+ repositories",
-      value: verdict(credentials.spreadVerified),
-    },
-    {
-      color: "#1f6fb2",
-      detail: `distinct secrets in ${number(data.totals.total)} findings`,
-      label: "Credentials",
-      value: number(credentials.total),
-    },
+  const verdict = (value: number, detail: string) =>
+    hasVerification ? [number(value), detail] : ["—", "no verification results in these files"];
+  const kpis = [
+    [
+      "Verified",
+      printColors.verified,
+      ...verdict(credentials.verified, "credentials TruffleHog Verified"),
+    ],
+    [
+      "Unknown",
+      printColors.unknown,
+      ...verdict(credentials.unknown, "verification failed with an error"),
+    ],
+    [
+      "Verified in 2+ repositories",
+      "#7a4b9a",
+      ...verdict(credentials.spreadVerified, "Verified credentials in 2 or more repositories"),
+    ],
+    [
+      "Credentials",
+      "#1f6fb2",
+      number(credentials.total),
+      `distinct secrets in ${number(data.totals.total)} findings`,
+    ],
   ];
+  return (
+    <View style={{ flexDirection: "row", gap: 6, marginTop: 14 }}>
+      {kpis.map(([label, color, value, detail]) => (
+        <View key={label} style={[styles.kpi, { borderTopColor: color }]}>
+          <Text style={[styles.small, styles.bold, { textTransform: "uppercase" }]}>{label}</Text>
+          <Text style={styles.kpiValue}>{value}</Text>
+          <Text style={[styles.small, { marginTop: 2 }]}>{detail}</Text>
+        </View>
+      ))}
+    </View>
+  );
 };
 
-const Kpis = ({ data }: { data: ReportData }) => (
-  <View style={{ flexDirection: "row", gap: 6, marginTop: 14 }}>
-    {kpisOf(data).map((kpi) => (
-      <View key={kpi.label} style={[styles.kpi, { borderTopColor: kpi.color }]}>
-        <Text style={styles.kpiLabel}>{kpi.label}</Text>
-        <Text style={styles.kpiValue}>{kpi.value}</Text>
-        <Text style={styles.kpiDetail}>{kpi.detail}</Text>
-      </View>
-    ))}
-  </View>
-);
-
 const MetaItem = ({ label, children }: { label: string; children: ReactNode }) => (
-  <View style={styles.metaItem}>
-    <Text style={styles.metaLabel}>{label}</Text>
+  <View style={{ marginBottom: 6, width: "50%" }}>
+    <Text style={styles.small}>{label}</Text>
     <Text>{children}</Text>
   </View>
 );
@@ -349,9 +314,7 @@ const Notices = ({ data }: { data: ReportData }) => {
             { backgroundColor: "#fdf0ef", borderLeftColor: printColors.verified },
           ]}
         >
-          <Text style={{ fontWeight: 700 }}>
-            Filtered view: these totals are not the full scan.
-          </Text>
+          <Text style={styles.bold}>Filtered view: these totals are not the full scan.</Text>
           {data.filters.map((filter) => (
             <Text key={filter}>• {filter}</Text>
           ))}
@@ -360,7 +323,7 @@ const Notices = ({ data }: { data: ReportData }) => {
       {unchecked.length > 0 ? (
         <View style={[styles.notice, { backgroundColor: "#f3f5f7", borderLeftColor: "#9aa3ad" }]}>
           <Text>
-            <Text style={{ fontWeight: 700 }}>
+            <Text style={styles.bold}>
               {unchecked.length === 1 ? "1 file is" : `${unchecked.length} files are`} marked as
               scanned with --no-verification
             </Text>{" "}
@@ -373,71 +336,34 @@ const Notices = ({ data }: { data: ReportData }) => {
   );
 };
 
-const topRiskColumns: Array<Column<ReportCredential>> = [
-  {
-    title: "Credential",
-    value: (row) => <Text style={{ fontFamily: "Courier" }}>{row.id}</Text>,
-    width: "11%",
-  },
-  { title: "TruffleHog", value: (row) => <StatusText status={row.verification} />, width: "14%" },
-  { title: "Detector", value: (row) => row.detector, width: "13%" },
-  { title: "Organization", value: (row) => row.org, width: "15%" },
-  { title: "Repository / location", value: (row) => row.repository || "—", width: "28%" },
-  { align: "right", title: "Repos", value: (row) => number(row.repositories), width: "6%" },
-  { align: "right", title: "Earliest timestamp", value: (row) => day(row.firstSeen), width: "13%" },
-];
-
-const TopRisks = ({ data }: { data: ReportData }) => (
-  <Table
-    columns={topRiskColumns}
-    more={
-      data.moreRisks > 0
-        ? `…and ${number(data.moreRisks)} more. Appendix C lists them by organization.`
-        : undefined
-    }
-    rows={data.topRisks}
-  />
+const CredentialsHeading = ({ data }: { data: ReportData }) => (
+  <Text style={styles.h2}>
+    {data.hasVerification
+      ? "Verified and Unknown credentials"
+      : "Credentials (no verification results)"}
+  </Text>
 );
 
+const topRiskColumns: Array<Column<ReportCredential>> = [
+  ["Credential", "11%", (row) => <Text style={styles.mono}>{row.id}</Text>],
+  ["TruffleHog", "14%", (row) => <Status status={row.verification} />],
+  ["Detector", "13%", (row) => row.detector],
+  ["Organization", "15%", (row) => row.org],
+  ["Repository / location", "28%", (row) => row.repository || "—"],
+  ["Repos", "6%", (row) => number(row.repositories), "right"],
+  ["Earliest timestamp", "13%", (row) => day(row.firstSeen), "right"],
+];
+
 const orgSummaryColumns: Array<Column<ReportRow>> = [
-  {
-    title: "Organization",
-    value: (row) => (
-      <View>
-        <Text>{row.label}</Text>
-        {row.detail ? <Text style={styles.small}>{row.detail}</Text> : null}
-      </View>
-    ),
-    width: "40%",
-  },
-  {
-    align: "right",
-    title: "Verified findings",
-    value: (row) => (
-      <Text style={row.totals.verified > 0 ? { color: printColors.verified, fontWeight: 700 } : {}}>
-        {number(row.totals.verified)}
-      </Text>
-    ),
-    width: "15%",
-  },
-  {
-    align: "right",
-    title: "Unknown findings",
-    value: (row) => number(row.totals.unknown),
-    width: "15%",
-  },
-  {
-    align: "right",
-    title: "Credentials",
-    value: (row) => number(row.totals.credentials),
-    width: "15%",
-  },
-  { align: "right", title: "Findings", value: (row) => number(row.totals.total), width: "15%" },
+  ["Organization", "40%", (row) => <Label row={row} />],
+  ["Verified findings", "15%", (row) => <Verified row={row} />, "right"],
+  ["Unknown findings", "15%", (row) => number(row.totals.unknown), "right"],
+  ["Credentials", "15%", (row) => number(row.totals.credentials), "right"],
+  ["Findings", "15%", (row) => number(row.totals.total), "right"],
 ];
 
 const SummaryPage = ({ data }: { data: ReportData }) => (
-  <Page size="A4" style={styles.page}>
-    <Chrome data={data} />
+  <ReportPage data={data}>
     <Text style={styles.h1}>TruffleHog results: summary</Text>
     <Text style={[styles.muted, { fontSize: 11 }]}>
       {data.scope} · {stamp(data.generatedAt)}
@@ -445,36 +371,42 @@ const SummaryPage = ({ data }: { data: ReportData }) => (
     <Notices data={data} />
     <Kpis data={data} />
     <Text style={styles.h2}>Summary</Text>
-    {data.takeaways.map((line) => (
-      <Text key={line} style={{ marginBottom: 3 }}>
-        • {line}
-      </Text>
-    ))}
-    <Text style={styles.h2}>
-      {data.hasVerification
-        ? "Verified and Unknown credentials"
-        : "Credentials (no verification results)"}
-    </Text>
-    <TopRisks data={data} />
+    <Bullets lines={data.takeaways} />
+    <CredentialsHeading data={data} />
+    <Table
+      columns={topRiskColumns}
+      more={andMore(data.moreRisks, ". Appendix C lists them by organization.")}
+      rows={data.topRisks}
+    />
     <Text style={styles.h2}>By organization</Text>
     <Table
       columns={orgSummaryColumns}
-      more={
-        data.orgs.length > 5 || data.moreOrgs > 0
-          ? `…and ${number(data.orgs.length - 5 + data.moreOrgs)} more in Appendix A.`
-          : undefined
-      }
+      more={andMore(data.orgs.length - 5 + data.moreOrgs, " in Appendix A.")}
       rows={data.orgs.slice(0, 5)}
     />
     <Text style={[styles.small, { marginTop: 10 }]}>
       Credential IDs match the CSV exported from the same page load. Definitions are in Appendix D.
     </Text>
-  </Page>
+  </ReportPage>
 );
 
-const ScanDetails = ({ data }: { data: ReportData }) => (
-  <>
-    <View style={styles.meta}>
+const riskColumns = (first: string): Array<Column<ReportRow>> => [
+  [first, "30%", (row) => <Label bold row={row} />],
+  ["Verified", "10%", (row) => <Verified row={row} />, "right"],
+  ["Unknown", "10%", (row) => number(row.totals.unknown), "right"],
+  ["Unverified", "10%", (row) => number(row.totals.unverified), "right"],
+  ["Findings", "10%", (row) => number(row.totals.total), "right"],
+  ["Top detectors", "18%", (row) => row.detectors.join(", ")],
+  ["Latest timestamp", "12%", (row) => day(row.lastSeen), "right"],
+];
+
+const morePlaces = (more: number, noun: string) =>
+  andMore(more, ` ${noun}. The CSV export lists all of them.`);
+
+const RiskPage = ({ data }: { data: ReportData }) => (
+  <ReportPage data={data}>
+    <Text style={styles.h1}>Appendix A: Scan and findings</Text>
+    <View style={{ flexDirection: "row", flexWrap: "wrap", marginTop: 10 }}>
       <MetaItem label="Commit / event time of findings">
         {data.span[0] === null
           ? "No dated findings"
@@ -497,62 +429,12 @@ const ScanDetails = ({ data }: { data: ReportData }) => (
       (one secret wherever it appears); the bar below counts findings.
     </Text>
     <Text style={styles.h2}>TruffleHog verification (findings)</Text>
-    <StackedBar
-      parts={(["verified", "unknown", "unverified", "not_checked"] as const).map((status) => [
-        verificationLabels[status],
-        data.totals[status],
-        printColors[status],
-      ])}
-    />
-    <Text style={[styles.small, { marginTop: 4 }]}>
+    <StackedBar totals={data.totals} />
+    <Text style={note}>
       Unverified: {data.definitions.find(([term]) => term === "Unverified")?.[1]}
     </Text>
-  </>
-);
-
-const riskColumns = (first: string): Array<Column<ReportRow>> => [
-  {
-    title: first,
-    value: (row) => (
-      <View>
-        <Text style={{ fontWeight: 700 }}>{row.label}</Text>
-        {row.detail ? <Text style={styles.small}>{row.detail}</Text> : null}
-      </View>
-    ),
-    width: "30%",
-  },
-  {
-    align: "right",
-    title: "Verified",
-    value: (row) => (
-      <Text style={row.totals.verified > 0 ? { color: printColors.verified, fontWeight: 700 } : {}}>
-        {number(row.totals.verified)}
-      </Text>
-    ),
-    width: "10%",
-  },
-  { align: "right", title: "Unknown", value: (row) => number(row.totals.unknown), width: "10%" },
-  {
-    align: "right",
-    title: "Unverified",
-    value: (row) => number(row.totals.unverified),
-    width: "10%",
-  },
-  { align: "right", title: "Findings", value: (row) => number(row.totals.total), width: "10%" },
-  { title: "Top detectors", value: (row) => row.detectors.join(", "), width: "18%" },
-  { align: "right", title: "Latest timestamp", value: (row) => day(row.lastSeen), width: "12%" },
-];
-
-const morePlaces = (count: number, noun: string) =>
-  count > 0 ? `…and ${number(count)} more ${noun}. The CSV export lists all of them.` : undefined;
-
-const RiskPage = ({ data }: { data: ReportData }) => (
-  <Page size="A4" style={styles.page}>
-    <Chrome data={data} />
-    <Text style={styles.h1}>Appendix A: Scan and findings</Text>
-    <ScanDetails data={data} />
     <Text style={styles.h2}>Findings by organization</Text>
-    <Text style={[styles.small, { marginBottom: 6 }]}>
+    <Text style={intro}>
       Counts are findings (one secret at one location), sorted by Verified, then Unknown, then
       findings. Sources without an organization, such as Slack or a filesystem, are listed by source
       type in brackets.
@@ -568,29 +450,24 @@ const RiskPage = ({ data }: { data: ReportData }) => (
       more={morePlaces(data.moreRepositories, "repositories and locations")}
       rows={data.repositories}
     />
-  </Page>
+  </ReportPage>
 );
 
 const credentialColumns: Array<Column<ReportCredential>> = [
-  {
-    title: "Credential",
-    value: (row) => <Text style={{ fontFamily: "Courier" }}>{row.id}</Text>,
-    width: "11%",
-  },
-  { title: "Detector", value: (row) => row.detector, width: "14%" },
-  { title: "TruffleHog", value: (row) => <StatusText status={row.verification} />, width: "14%" },
-  { align: "right", title: "Repos", value: (row) => number(row.repositories), width: "8%" },
-  { align: "right", title: "Locations", value: (row) => number(row.locations), width: "8%" },
-  { title: "Newest location", value: (row) => row.repository || row.org, width: "45%" },
+  ["Credential", "11%", (row) => <Text style={styles.mono}>{row.id}</Text>],
+  ["Detector", "14%", (row) => row.detector],
+  ["TruffleHog", "14%", (row) => <Status status={row.verification} />],
+  ["Repos", "8%", (row) => number(row.repositories), "right"],
+  ["Locations", "8%", (row) => number(row.locations), "right"],
+  ["Newest location", "45%", (row) => row.repository || row.org],
 ];
 
 const PatternsPage = ({ data }: { data: ReportData }) => (
-  <Page size="A4" style={styles.page}>
-    <Chrome data={data} />
+  <ReportPage data={data}>
     <Text style={styles.h1}>Appendix B: Patterns</Text>
     <View style={{ flexDirection: "row", gap: 24, marginTop: 8 }}>
       <View style={{ flex: 1 }}>
-        <Text style={[styles.h2, { marginTop: 0 }]}>Detectors (findings)</Text>
+        <Text style={h2Top}>Detectors (findings)</Text>
         <BarList
           items={data.detectors}
           more={
@@ -599,12 +476,12 @@ const PatternsPage = ({ data }: { data: ReportData }) => (
         />
       </View>
       <View style={{ flex: 1 }}>
-        <Text style={[styles.h2, { marginTop: 0 }]}>Sources (findings)</Text>
+        <Text style={h2Top}>Sources (findings)</Text>
         <BarList items={data.sources} />
       </View>
     </View>
     <Text style={styles.h2}>Credentials in 2 or more repositories</Text>
-    <Text style={[styles.small, { marginBottom: 6 }]}>
+    <Text style={intro}>
       The credential ID matches the Credentials CSV exported from the same page load.
     </Text>
     {data.spread.length === 0 ? (
@@ -612,7 +489,7 @@ const PatternsPage = ({ data }: { data: ReportData }) => (
     ) : (
       <Table columns={credentialColumns} rows={data.spread} />
     )}
-  </Page>
+  </ReportPage>
 );
 
 const fileLine = (row: ReportCredential) => {
@@ -622,30 +499,25 @@ const fileLine = (row: ReportCredential) => {
 };
 
 const actionColumns: Array<Column<ReportCredential>> = [
-  {
-    title: "Credential",
-    value: (row) => <Text style={{ fontFamily: "Courier" }}>{row.id}</Text>,
-    width: "10%",
-  },
-  { title: "Detector", value: (row) => row.detector, width: "12%" },
-  { title: "TruffleHog", value: (row) => <StatusText status={row.verification} />, width: "13%" },
-  {
-    title: "Repository / location",
-    value: (row) => (
+  ["Credential", "10%", (row) => <Text style={styles.mono}>{row.id}</Text>],
+  ["Detector", "12%", (row) => row.detector],
+  ["TruffleHog", "13%", (row) => <Status status={row.verification} />],
+  [
+    "Repository / location",
+    "47%",
+    (row) => (
       <View>
         <Text>{row.repository || "—"}</Text>
         {row.file ? <Text style={styles.small}>{fileLine(row)}</Text> : null}
       </View>
     ),
-    width: "47%",
-  },
-  { align: "right", title: "Locations", value: (row) => number(row.locations), width: "7%" },
-  { align: "right", title: "Latest timestamp", value: (row) => day(row.lastSeen), width: "11%" },
+  ],
+  ["Locations", "7%", (row) => number(row.locations), "right"],
+  ["Latest timestamp", "11%", (row) => day(row.lastSeen), "right"],
 ];
 
 const OrgSection = ({ data, section }: { data: ReportData; section: ReportSection }) => (
-  <Page size="A4" style={styles.page}>
-    <Chrome data={data} />
+  <ReportPage data={data}>
     <Text style={styles.small}>Appendix C: Organization detail</Text>
     <Text style={styles.h1}>{section.org}</Text>
     <Text style={styles.muted}>
@@ -658,33 +530,27 @@ const OrgSection = ({ data, section }: { data: ReportData; section: ReportSectio
       more={morePlaces(section.moreRepositories, "repositories and locations")}
       rows={section.repositories}
     />
-    <Text style={styles.h2}>
-      {data.hasVerification
-        ? "Verified and Unknown credentials"
-        : "Credentials (no verification results)"}
-    </Text>
+    <CredentialsHeading data={data} />
     {section.actions.length === 0 ? (
       <Text>No Verified or Unknown credential in this organization.</Text>
     ) : (
       <>
-        <Text style={[styles.small, { marginBottom: 6 }]}>Verified first.</Text>
+        <Text style={intro}>Verified first.</Text>
         <Table
           columns={actionColumns}
-          more={
-            section.moreActions > 0
-              ? `…and ${number(section.moreActions)} more credentials. Filter the dashboard to this organization for the full list.`
-              : undefined
-          }
+          more={andMore(
+            section.moreActions,
+            " credentials. Filter the dashboard to this organization for the full list.",
+          )}
           rows={section.actions}
         />
       </>
     )}
-  </Page>
+  </ReportPage>
 );
 
 const DefinitionsPage = ({ data }: { data: ReportData }) => (
-  <Page size="A4" style={styles.page}>
-    <Chrome data={data} />
+  <ReportPage data={data}>
     <Text style={styles.h1}>Appendix D: Definitions</Text>
     {data.definitions.map(([term, meaning]) => (
       <View key={term} style={{ flexDirection: "row", marginBottom: 4 }} wrap={false}>
@@ -693,17 +559,15 @@ const DefinitionsPage = ({ data }: { data: ReportData }) => (
       </View>
     ))}
     <Text style={styles.h2}>How this report is built</Text>
-    {[
-      "Finding: one secret at one location (repository, file and line). Rescans of the same location count once.",
-      "Credential: one secret wherever it appears, so counts of credentials can be lower than counts of findings.",
-      "TruffleHog's verification is shown as of the newest uploaded scan. Verified means the provider accepted the secret at scan time, not necessarily today.",
-      "Secrets are masked when a file is loaded. This report contains no secret values or parts of them.",
-    ].map((line) => (
-      <Text key={line} style={{ marginBottom: 3 }}>
-        • {line}
-      </Text>
-    ))}
-  </Page>
+    <Bullets
+      lines={[
+        "Finding: one secret at one location (repository, file and line). Rescans of the same location count once.",
+        "Credential: one secret wherever it appears, so counts of credentials can be lower than counts of findings.",
+        "TruffleHog's verification is shown as of the newest uploaded scan. Verified means the provider accepted the secret at scan time, not necessarily today.",
+        "Secrets are masked when a file is loaded. This report contains no secret values or parts of them.",
+      ]}
+    />
+  </ReportPage>
 );
 
 export const ReportDocument = ({ data }: { data: ReportData }): ReactElement<DocumentProps> => (

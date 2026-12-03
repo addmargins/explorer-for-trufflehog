@@ -52,16 +52,7 @@ const expand = (view: DataView, offset: number) => {
 };
 
 const compress = (state: Array<number>) => {
-  let [a, b, c, d, e, f, g, h] = state as [
-    number,
-    number,
-    number,
-    number,
-    number,
-    number,
-    number,
-    number,
-  ];
+  let [a, b, c, d, e, f, g, h] = state;
   for (let index = 0; index < 64; index++) {
     const s1 = rotate(e, 6) ^ rotate(e, 11) ^ rotate(e, 25);
     const choice = (e & f) ^ (~e & g);
@@ -78,8 +69,7 @@ const compress = (state: Array<number>) => {
     b = a;
     a = (t1 + t2) | 0;
   }
-  const next = [a, b, c, d, e, f, g, h];
-  for (const [index, value] of next.entries()) {
+  for (const [index, value] of [a, b, c, d, e, f, g, h].entries()) {
     state[index] = (state[index] + value) | 0;
   }
 };

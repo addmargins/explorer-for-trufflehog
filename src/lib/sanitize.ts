@@ -61,29 +61,11 @@ const harmlessExtraKey = /(?:_type|_name|_id|_url|scopes?|guide|expir\w*)$/i;
 export const isSensitiveExtraKey = (key: string): boolean =>
   sensitiveExtraKey.test(key) && !harmlessExtraKey.test(key);
 
-const maskExtraData = (value: Json): Json => {
-  if (!isJsonObject(value)) {
-    return value;
-  }
-  return Object.fromEntries(
-    Object.entries(value).map(([key, item]) => [
-      key,
-      typeof item === "string" && isSensitiveExtraKey(key) ? maskSecret(item) : item,
-    ]),
-  );
-};
-
-const maskStringMap = (value: Json | undefined): Json | undefined => {
-  if (!isJsonObject(value)) {
-    return value;
-  }
-  return Object.fromEntries(
-    Object.entries(value).map(([key, item]) => [
-      key,
-      typeof item === "string" ? maskSecret(item) : null,
-    ]),
-  );
-};
+// fromEntries defines a "__proto__" key as data instead of replacing the prototype.
+const mapObject = (value: Json, map: (key: string, item: Json) => Json): Json =>
+  isJsonObject(value)
+    ? Object.fromEntries(Object.entries(value).map(([key, item]) => [key, map(key, item)]))
+    : value;
 
 const pieceLength = 8;
 
@@ -141,12 +123,7 @@ const stripCredentialsDeep = (value: Json, known: Known): Json => {
   if (Array.isArray(value)) {
     return value.map((item) => stripCredentialsDeep(item, known));
   }
-  if (isJsonObject(value)) {
-    return Object.fromEntries(
-      Object.entries(value).map(([key, item]) => [key, stripCredentialsDeep(item, known)]),
-    );
-  }
-  return value;
+  return mapObject(value, (_key, item) => stripCredentialsDeep(item, known));
 };
 
 const credentialKeyPattern = /^[\da-f]{64}$/;
@@ -223,12 +200,16 @@ const sanitizeField = (key: string, value: Json, known: Known): Json => {
     return typeof value === "string" ? maskSecret(value) : null;
   }
   if (lower === "secretparts") {
-    return maskStringMap(value) ?? null;
+    return mapObject(value, (_key, item) => (typeof item === "string" ? maskSecret(item) : null));
   }
   // URLs and `password=` pairs can turn up anywhere: VerificationError often echoes a
   // connection string, and ExtraData can carry tokens.
   const stripped = stripCredentialsDeep(value, known);
-  return lower === "extradata" ? maskExtraData(stripped) : stripped;
+  return lower === "extradata"
+    ? mapObject(stripped, (key, item) =>
+        typeof item === "string" && isSensitiveExtraKey(key) ? maskSecret(item) : item,
+      )
+    : stripped;
 };
 
 export const sanitizeRecord = (
@@ -239,7 +220,7 @@ export const sanitizeRecord = (
   const credential = exportedKey(record, upload) ?? credentialOf(finding);
   const { _explorer: _, ...rest } = record;
   const known = knownOf(knownSecrets(rest));
-  // fromEntries defines a "__proto__" key as data instead of replacing the prototype.
+  // fromEntries: see mapObject.
   const data: JsonObject = Object.fromEntries(
     Object.entries(rest).map(([key, value]) => [key, sanitizeField(key, value, known)]),
   );

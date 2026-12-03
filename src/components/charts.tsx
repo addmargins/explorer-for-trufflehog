@@ -1,7 +1,6 @@
 import { useState } from "react";
 import type { TimelineBucket } from "../lib/summary.ts";
-import type { VerificationStatus } from "../lib/types.ts";
-import { formatDay, formatNumber, statusColors } from "./common.tsx";
+import { formatDay, formatNumber, statusColors, verificationOrder } from "./common.tsx";
 
 export interface Slice {
   key: string;
@@ -112,7 +111,9 @@ export const BarList = ({
   );
 };
 
-const order: Array<VerificationStatus> = ["verified", "unknown", "unverified", "not_checked"];
+const order = verificationOrder;
+const total = (bucket: TimelineBucket) =>
+  order.reduce((sum, status) => sum + bucket.counts[status], 0);
 
 const bucketLabel = (bucket: TimelineBucket, unit: string) =>
   unit === "day"
@@ -131,10 +132,7 @@ export const Timeline = ({
   onRange: (start: number, end: number) => void;
 }) => {
   const [hover, setHover] = useState<TimelineBucket | null>(null);
-  const max = Math.max(
-    1,
-    ...buckets.map((bucket) => order.reduce((sum, status) => sum + bucket.counts[status], 0)),
-  );
+  const max = Math.max(1, ...buckets.map(total));
   const width = 1000;
   const height = 120;
   const barWidth = buckets.length === 0 ? 0 : width / buckets.length;
@@ -155,11 +153,8 @@ export const Timeline = ({
       </div>
       <svg
         aria-label={`Findings over time: ${buckets
-          .filter((bucket) => order.some((status) => bucket.counts[status] > 0))
-          .map(
-            (bucket) =>
-              `${bucketLabel(bucket, unit)} ${order.reduce((sum, status) => sum + bucket.counts[status], 0)}`,
-          )
+          .filter((bucket) => total(bucket) > 0)
+          .map((bucket) => `${bucketLabel(bucket, unit)} ${total(bucket)}`)
           .join(", ")}`}
         preserveAspectRatio="none"
         role="img"

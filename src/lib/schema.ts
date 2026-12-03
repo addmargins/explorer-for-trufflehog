@@ -1,19 +1,7 @@
 import { z } from "zod";
-import type { Json } from "./types.ts";
 
 // Written from observed `--json` output; no TruffleHog code is used or copied. Loose, so fields
 // TruffleHog adds later are kept and shown in the field explorer.
-
-export const jsonSchema: z.ZodType<Json> = z.lazy(() =>
-  z.union([
-    z.string(),
-    z.number(),
-    z.boolean(),
-    z.null(),
-    z.array(jsonSchema),
-    z.record(z.string(), jsonSchema),
-  ]),
-);
 
 const stringMap = z.record(z.string(), z.string()).nullish();
 
@@ -28,14 +16,14 @@ const githubSshKey = z.looseObject({
   user: z.string().optional(),
 });
 
-export const structuredDataSchema = z.looseObject({
+const structuredDataSchema = z.looseObject({
   github_ssh_key: z.array(githubSshKey).nullish(),
   tls_private_key: z.array(tlsPrivateKey).nullish(),
 });
 
 /** `{"Data": {"<SourceKind>": {...source specific fields...}}}` */
-export const sourceMetadataSchema = z.looseObject({
-  Data: z.record(z.string(), jsonSchema).nullish(),
+const sourceMetadataSchema = z.looseObject({
+  Data: z.record(z.string(), z.json()).nullish(),
 });
 
 export const findingSchema = z

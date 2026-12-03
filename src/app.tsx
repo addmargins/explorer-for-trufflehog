@@ -2,6 +2,7 @@ import { useCallback, useDeferredValue, useMemo, useReducer, useRef, useState } 
 import {
   AppBar,
   EmptyState,
+  FilesMenu,
   NotCheckedBanner,
   SampleBanner,
   type Tab,
@@ -31,7 +32,7 @@ import {
 import { applyFilters } from "./lib/filters.ts";
 import { buildOccurrences, groupFindings } from "./lib/normalize.ts";
 import { credentialSpread, type HierarchyLevel } from "./lib/summary.ts";
-import type { Filters, Finding, ListFilterKey, Scope } from "./lib/types.ts";
+import type { FieldFilter, Filters, Finding, ListFilterKey, Scope } from "./lib/types.ts";
 import { initialState, reducer } from "./state.ts";
 import { useDropzone, useGlobalKeys } from "./ui-hooks.ts";
 
@@ -211,13 +212,6 @@ export default function App() {
   };
 
   const open = allFindings.find((finding) => finding.key === openKey) ?? null;
-  const step = (delta: number) => {
-    const index = order.indexOf(openKey ?? "");
-    const next = order[index + delta];
-    if (next !== undefined) {
-      setOpenKey(next);
-    }
-  };
   const related = open
     ? allFindings.filter(
         (finding) => finding.credentialKey === open.credentialKey && finding.key !== open.key,
@@ -226,6 +220,8 @@ export default function App() {
 
   const onNotChecked = (id: string, notChecked: boolean) =>
     dispatch({ id, notChecked, type: "setNotChecked" });
+  const removeFile = (id: string) => dispatch({ id, type: "removeFile" });
+  const addFieldFilter = (filter: FieldFilter) => dispatch({ filter, type: "addFieldFilter" });
 
   return (
     <div className={`app ${dragging ? "dragging" : ""}`}>
@@ -237,43 +233,39 @@ export default function App() {
       <AppBar
         files={state.files}
         onFiles={addFiles}
-        onNotChecked={onNotChecked}
         onReport={exportReport}
-        onSaveSession={() =>
-          downloadText(
-            `trufflehog-session-${timestampForFile()}.json`,
-            toJsonExport(groupFindings(occurrences)),
-            "application/json",
-          )
-        }
-        onClear={() => {
-          dispatch({ type: "clear" });
-          notify("All files cleared from this page.");
-        }}
-        onRemoveFile={(id) => dispatch({ id, type: "removeFile" })}
         onTab={setTab}
         tab={tab}
-      />
+      >
+        <FilesMenu
+          files={state.files}
+          onClear={() => {
+            dispatch({ type: "clear" });
+            notify("All files cleared from this page.");
+          }}
+          onNotChecked={onNotChecked}
+          onRemove={removeFile}
+          onSaveSession={() =>
+            downloadText(
+              `trufflehog-session-${timestampForFile()}.json`,
+              toJsonExport(groupFindings(occurrences)),
+              "application/json",
+            )
+          }
+        />
+      </AppBar>
       {state.files.length === 0 ? (
         <EmptyState onFiles={addFiles} onSample={addSample} />
       ) : (
         <main className="main" id="main" inert={open !== null} tabIndex={-1}>
-          <SampleBanner
-            files={state.files}
-            onRemove={(id) => dispatch({ id, type: "removeFile" })}
-          />
+          <SampleBanner files={state.files} onRemove={removeFile} />
           <NotCheckedBanner files={state.files} onNotChecked={onNotChecked} />
           <SearchBar filters={state.filters} inputRef={searchRef} onChange={setFilters} />
           <FilterBar
+            dispatch={dispatch}
             facetFindings={facetFindings}
             files={state.files}
             filters={state.filters}
-            onAddFacet={(key, value, only) => dispatch({ key, only, type: "toggleValue", value })}
-            onClearFacet={(key) => setFilters({ [key]: [] })}
-            onClearSpread={() => setFilters({ spreadOnly: false })}
-            onRemoveField={(index) => dispatch({ index, type: "removeFieldFilter" })}
-            onReset={() => dispatch({ type: "resetFilters" })}
-            onToggleTestFiles={(hideTestFiles) => setFilters({ hideTestFiles })}
           />
           <ScopeBar findings={unscoped} onScope={setScope} scope={state.filters.scope} />
           {tab === "overview" ? (
@@ -303,10 +295,7 @@ export default function App() {
             />
           ) : (
             <div className="findings-layout">
-              <FieldSidebar
-                findings={filtered}
-                onFilter={(filter) => dispatch({ filter, type: "addFieldFilter" })}
-              />
+              <FieldSidebar findings={filtered} onFilter={addFieldFilter} />
               <FindingsTable
                 activeKey={openKey}
                 byOccurrence={byOccurrence}
@@ -331,16 +320,10 @@ export default function App() {
         <FindingDrawer
           finding={open}
           onClose={() => setOpenKey(null)}
-          onFilter={(filter) => dispatch({ filter, type: "addFieldFilter" })}
-          hasNext={order.indexOf(open.key) < order.length - 1}
-          hasPrevious={order.indexOf(open.key) > 0}
-          onNext={() => step(1)}
-          onOpen={(finding) => setOpenKey(finding.key)}
-          onPrevious={() => step(-1)}
+          onFilter={addFieldFilter}
+          onOpen={setOpenKey}
           onScope={setScope}
-          position={
-            order.includes(open.key) ? `${order.indexOf(open.key) + 1} / ${order.length}` : ""
-          }
+          order={order}
           related={related}
         />
       ) : null}

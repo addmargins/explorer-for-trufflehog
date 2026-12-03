@@ -77,14 +77,8 @@ const pick = (metadata: JsonObject, keys: ReadonlyArray<string>): string => {
  * `SourceMetadata` is `{"Data": {"<Kind>": {...}}}`. Some kinds (Forager, Webhook)
  * wrap one more oneof, such as `{"Forager": {"Metadata": {"Github": {...}}}}`.
  */
-export interface SourceMetadataParts {
-  kind: string;
-  metadata: JsonObject;
-}
-
-export const unwrapSourceMetadata = (value: Json | undefined): SourceMetadataParts => {
-  const data = isJsonObject(value) ? getKey(value, "Data") : undefined;
-  let current: Json | undefined = data;
+export const unwrapSourceMetadata = (value: Json | undefined) => {
+  let current = isJsonObject(value) ? getKey(value, "Data") : undefined;
   const kinds: Array<string> = [];
   while (isJsonObject(current)) {
     const entries = Object.entries(current);
@@ -129,12 +123,7 @@ export const parseTimestamp = (value: Json | undefined): number | null => {
   return Number.isNaN(parsed) ? null : parsed;
 };
 
-export interface RepoUrl {
-  host: string;
-  segments: Array<string>;
-}
-
-const splitRepoUrl = (value: string): [host: string, path: string] | null => {
+const splitRepoUrl = (value: string): [host: string, path: string] => {
   const scp = /^[\w.-]+@([\w.-]+):(.+)$/.exec(value);
   if (scp) {
     return [scp[1] ?? "", scp[2] ?? ""];
@@ -143,17 +132,13 @@ const splitRepoUrl = (value: string): [host: string, path: string] | null => {
     const url = new URL(value);
     return [url.host, url.pathname];
   } catch {
-    return null;
+    return ["", ""];
   }
 };
 
 /** Reads `https://host/a/b(.git)`, `ssh://git@host/a/b` and `git@host:a/b`. */
-export const parseRepoUrl = (value: string): RepoUrl | null => {
-  const location = splitRepoUrl(value);
-  if (!location) {
-    return null;
-  }
-  const [host, path] = location;
+export const parseRepoUrl = (value: string) => {
+  const [host, path] = splitRepoUrl(value);
   const segments = path
     .replace(/\.git$/, "")
     .split("/")
@@ -170,13 +155,8 @@ const repositoryKey = (value: string): string => {
 const hostOf = (metadata: JsonObject, repository: string): string =>
   (parseRepoUrl(repository) ?? parseRepoUrl(asString(metadata.link)))?.host.toLowerCase() ?? "";
 
-interface OrgParts {
-  key: string;
-  name: string;
-}
-
 /** Keyed with the host, so `acme` on two forges stays apart. */
-const deriveOrg = (metadata: JsonObject, repository: string, fallback: string): OrgParts => {
+const deriveOrg = (metadata: JsonObject, repository: string, fallback: string) => {
   const host = hostOf(metadata, repository);
   let name = pick(metadata, orgKeys);
   if (name === "") {
@@ -237,24 +217,15 @@ const deriveLink = (metadata: JsonObject, repository: string): string => {
   );
 };
 
-const deriveVerification = (finding: TruffleHogFinding): VerificationStatus => {
+/** A live or failed check proves verification ran, so only "unverified" can mean not checked. */
+const verificationOf = (finding: TruffleHogFinding, notChecked: boolean): VerificationStatus => {
   if (finding.Verified === true) {
     return "verified";
   }
-  return (finding.VerificationError ?? "") === "" ? "unverified" : "unknown";
-};
-
-/** A live or failed check proves verification ran, so only "unverified" can mean not checked. */
-const verificationOf = (finding: TruffleHogFinding, notChecked: boolean): VerificationStatus => {
-  const status = deriveVerification(finding);
-  return notChecked && status === "unverified" ? "not_checked" : status;
-};
-
-const leafToString = (key: string, value: Json): string => {
-  if (typeof value === "number") {
-    return metadataEnumLabel(key, value) ?? String(value);
+  if ((finding.VerificationError ?? "") !== "") {
+    return "unknown";
   }
-  return asString(value);
+  return notChecked ? "not_checked" : "unverified";
 };
 
 export const flattenRecord = (
@@ -279,7 +250,11 @@ export const flattenRecord = (
     return out;
   }
   if (value !== null && prefix !== "") {
-    out[prefix] = leafToString(prefix.slice(prefix.lastIndexOf(".") + 1), value);
+    const key = prefix.slice(prefix.lastIndexOf(".") + 1);
+    out[prefix] =
+      typeof value === "number"
+        ? (metadataEnumLabel(key, value) ?? String(value))
+        : asString(value);
   }
   return out;
 };
@@ -391,7 +366,6 @@ export const toOccurrence = (
     sourceName,
     sourceType,
     sourceTypeId,
-    structuredData: isJsonObject(record.StructuredData) ? record.StructuredData : null,
     uploadedAt: file.uploadedAt,
     verification: verificationOf(finding, file.notChecked),
     verificationError: finding.VerificationError ?? "",
@@ -483,28 +457,10 @@ export const verificationRank: Record<VerificationStatus, number> = {
   verified: 3,
 };
 
-interface CredentialRank {
-  key: string;
-  verification: number;
-  repositories: number;
-  findings: number;
-  firstSeen: number;
-  detector: string;
-  place: string;
-}
-
-const byRank = (a: CredentialRank, b: CredentialRank) =>
-  b.verification - a.verification ||
-  b.repositories - a.repositories ||
-  b.findings - a.findings ||
-  a.firstSeen - b.firstSeen ||
-  a.detector.localeCompare(b.detector) ||
-  a.place.localeCompare(b.place);
-
 /** C-001 is the most urgent. Numbered per finding, so both row units get the same IDs. */
 const credentialIds = (findings: ReadonlyArray<Finding>): Map<string, string> => {
   const ranks = [...Map.groupBy(findings, (finding) => finding.credentialKey)].map(
-    ([key, group]): CredentialRank => ({
+    ([key, group]) => ({
       detector: group[0]?.detector ?? "",
       findings: group.length,
       firstSeen: bounds(group.map((finding) => finding.firstSeen))[0] ?? Infinity,
@@ -516,7 +472,15 @@ const credentialIds = (findings: ReadonlyArray<Finding>): Map<string, string> =>
   );
   return new Map(
     ranks
-      .toSorted(byRank)
+      .toSorted(
+        (a, b) =>
+          b.verification - a.verification ||
+          b.repositories - a.repositories ||
+          b.findings - a.findings ||
+          a.firstSeen - b.firstSeen ||
+          a.detector.localeCompare(b.detector) ||
+          a.place.localeCompare(b.place),
+      )
       .map((rank, index) => [rank.key, `C-${String(index + 1).padStart(3, "0")}`]),
   );
 };

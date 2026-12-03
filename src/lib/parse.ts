@@ -37,14 +37,11 @@ const createCollector = () => {
   return { add, fail, result };
 };
 
-type ParsedJson = { ok: true; value: unknown } | { ok: false };
-
-const parseJson = (text: string): ParsedJson => {
+const parseJson = (text: string): { value: unknown } | null => {
   try {
-    const value: unknown = JSON.parse(text);
-    return { ok: true, value };
+    return { value: JSON.parse(text) };
   } catch {
-    return { ok: false };
+    return null;
   }
 };
 
@@ -64,7 +61,7 @@ const tryWholeDocument = (text: string): ParseResult | null => {
     return null;
   }
   const parsed = parseJson(trimmed);
-  if (!parsed.ok) {
+  if (!parsed) {
     return null;
   }
   const collector = createCollector();
@@ -87,7 +84,7 @@ export const parseTruffleHogText = (text: string): ParseResult => {
       continue;
     }
     const parsed = parseJson(trimmed);
-    if (parsed.ok) {
+    if (parsed) {
       collector.add(parsed.value, `Line ${index + 1}`, index + 1);
     } else if (trimmed.startsWith("{")) {
       collector.fail(`Line ${index + 1}: not valid JSON`);

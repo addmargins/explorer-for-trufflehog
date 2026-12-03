@@ -1,12 +1,7 @@
 import { flexRender, type ReactTable, type RowData } from "@tanstack/react-table";
 import type { Features } from "./table-features.ts";
 
-const ariaSort = (sorted: false | "asc" | "desc") => {
-  if (sorted === "asc") {
-    return "ascending";
-  }
-  return sorted === "desc" ? "descending" : undefined;
-};
+const ariaSort = { asc: "ascending", desc: "descending" } as const;
 
 export const DataTable = <Row extends RowData>({
   activeId,
@@ -31,7 +26,7 @@ export const DataTable = <Row extends RowData>({
                   : flexRender(header.column.columnDef.header, header.getContext());
                 return (
                   <th
-                    aria-sort={ariaSort(sorted)}
+                    aria-sort={sorted ? ariaSort[sorted] : undefined}
                     className={`col-${header.column.id}`}
                     key={header.id}
                   >
@@ -96,6 +91,24 @@ export const DataTable = <Row extends RowData>({
   );
 };
 
+/** aria-disabled, not disabled: a held Enter must stop at the end, not move focus and then page
+ * back the other way. */
+const PageButton = ({
+  children,
+  enabled,
+  go,
+  label,
+}: {
+  children: string;
+  enabled: boolean;
+  go: () => void;
+  label?: string;
+}) => (
+  <button aria-disabled={!enabled} aria-label={label} onClick={() => enabled && go()} type="button">
+    {children}
+  </button>
+);
+
 export const Pagination = <Row extends RowData>({
   table,
 }: {
@@ -105,6 +118,8 @@ export const Pagination = <Row extends RowData>({
   const total = table.getPrePaginatedRowModel().rows.length;
   const from = total === 0 ? 0 : pageIndex * pageSize + 1;
   const to = Math.min(total, (pageIndex + 1) * pageSize);
+  const canPrevious = table.getCanPreviousPage();
+  const canNext = table.getCanNextPage();
   return (
     <div className="pagination">
       <span>
@@ -123,41 +138,21 @@ export const Pagination = <Row extends RowData>({
           ))}
         </select>
       </label>
-      {/* aria-disabled, not disabled: a held Enter must stop at the end, not move focus and
-          then page back the other way. */}
-      <button
-        aria-disabled={!table.getCanPreviousPage()}
-        aria-label="First page"
-        onClick={() => table.getCanPreviousPage() && table.firstPage()}
-        type="button"
-      >
+      <PageButton enabled={canPrevious} go={() => table.firstPage()} label="First page">
         «
-      </button>
-      <button
-        aria-disabled={!table.getCanPreviousPage()}
-        onClick={() => table.getCanPreviousPage() && table.previousPage()}
-        type="button"
-      >
+      </PageButton>
+      <PageButton enabled={canPrevious} go={() => table.previousPage()}>
         ‹ Prev
-      </button>
+      </PageButton>
       <span>
         Page {pageIndex + 1} / {Math.max(1, table.getPageCount())}
       </span>
-      <button
-        aria-disabled={!table.getCanNextPage()}
-        onClick={() => table.getCanNextPage() && table.nextPage()}
-        type="button"
-      >
+      <PageButton enabled={canNext} go={() => table.nextPage()}>
         Next ›
-      </button>
-      <button
-        aria-disabled={!table.getCanNextPage()}
-        aria-label="Last page"
-        onClick={() => table.getCanNextPage() && table.lastPage()}
-        type="button"
-      >
+      </PageButton>
+      <PageButton enabled={canNext} go={() => table.lastPage()} label="Last page">
         »
-      </button>
+      </PageButton>
     </div>
   );
 };

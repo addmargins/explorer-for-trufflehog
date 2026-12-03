@@ -117,17 +117,12 @@ export interface TimelineBucket {
 
 const dayMs = 86_400_000;
 
-const bucketUnit = (span: number) => {
-  if (span <= 120 * dayMs) {
-    return "day" as const;
-  }
-  if (span <= 2 * 365 * dayMs) {
-    return "week" as const;
-  }
-  return "month" as const;
-};
+type BucketUnit = "day" | "week" | "month";
 
-const bucketStart = (time: number, unit: "day" | "week" | "month") => {
+const bucketUnit = (span: number): BucketUnit =>
+  span <= 120 * dayMs ? "day" : span <= 2 * 365 * dayMs ? "week" : "month";
+
+const bucketStart = (time: number, unit: BucketUnit) => {
   const date = new Date(time);
   date.setHours(0, 0, 0, 0);
   if (unit === "week") {
@@ -140,7 +135,7 @@ const bucketStart = (time: number, unit: "day" | "week" | "month") => {
 };
 
 // Calendar steps, not fixed milliseconds: a daylight saving day is 23 or 25 hours long.
-const nextStart = (start: number, unit: "day" | "week" | "month") => {
+const nextStart = (start: number, unit: BucketUnit) => {
   const date = new Date(start);
   if (unit === "month") {
     date.setMonth(date.getMonth() + 1);
@@ -198,18 +193,10 @@ export const countValues = (
 export const repositoriesOf = (findings: ReadonlyArray<Finding>): Set<string> =>
   new Set(findings.flatMap((finding) => (finding.repository === "" ? [] : [finding.repository])));
 
-export const credentialSpread = (findings: ReadonlyArray<Finding>) => {
-  const spread = new Map<string, { findings: number; repositories: Set<string> }>();
-  for (const finding of findings) {
-    const entry = spread.get(finding.credentialKey) ?? {
-      findings: 0,
-      repositories: new Set<string>(),
-    };
-    entry.findings += 1;
-    if (finding.repository !== "") {
-      entry.repositories.add(finding.repository);
-    }
-    spread.set(finding.credentialKey, entry);
-  }
-  return spread;
-};
+export const credentialSpread = (findings: ReadonlyArray<Finding>) =>
+  new Map(
+    [...Map.groupBy(findings, (finding) => finding.credentialKey)].map(([key, group]) => [
+      key,
+      { findings: group.length, repositories: repositoriesOf(group) },
+    ]),
+  );
