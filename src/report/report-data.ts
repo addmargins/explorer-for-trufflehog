@@ -1,6 +1,6 @@
 import type { ParserAst, TagToken } from "liqe";
 import { verificationHelp, verificationLabels } from "../lib/enums.ts";
-import { bounds, groupBy } from "../lib/collections.ts";
+import { bounds } from "../lib/collections.ts";
 import { activeFilterCount } from "../lib/filters.ts";
 import { compileQuery, expressionText, fieldAliases } from "../lib/query.ts";
 import { countValues, hierarchyRows, type Totals, totalsOf } from "../lib/summary.ts";
@@ -91,7 +91,7 @@ const verificationRank: Record<VerificationStatus, number> = {
 const newest = (a: Finding, b: Finding) => (b.lastSeen ?? 0) - (a.lastSeen ?? 0);
 
 export const credentialsOf = (findings: ReadonlyArray<Finding>): Array<ReportCredential> => {
-  return [...groupBy(findings, (finding) => finding.credentialKey)].map(([key, group]) => {
+  return [...Map.groupBy(findings, (finding) => finding.credentialKey)].map(([key, group]) => {
     const latest = group.toSorted(newest)[0] ?? group[0];
     const verification = group
       .map((finding) => finding.verification)

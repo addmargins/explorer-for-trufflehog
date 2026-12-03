@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { describe, expect, it } from "vite-plus/test";
 import { bounds } from "./collections.ts";
 import { csvCell, toCsvExport, toJsonExport } from "./export.ts";
@@ -17,6 +18,7 @@ import { parseTruffleHogText } from "./parse.ts";
 import { compileQuery } from "./query.ts";
 import { maskSecret, stripUrlCredentials } from "./sanitize.ts";
 import { createSampleFile } from "./sample.ts";
+import { timelineOf } from "./summary.ts";
 import { emptyFilters, type UploadedFile } from "./types.ts";
 
 // Invented values in the shape `trufflehog git|github ... --json` prints.
@@ -536,6 +538,14 @@ describe("export", () => {
   it("hashes with SHA-256", () => {
     expect(sha256("abc")).toBe("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
     expect(sha256("")).toBe("e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855");
+    const inputs = [
+      ...Array.from({ length: 130 }, (_, length) => "a".repeat(length)),
+      "비밀번호🔑",
+      "x".repeat(1_000_000),
+    ];
+    for (const input of inputs) {
+      expect(sha256(input)).toBe(createHash("sha256").update(input).digest("hex"));
+    }
   });
 });
 
@@ -563,6 +573,25 @@ describe("sample data", () => {
     expect(result.records.length).toBeGreaterThan(60);
     expect(result.errors).toEqual([]);
     expect(result.skipped).toBe(1);
+  });
+});
+
+describe("timeline", () => {
+  it("keeps day buckets on midnight across a daylight saving change", () => {
+    const zone = process.env.TZ;
+    process.env.TZ = "America/New_York";
+    const git = findingsOf(upload(line(gitResult)))[0];
+    if (!git) {
+      throw new Error("no finding");
+    }
+    const days = ["2026-03-07T12:00:00", "2026-03-09T12:00:00"];
+    const findings = days.map((day) => ({ ...git, lastSeen: new Date(day).getTime() }));
+    const counted = timelineOf(findings).buckets.reduce(
+      (sum, bucket) => sum + bucket.counts[git.verification],
+      0,
+    );
+    process.env.TZ = zone;
+    expect(counted).toBe(2);
   });
 });
 

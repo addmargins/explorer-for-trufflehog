@@ -1,4 +1,4 @@
-import { bounds, groupBy } from "./collections.ts";
+import { bounds } from "./collections.ts";
 import type { Finding, VerificationStatus } from "./types.ts";
 
 export interface Totals {
@@ -80,7 +80,7 @@ export const hierarchyRows = (
   findings: ReadonlyArray<Finding>,
   level: HierarchyLevel,
 ): Array<HierarchyRow> => {
-  const rows = [...groupBy(findings, keyFor[level])].map(([key, group]): HierarchyRow => {
+  const rows = [...Map.groupBy(findings, keyFor[level])].map(([key, group]): HierarchyRow => {
     const [label, detail] = labelFor(level, group[0]);
     return {
       children: new Set(group.map(childKey[level])).size,
@@ -109,14 +109,14 @@ export interface TimelineBucket {
 
 const dayMs = 86_400_000;
 
-const bucketSize = (span: number) => {
+const bucketUnit = (span: number) => {
   if (span <= 120 * dayMs) {
-    return { months: 0, ms: dayMs, unit: "day" as const };
+    return "day" as const;
   }
   if (span <= 2 * 365 * dayMs) {
-    return { months: 0, ms: 7 * dayMs, unit: "week" as const };
+    return "week" as const;
   }
-  return { months: 1, ms: 0, unit: "month" as const };
+  return "month" as const;
 };
 
 const bucketStart = (time: number, unit: "day" | "week" | "month") => {
@@ -131,12 +131,14 @@ const bucketStart = (time: number, unit: "day" | "week" | "month") => {
   return date.getTime();
 };
 
-const nextStart = (start: number, unit: "day" | "week" | "month", ms: number) => {
-  if (unit !== "month") {
-    return start + ms;
-  }
+// Calendar steps, not fixed milliseconds: a daylight saving day is 23 or 25 hours long.
+const nextStart = (start: number, unit: "day" | "week" | "month") => {
   const date = new Date(start);
-  date.setMonth(date.getMonth() + 1);
+  if (unit === "month") {
+    date.setMonth(date.getMonth() + 1);
+  } else {
+    date.setDate(date.getDate() + (unit === "week" ? 7 : 1));
+  }
   return date.getTime();
 };
 
@@ -145,13 +147,13 @@ export const timelineOf = (findings: ReadonlyArray<Finding>) => {
   if (min === null || max === null) {
     return { buckets: [], undated: findings.length, unit: "day" as const };
   }
-  const { ms, unit } = bucketSize(max - min);
+  const unit = bucketUnit(max - min);
   const buckets: Array<TimelineBucket> = [];
   const index = new Map<number, TimelineBucket>();
-  for (let start = bucketStart(min, unit); start <= max; start = nextStart(start, unit, ms)) {
+  for (let start = bucketStart(min, unit); start <= max; start = nextStart(start, unit)) {
     const bucket = {
       counts: { not_checked: 0, unknown: 0, unverified: 0, verified: 0 },
-      end: nextStart(start, unit, ms) - 1,
+      end: nextStart(start, unit) - 1,
       start,
     };
     buckets.push(bucket);

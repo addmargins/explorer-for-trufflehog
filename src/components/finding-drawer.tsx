@@ -329,6 +329,7 @@ export const FindingDrawer = ({
   return (
     <aside
       aria-labelledby="drawer-title"
+      aria-modal="true"
       className="drawer"
       // Focus trap: the drawer covers the page (all of it on small screens).
       onKeyDown={(event) => {
@@ -337,7 +338,7 @@ export const FindingDrawer = ({
         }
         const focusable = [
           ...event.currentTarget.querySelectorAll<HTMLElement>(
-            "a[href], button:not(:disabled), input, select, textarea, [tabindex='0']",
+            "a[href], button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex='0']",
           ),
         ];
         const first = focusable[0];

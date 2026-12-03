@@ -238,7 +238,7 @@ export default function App() {
       {state.files.length === 0 ? (
         <EmptyState onFiles={addFiles} onSample={addSample} />
       ) : (
-        <main className="main" id="main" tabIndex={-1}>
+        <main className="main" id="main" inert={open !== null} tabIndex={-1}>
           <NotCheckedBanner files={state.files} onNotChecked={onNotChecked} />
           <SearchBar filters={state.filters} inputRef={searchRef} onChange={setFilters} />
           <FilterBar

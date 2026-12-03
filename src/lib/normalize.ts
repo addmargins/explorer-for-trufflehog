@@ -1,5 +1,5 @@
 import { metadataEnumLabel, sourceTypeLabel } from "./enums.ts";
-import { bounds, groupBy } from "./collections.ts";
+import { bounds } from "./collections.ts";
 import { sha256 } from "./hash.ts";
 import { asNumber, asString, asStringMap, getKey, isJsonObject } from "./json.ts";
 import { findingSchema, type TruffleHogFinding } from "./schema.ts";
@@ -473,7 +473,7 @@ export const groupFindings = (
   if (onePerLine) {
     return occurrences.map((item) => toFinding(item.id, [item]));
   }
-  return [...groupBy(occurrences, (item) => item.findingKey)].map(([key, group]) =>
+  return [...Map.groupBy(occurrences, (item) => item.findingKey)].map(([key, group]) =>
     toFinding(key, group),
   );
 };
