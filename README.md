@@ -1,50 +1,64 @@
+<img src="docs/logo.svg" width="64" height="64" alt="">
+
 # TruffleHog Explorer
 
-**Upload TruffleHog JSON. Explore your organization's secret exposure. No backend, no database, no credentials required.**
-
-One static HTML file. Files you load are read in the browser and never sent anywhere.
+**Explore [TruffleHog](https://github.com/trufflesecurity/trufflehog) results in one static HTML file. Nothing leaves the browser.**
 
 ## Use
 
 ```sh
 trufflehog github --org=your-org --json > org.json
 trufflehog git https://github.com/your-org/your-repo --json > repo.json
+trufflehog filesystem ./path --json > fs.json
 ```
 
-Open the page and drop the files on it.
+Drop the files on the page, or click **Sample data**.
 
-- **Explore:** Organization › Repository › Finding. Filter by verification, detector, user, source, file, date or any field. Search with [Lucene query syntax](https://lucene.apache.org/core/9_12_0/queryparser/org/apache/lucene/queryparser/classic/package-summary.html#package.description): `field:value`, `AND` / `OR` / `NOT`, `"phrases"`, `wild*`, `line:[10 TO 20]`. Not supported: `field:(a OR b)`, `[10 TO *]`, `&&` / `||` / `!` / `+`, date ranges (use the time picker).
-- **Test files:** code files that follow a test framework's default layout (`*.test.ts`, `_test.go`, `test_*.py`, `FooTest.java`, `__tests__/`, `tests/`, `testdata/` …) get a **Test** badge and match `test:true`. **Hide test files** keeps any finding that was ever verified.
-- **Report:** **PDF report** gives security leads a summary of the current view. It contains no secret values.
-- **Act:** export CSV and track each finding in your ticketing system. This tool does not record decisions.
-- **Nothing is saved.** Reloading the page clears it. Load the files again to continue.
+- **Input:** `--json` output, a JSON array, or this tool's JSON export. Log lines are skipped. **Max 512 MB per file.**
+- **Explore:** Organization › Repository › Finding. Filter by verification, detector, user, source, uploaded file, date, any field, or **seen in 2+ repositories**.
+- **Search:** [Lucene syntax](https://lucene.apache.org/core/9_12_0/queryparser/org/apache/lucene/queryparser/classic/package-summary.html#package.description). `field:value`, `AND` / `OR` / `NOT` / `-`, `"phrase"`, `wild*`, `/regex/`, `line:[10 TO 20]`, `line:>10`, `field:*`.
+  - Fields: `status` `verified` `detector` `repo` `file` `line` `user` `org` `source` `upload` `commit` `test`, or a record path like `Git.commit`.
+  - Quote values with `/`: `file:"src/app.ts"`.
+  - **Not supported:** `field:(a OR b)`, `[10 TO *]`, `&&` `||` `!` `+`, date ranges (use the time picker).
+- **Test files:** code in a test layout (`*.test.ts`, `_test.go`, `test_*.py`, `FooTest.java`, `tests/`, `spec/`, `fixtures/`) and anything under `__tests__/`, `__mocks__/`, `testdata/`. Config such as `config.test.json` does not count. **Hide test files** keeps anything ever verified.
+- **Nothing is saved.** Reload clears the page.
+
+## Share
+
+- **CSV / JSON** from the findings table: all filtered rows, or the selected ones. One row per **finding** or per **uploaded line**.
+- **Track tickets by `finding_key`.** It is built from detector and location, so it is the same in every export.
+- **PDF report** for security leads: counts, credentials in several repositories, and what to fix where. **No secrets, links or commit hashes.** Search terms on non-built-in fields print as "(hidden term)".
+- **PDF fonts:** Latin, Vietnamese, Greek, Cyrillic, common Hangul, Han and kana. Anything else prints as `[U+XXXX]`.
 
 ## Terms
 
-- **Finding:** one secret at one place (repository, file, line). Rescans of the same place count once.
-- **Credential:** one secret wherever it appears. Rotating it once fixes every copy.
-- **Verified / Unknown / Unverified:** TruffleHog's own result. Unknown means verification failed with an error. **Unverified is not safe.**
-- **Not checked:** the scan ran with `--no-verification`. The app detects this per file; switch it in the **Files** menu.
+- **Finding:** one secret at one place (repository, file, line). Rescans count once.
+- **Credential:** one secret per detector, wherever it appears. Rotate once, fix every copy.
+- **Verified / Unknown / Unverified:** TruffleHog's result. Unknown means the check errored. **Unverified is not safe.**
+- **Not checked:** scanned with `--no-verification`, detected per file when no result has `Verified`, `VerificationError` or `VerificationFromCache`. Toggle it in **Files**. It never hides an earlier result.
 
 ## Secret handling
 
-- **Secrets are masked on upload.** `Raw`, `RawV2`, `Redacted` and `SecretParts` keep at most 6 leading characters for search. URL passwords, `password=` / `token:` pairs and secret-like `ExtraData` values are masked in every field.
-- **No network access.** A Content-Security-Policy blocks all requests. No analytics, no error reporting, no external scripts or fonts.
-- **Host it on its own origin.** Every GitHub Pages site of one account shares `<user>.github.io`, so another site there could open this page and read what is loaded. Use a custom domain or a dedicated account.
-- **Export keys cannot confirm a guessed secret.** Credential and finding keys are hashed with a random value that changes on every page load. A re-imported JSON export groups only within itself.
-
-MIT licensed. This project contains no TruffleHog (AGPL-3.0) code. It only reads TruffleHog's JSON output.
-
-Fonts in `src/report/fonts/` are licensed under the SIL Open Font License 1.1, not MIT. See [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
+- **Masked on upload.** `Raw`, `RawV2`, `Redacted`, `SecretParts` keep at most 6 leading characters. URL passwords, `password=` / `token:` pairs and secret-like `ExtraData` are masked everywhere. Links lose credentials and token parameters.
+- **No network.** The build's Content-Security-Policy blocks every request. No analytics, error reporting, external scripts or fonts.
+- **Exports cannot confirm a guessed secret.** `finding_key` holds no secret. The JSON `credentialKey` is salted per page load, so a re-uploaded export groups only with itself.
+- **CSV is spreadsheet-safe.** Formula starts (`=` `+` `-` `@`, also after `;` or a tab) get a leading `'`. UTF-8 with BOM.
 
 ## Develop
 
+Needs the [Vite+](https://viteplus.dev/guide/) `vp` CLI.
+
 ```sh
 vp install
-vp dev      # dev server
+vp dev      # no CSP; the build adds it
 vp check    # format, lint, type check
 vp test
 vp build    # dist/index.html
+vp preview
 ```
 
-A push to `main` deploys to GitHub Pages. Enable it under **Settings › Pages › Source: GitHub Actions**.
+CI runs check, test and build on every pull request. A push to `main` deploys to GitHub Pages (**Settings › Pages › Source: GitHub Actions**).
+
+## License
+
+MIT. Bundled PDF fonts are SIL OFL 1.1; see [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
