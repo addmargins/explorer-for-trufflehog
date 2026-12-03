@@ -12,6 +12,7 @@ with Reserved Font Name 'Inter'.
 
 Copyright 2021 The M+ FONTS Project Authors (https://github.com/coz-m/MPLUS_FONTS),
 with Reserved Font Name 'M PLUS 1'.
+Pretendard is a trademark of Kil Hyung-jin; Inter UI and Inter is a trademark of rsms.
 
 Report CJK is a modified version of Noto Sans CJK KR 2.004:
 
