@@ -97,7 +97,7 @@ export const applyFilters = (
       matchesLists(finding, filters, skipFacet) &&
       matchesDate(finding, range, filters.includeUndated) &&
       (!filters.hideTestFiles || !finding.testFile || finding.wasVerified) &&
-      (spread === null || (spread.get(finding.credentialKey)?.repositories.size ?? 1) > 1) &&
+      (spread === null || (spread.get(finding.credentialKey)?.repositories.size ?? 0) > 1) &&
       matchesFields(finding, filters) &&
       matchesQuery(finding),
   );

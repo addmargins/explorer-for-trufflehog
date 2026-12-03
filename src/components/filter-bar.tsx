@@ -84,9 +84,9 @@ export const FilterBar = ({
       ))}
       {filters.spreadOnly ? (
         <span className="chip">
-          <span>Seen in 2+ repositories</span>
+          <span>In 2+ repositories</span>
           <button
-            aria-label="Remove filter: seen in 2+ repositories"
+            aria-label="Remove filter: in 2+ repositories"
             onClick={onClearSpread}
             type="button"
           >

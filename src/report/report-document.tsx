@@ -144,11 +144,11 @@ const percentOf = (part: number, total: number) =>
 const Chrome = ({ data }: { data: ReportData }) => (
   <>
     <View fixed style={styles.header}>
-      <Text>TruffleHog Explorer · Secret exposure report</Text>
+      <Text>TruffleHog Explorer · TruffleHog results report</Text>
       <Text>Scope: {data.scope}</Text>
     </View>
     <View fixed style={styles.footer}>
-      <Text>Confidential · contains no secret values · generated {stamp(data.generatedAt)}</Text>
+      <Text>Contains no secret values · generated {stamp(data.generatedAt)}</Text>
       <Text render={({ pageNumber, totalPages }) => `Page ${pageNumber} of ${totalPages}`} />
     </View>
   </>
@@ -294,19 +294,19 @@ const kpisOf = (data: ReportData): Array<Kpi> => {
   return [
     {
       color: printColors.verified,
-      detail: hasVerification ? "credentials TruffleHog confirmed live: rotate first" : noData,
+      detail: hasVerification ? "credentials TruffleHog Verified" : noData,
       label: "Verified",
       value: verdict(credentials.verified),
     },
     {
       color: printColors.unknown,
-      detail: hasVerification ? "verification failed with an error: check by hand" : noData,
+      detail: hasVerification ? "verification failed with an error" : noData,
       label: "Unknown",
       value: verdict(credentials.unknown),
     },
     {
       color: "#7a4b9a",
-      detail: hasVerification ? "live credentials found in more than one repository" : noData,
+      detail: hasVerification ? "Verified credentials in 2 or more repositories" : noData,
       label: "Verified in 2+ repositories",
       value: verdict(credentials.spreadVerified),
     },
@@ -361,11 +361,11 @@ const Notices = ({ data }: { data: ReportData }) => {
         <View style={[styles.notice, { backgroundColor: "#f3f5f7", borderLeftColor: "#9aa3ad" }]}>
           <Text>
             <Text style={{ fontWeight: 700 }}>
-              {unchecked.length === 1 ? "1 file was" : `${unchecked.length} files were`} scanned
-              without verification
+              {unchecked.length === 1 ? "1 file is" : `${unchecked.length} files are`} marked as
+              scanned with --no-verification
             </Text>{" "}
-            ({unchecked.map((file) => file.name).join(", ")}). Their findings are Not checked:
-            nobody tested whether those secrets work, so live counts are a lower bound.
+            ({unchecked.map((file) => file.name).join(", ")}). Their unverified findings show as Not
+            checked.
           </Text>
         </View>
       ) : null}
@@ -373,49 +373,46 @@ const Notices = ({ data }: { data: ReportData }) => {
   );
 };
 
-const riskWords: Record<VerificationStatus, string> = {
-  not_checked: "Not checked",
-  unknown: "Unchecked (verification error)",
-  unverified: "Unverified",
-  verified: "Live",
-};
-
-const riskLine = (row: ReportCredential) => {
-  const source = /^\((.+)\)$/.exec(row.org)?.[1];
-  const where =
-    source && row.repository ? `${source} ${row.repository}` : row.repository || row.org;
-  const others = row.repositories - 1;
-  return `${riskWords[row.verification]} ${row.detector} credential in ${where}${others > 0 ? ` and ${number(others)} other ${others === 1 ? "repository" : "repositories"}` : ""}`;
-};
+const topRiskColumns: Array<Column<ReportCredential>> = [
+  {
+    title: "Credential",
+    value: (row) => <Text style={{ fontFamily: "Courier" }}>{row.id}</Text>,
+    width: "11%",
+  },
+  { title: "TruffleHog", value: (row) => <StatusText status={row.verification} />, width: "14%" },
+  { title: "Detector", value: (row) => row.detector, width: "13%" },
+  { title: "Organization", value: (row) => row.org, width: "15%" },
+  { title: "Repository / location", value: (row) => row.repository || "—", width: "28%" },
+  { align: "right", title: "Repos", value: (row) => number(row.repositories), width: "6%" },
+  { align: "right", title: "Earliest timestamp", value: (row) => day(row.firstSeen), width: "13%" },
+];
 
 const TopRisks = ({ data }: { data: ReportData }) => (
-  <View>
-    {data.topRisks.map((row) => (
-      <View key={row.id} style={[styles.row, { paddingVertical: 3 }]} wrap={false}>
-        <Text style={{ fontFamily: "Courier", width: 44 }}>{row.id}</Text>
-        <View style={{ alignItems: "center", flexDirection: "row", flex: 1 }}>
-          <Swatch color={printColors[row.verification]} />
-          <Text style={{ flex: 1 }}>{riskLine(row)}</Text>
-        </View>
-        <Text style={[styles.muted, { textAlign: "right", width: 90 }]}>
-          since {day(row.firstSeen)}
-        </Text>
-      </View>
-    ))}
-    {data.topRisks.length === 0 ? <Text>None.</Text> : null}
-    {data.moreRisks > 0 ? (
-      <Text style={[styles.small, { marginTop: 4 }]}>
-        …and {number(data.moreRisks)} more. Appendix C lists them by organization.
-      </Text>
-    ) : null}
-  </View>
+  <Table
+    columns={topRiskColumns}
+    more={
+      data.moreRisks > 0
+        ? `…and ${number(data.moreRisks)} more. Appendix C lists them by organization.`
+        : undefined
+    }
+    rows={data.topRisks}
+  />
 );
 
 const orgSummaryColumns: Array<Column<ReportRow>> = [
-  { title: "Organization", value: (row) => row.label, width: "40%" },
+  {
+    title: "Organization",
+    value: (row) => (
+      <View>
+        <Text>{row.label}</Text>
+        {row.detail ? <Text style={styles.small}>{row.detail}</Text> : null}
+      </View>
+    ),
+    width: "40%",
+  },
   {
     align: "right",
-    title: "Verified",
+    title: "Verified findings",
     value: (row) => (
       <Text style={row.totals.verified > 0 ? { color: printColors.verified, fontWeight: 700 } : {}}>
         {number(row.totals.verified)}
@@ -423,7 +420,12 @@ const orgSummaryColumns: Array<Column<ReportRow>> = [
     ),
     width: "15%",
   },
-  { align: "right", title: "Unknown", value: (row) => number(row.totals.unknown), width: "15%" },
+  {
+    align: "right",
+    title: "Unknown findings",
+    value: (row) => number(row.totals.unknown),
+    width: "15%",
+  },
   {
     align: "right",
     title: "Credentials",
@@ -436,7 +438,7 @@ const orgSummaryColumns: Array<Column<ReportRow>> = [
 const SummaryPage = ({ data }: { data: ReportData }) => (
   <Page size="A4" style={styles.page}>
     <Chrome data={data} />
-    <Text style={styles.h1}>Secret exposure: executive summary</Text>
+    <Text style={styles.h1}>TruffleHog results: summary</Text>
     <Text style={[styles.muted, { fontSize: 11 }]}>
       {data.scope} · {stamp(data.generatedAt)}
     </Text>
@@ -449,7 +451,9 @@ const SummaryPage = ({ data }: { data: ReportData }) => (
       </Text>
     ))}
     <Text style={styles.h2}>
-      {data.hasVerification ? "Most urgent credentials" : "Credentials (no verification results)"}
+      {data.hasVerification
+        ? "Verified and Unknown credentials"
+        : "Credentials (no verification results)"}
     </Text>
     <TopRisks data={data} />
     <Text style={styles.h2}>By organization</Text>
@@ -463,9 +467,7 @@ const SummaryPage = ({ data }: { data: ReportData }) => (
       rows={data.orgs.slice(0, 5)}
     />
     <Text style={[styles.small, { marginTop: 10 }]}>
-      Verified: TruffleHog confirmed the credential works. Unverified does not mean safe. The
-      credential IDs match the Credentials CSV exported from the same page load. Details follow in
-      the appendices.
+      Credential IDs match the CSV exported from the same page load. Definitions are in Appendix D.
     </Text>
   </Page>
 );
@@ -503,8 +505,7 @@ const ScanDetails = ({ data }: { data: ReportData }) => (
       ])}
     />
     <Text style={[styles.small, { marginTop: 4 }]}>
-      Unverified does not mean safe: the secret may be expired, revoked or not checkable. It still
-      needs checking.
+      Unverified: {data.definitions.find(([term]) => term === "Unverified")?.[1]}
     </Text>
   </>
 );
@@ -539,7 +540,7 @@ const riskColumns = (first: string): Array<Column<ReportRow>> => [
   },
   { align: "right", title: "Findings", value: (row) => number(row.totals.total), width: "10%" },
   { title: "Top detectors", value: (row) => row.detectors.join(", "), width: "18%" },
-  { align: "right", title: "Last seen", value: (row) => day(row.lastSeen), width: "12%" },
+  { align: "right", title: "Latest timestamp", value: (row) => day(row.lastSeen), width: "12%" },
 ];
 
 const morePlaces = (count: number, noun: string) =>
@@ -548,12 +549,13 @@ const morePlaces = (count: number, noun: string) =>
 const RiskPage = ({ data }: { data: ReportData }) => (
   <Page size="A4" style={styles.page}>
     <Chrome data={data} />
-    <Text style={styles.h1}>Appendix A: Scan and exposure</Text>
+    <Text style={styles.h1}>Appendix A: Scan and findings</Text>
     <ScanDetails data={data} />
-    <Text style={styles.h2}>Exposure by organization</Text>
+    <Text style={styles.h2}>Findings by organization</Text>
     <Text style={[styles.small, { marginBottom: 6 }]}>
-      Counts are findings (one secret at one place), riskiest first. Sources without an
-      organization, such as Slack or a filesystem, are listed by source type in brackets.
+      Counts are findings (one secret at one location), sorted by Verified, then Unknown, then
+      findings. Sources without an organization, such as Slack or a filesystem, are listed by source
+      type in brackets.
     </Text>
     <Table
       columns={riskColumns("Organization")}
@@ -578,8 +580,8 @@ const credentialColumns: Array<Column<ReportCredential>> = [
   { title: "Detector", value: (row) => row.detector, width: "14%" },
   { title: "TruffleHog", value: (row) => <StatusText status={row.verification} />, width: "14%" },
   { align: "right", title: "Repos", value: (row) => number(row.repositories), width: "8%" },
-  { align: "right", title: "Places", value: (row) => number(row.locations), width: "8%" },
-  { title: "Newest place", value: (row) => row.repository || row.org, width: "45%" },
+  { align: "right", title: "Locations", value: (row) => number(row.locations), width: "8%" },
+  { title: "Newest location", value: (row) => row.repository || row.org, width: "45%" },
 ];
 
 const PatternsPage = ({ data }: { data: ReportData }) => (
@@ -601,13 +603,12 @@ const PatternsPage = ({ data }: { data: ReportData }) => (
         <BarList items={data.sources} />
       </View>
     </View>
-    <Text style={styles.h2}>Credentials found in more than one repository</Text>
+    <Text style={styles.h2}>Credentials in 2 or more repositories</Text>
     <Text style={[styles.small, { marginBottom: 6 }]}>
-      One rotation fixes every copy. The credential ID matches the Credentials CSV exported from the
-      same page load.
+      The credential ID matches the Credentials CSV exported from the same page load.
     </Text>
     {data.spread.length === 0 ? (
-      <Text>No credential appears in more than one repository or location.</Text>
+      <Text>No credential appears in 2 or more repositories.</Text>
     ) : (
       <Table columns={credentialColumns} rows={data.spread} />
     )}
@@ -636,11 +637,10 @@ const actionColumns: Array<Column<ReportCredential>> = [
         {row.file ? <Text style={styles.small}>{fileLine(row)}</Text> : null}
       </View>
     ),
-    width: "33%",
+    width: "47%",
   },
-  { align: "right", title: "Places", value: (row) => number(row.locations), width: "7%" },
-  { align: "right", title: "Last seen", value: (row) => day(row.lastSeen), width: "11%" },
-  { title: "Contact", value: (row) => row.lastAuthor || "—", width: "14%" },
+  { align: "right", title: "Locations", value: (row) => number(row.locations), width: "7%" },
+  { align: "right", title: "Latest timestamp", value: (row) => day(row.lastSeen), width: "11%" },
 ];
 
 const OrgSection = ({ data, section }: { data: ReportData; section: ReportSection }) => (
@@ -660,17 +660,14 @@ const OrgSection = ({ data, section }: { data: ReportData; section: ReportSectio
     />
     <Text style={styles.h2}>
       {data.hasVerification
-        ? "Credentials to act on: Verified and Unknown"
+        ? "Verified and Unknown credentials"
         : "Credentials (no verification results)"}
     </Text>
     {section.actions.length === 0 ? (
       <Text>No Verified or Unknown credential in this organization.</Text>
     ) : (
       <>
-        <Text style={[styles.small, { marginBottom: 6 }]}>
-          Most urgent first. Track each one in your ticketing system. Contact is the author of the
-          newest commit or message, the person to ask, not necessarily the owner.
-        </Text>
+        <Text style={[styles.small, { marginBottom: 6 }]}>Verified first.</Text>
         <Table
           columns={actionColumns}
           more={
@@ -697,8 +694,8 @@ const DefinitionsPage = ({ data }: { data: ReportData }) => (
     ))}
     <Text style={styles.h2}>How this report is built</Text>
     {[
-      "Finding: one secret at one place (repository, file and line). Rescans of the same place count once.",
-      "Credential: one secret wherever it appears, so counts of credentials can be lower than counts of findings. Rotating it once fixes every copy.",
+      "Finding: one secret at one location (repository, file and line). Rescans of the same location count once.",
+      "Credential: one secret wherever it appears, so counts of credentials can be lower than counts of findings.",
       "TruffleHog's verification is shown as of the newest uploaded scan. Verified means the provider accepted the secret at scan time, not necessarily today.",
       "Secrets are masked when a file is loaded. This report contains no secret values or parts of them.",
     ].map((line) => (
@@ -713,7 +710,7 @@ export const ReportDocument = ({ data }: { data: ReportData }): ReactElement<Doc
   <Document
     creator="TruffleHog Explorer"
     producer="TruffleHog Explorer"
-    title={`Secret exposure report – ${data.scope}`}
+    title={`TruffleHog results report – ${data.scope}`}
   >
     <SummaryPage data={data} />
     <RiskPage data={data} />

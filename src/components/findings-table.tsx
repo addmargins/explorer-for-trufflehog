@@ -83,7 +83,7 @@ const buildColumns = (spread: Spread) =>
                 className="badge test-file"
                 title="Path follows a test framework's default layout"
               >
-                Test
+                Test path
               </span>
             )}
           </span>
@@ -103,16 +103,16 @@ const buildColumns = (spread: Spread) =>
       header: "Secret (masked)",
       id: "secret",
     }),
-    helper.accessor((finding) => spread.get(finding.credentialKey)?.repositories.size ?? 1, {
+    helper.accessor((finding) => spread.get(finding.credentialKey)?.repositories.size ?? 0, {
       cell: (info) => (
         <span
           className={info.getValue() > 1 ? "spread multi" : "spread"}
-          title="Repositories / locations with this same secret"
+          title="Repositories with this same secret"
         >
-          {info.getValue()} repo{info.getValue() === 1 ? "" : "s"}
+          {info.getValue()}
         </span>
       ),
-      header: "Seen in",
+      header: "Repositories",
       id: "spread",
     }),
     helper.accessor((finding) => finding.occurrences.length, {
@@ -126,7 +126,7 @@ const buildColumns = (spread: Spread) =>
     }),
     helper.accessor("lastSeen", {
       cell: (info) => <span className="nowrap">{formatDate(info.getValue())}</span>,
-      header: "Last seen",
+      header: "Latest timestamp",
       sortUndefined: "last",
     }),
   ]);
@@ -207,7 +207,7 @@ export const FindingsTable = ({
         </span>
         <button
           onClick={() => onExport(true, exportSet)}
-          title="One row per credential with every place it appears, plus empty status and notes columns for the owning team"
+          title="One row per credential, with every location it appears in"
           type="button"
         >
           Credentials CSV

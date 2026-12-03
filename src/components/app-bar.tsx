@@ -1,3 +1,4 @@
+import { lacksVerification } from "../lib/normalize.ts";
 import { useRef } from "react";
 import type { UploadedFile } from "../lib/types.ts";
 import { keepFocus, plural } from "./common.tsx";
@@ -186,7 +187,7 @@ export const AppBar = ({
     <button
       disabled={files.length === 0}
       onClick={onReport}
-      title="Summary for security leads: current scope and filters, no secret values"
+      title="Summary of the current scope and filters, no secret values"
       type="button"
     >
       PDF report
@@ -209,7 +210,7 @@ export const EmptyState = ({
   onSample: () => void;
 }) => (
   <div className="empty-state">
-    <h1>Upload TruffleHog JSON. Explore your organization&apos;s secret exposure.</h1>
+    <h1>Upload TruffleHog JSON. Explore the results.</h1>
     <p className="tagline">No backend, no database, no credentials required.</p>
     <p>
       Drop one or more files from <code>trufflehog … --json</code> anywhere on this page, or pick
@@ -241,10 +242,7 @@ export const EmptyState = ({
         No analytics, no error reporting, no network requests. The page&apos;s security policy
         blocks them.
       </li>
-      <li>
-        Nothing is stored. Reloading the page clears it; export a CSV for the owning teams, or a PDF
-        summary for leadership.
-      </li>
+      <li>Nothing is stored. Reloading the page clears it; export CSV, or a PDF summary.</li>
     </ul>
   </div>
 );
@@ -256,32 +254,32 @@ export const NotCheckedBanner = ({
   files: ReadonlyArray<UploadedFile>;
   onNotChecked: (id: string, notChecked: boolean) => void;
 }) => {
-  const flagged = files.filter((file) => file.notChecked);
-  if (flagged.length === 0) {
+  // TruffleHog writes Verified:false either way, so the file alone cannot tell; the user says.
+  const unsure = files.filter((file) => !file.notChecked && lacksVerification(file.records));
+  if (unsure.length === 0) {
     return null;
   }
   return (
     <div className="banner" role="status">
       <span>
         <strong>
-          {flagged.length === 1
-            ? `${flagged[0]?.name ?? "This file"} is treated as scanned without verification`
-            : `${flagged.length} files are treated as scanned without verification`}
+          {unsure.length === 1
+            ? `No result in ${unsure[0]?.name ?? "this file"} is Verified or has a VerificationError.`
+            : `No result in ${unsure.length} files is Verified or has a VerificationError.`}
         </strong>{" "}
-        (<code>--no-verification</code>). Their unverified findings show as <em>Not checked</em>,
-        because nobody tested the secrets. A file with no Verified, VerificationError or cache flag
-        is marked this way when loaded.
+        If the scan ran with <code>--no-verification</code>, mark it so its results show as{" "}
+        <em>Not checked</em> instead of Unverified.
       </span>
       <button
         className="link-button"
         onClick={() => {
-          for (const file of flagged) {
-            onNotChecked(file.id, false);
+          for (const file of unsure) {
+            onNotChecked(file.id, true);
           }
         }}
         type="button"
       >
-        Verification did run: show TruffleHog&apos;s verdicts
+        Mark as scanned with --no-verification
       </button>
     </div>
   );

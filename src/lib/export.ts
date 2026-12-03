@@ -1,6 +1,6 @@
 import { bounds } from "./collections.ts";
 import { verificationRank } from "./normalize.ts";
-import { stripUrlCredentials } from "./sanitize.ts";
+import { orgLabel, repositoriesOf } from "./summary.ts";
 import type { Finding } from "./types.ts";
 
 // Exports hold only what the app holds: records whose secrets were masked on upload.
@@ -38,27 +38,13 @@ export const csvCell = (value: string): string => {
 
 const isoOrEmpty = (time: number | null) => (time === null ? "" : new Date(time).toISOString());
 
-/** A PEM key's masked prefix is dashes, which the formula guard turns into `'----`. */
-const secretPreview = (finding: Finding) => {
-  const value = finding.redacted || finding.latest.raw;
-  return value.startsWith("----") ? "(private key)" : value;
-};
+const secretPreview = (finding: Finding) => finding.redacted || finding.latest.raw;
 
 /** Only TruffleHog's own guide site: an upload can put any URL in ExtraData. */
 export const rotationGuide = (finding: Finding): string => {
   const given = finding.latest.extraData.rotation_guide ?? "";
   return /^https:\/\/howtorotate\.com\/[\w/.-]*$/.test(given) ? given : "";
 };
-
-/** ExtraData keys known to hold context, not secret material; the rest stays out of CSVs. */
-const harmlessDetail =
-  /^(?:account|arn|resource_type|team|scopes?|project|region|user(?:name)?|email|.+_(?:type|name|id))$/i;
-
-const details = (finding: Finding) =>
-  Object.entries(finding.latest.extraData)
-    .filter(([key]) => harmlessDetail.test(key))
-    .map(([key, value]) => `${key}=${stripUrlCredentials(value)}`)
-    .join(" | ");
 
 const toCsv = (header: ReadonlyArray<string>, rows: ReadonlyArray<ReadonlyArray<string>>) =>
   // The byte order mark makes Excel read UTF-8, so "•" and non-English names are not garbled.
@@ -73,30 +59,47 @@ const findingColumns: Array<Column<Finding>> = [
   ["was_verified", (finding) => String(finding.wasVerified)],
   ["detector", (finding) => finding.detector],
   ["secret_preview", secretPreview],
-  ["organization", (finding) => finding.orgName],
+  ["organization", orgLabel],
   ["repository", (finding) => finding.repository],
   ["file", (finding) => finding.file],
   ["line", (finding) => (finding.line === null ? "" : String(finding.line))],
   ["commits", (finding) => finding.commits.join(" ")],
   ["users", (finding) => finding.users.join(" | ")],
-  ["first_seen", (finding) => isoOrEmpty(finding.firstSeen)],
-  ["last_seen", (finding) => isoOrEmpty(finding.lastSeen)],
+  ["earliest_timestamp", (finding) => isoOrEmpty(finding.firstSeen)],
+  ["latest_timestamp", (finding) => isoOrEmpty(finding.lastSeen)],
+  ["occurrences", (finding) => String(finding.occurrences.length)],
+  ["sources", (finding) => finding.sources.join(" | ")],
+  [
+    "uploaded_files",
+    (finding) => [...new Set(finding.occurrences.map((item) => item.fileName))].join(" | "),
+  ],
   ["link", (finding) => finding.link],
-  ["details", details],
   ["rotation_guide", rotationGuide],
 ];
 
-/** One row per finding or uploaded line. */
-export const toCsvExport = (findings: ReadonlyArray<Finding>): string =>
-  toCsv(
-    findingColumns.map(([name]) => name),
-    findings.map((finding) => findingColumns.map(([, value]) => value(finding))),
+/** One row per finding or uploaded line, followed by every field of the newest record. */
+export const toCsvExport = (findings: ReadonlyArray<Finding>): string => {
+  const fieldPaths = [
+    ...new Set(findings.flatMap((finding) => Object.keys(finding.latest.fields))),
+  ].toSorted();
+  return toCsv(
+    [...findingColumns.map(([name]) => name), ...fieldPaths],
+    findings.map((finding) => [
+      ...findingColumns.map(([, value]) => value(finding)),
+      ...fieldPaths.map((path) => finding.latest.fields[path] ?? ""),
+    ]),
   );
+};
 
 const place = (finding: Finding) =>
   [finding.repository, `${finding.file}${finding.line === null ? "" : `:${finding.line}`}`]
     .filter(Boolean)
     .join(" ");
+
+const eachOccurrence =
+  (value: (item: Finding["latest"]) => string) =>
+  (finding: Finding): Array<string> =>
+    finding.occurrences.map(value);
 
 const list = (values: ReadonlyArray<string>) => [...new Set(values.filter(Boolean))].join("\n");
 
@@ -114,20 +117,32 @@ const credentialColumns: Array<Column<Array<Finding>>> = [
         ),
   ],
   ["was_verified", (group) => String(group.some((finding) => finding.wasVerified))],
-  ["repositories", (group) => String(new Set(group.map((finding) => finding.repository)).size)],
-  ["places", (group) => String(new Set(group.map((finding) => finding.latest.locationKey)).size)],
+  ["organizations", (group) => list(group.map(orgLabel))],
+  ["repository_count", (group) => String(repositoriesOf(group).size)],
+  [
+    "location_count",
+    (group) => String(new Set(group.map((finding) => finding.latest.locationKey)).size),
+  ],
   ["locations", (group) => list(group.map(place))],
   ["users", (group) => list(group.flatMap((finding) => finding.users))],
-  ["first_seen", (group) => isoOrEmpty(bounds(group.map((finding) => finding.firstSeen))[0])],
-  ["last_seen", (group) => isoOrEmpty(bounds(group.map((finding) => finding.lastSeen))[1])],
+  ["commits", (group) => list(group.flatMap((finding) => finding.commits))],
+  ["sources", (group) => list(group.flatMap((finding) => finding.sources))],
+  ["decoders", (group) => list(group.flatMap(eachOccurrence((item) => item.decoder)))],
+  [
+    "verification_errors",
+    (group) => list(group.flatMap(eachOccurrence((item) => item.verificationError))),
+  ],
+  [
+    "earliest_timestamp",
+    (group) => isoOrEmpty(bounds(group.map((finding) => finding.firstSeen))[0]),
+  ],
+  ["latest_timestamp", (group) => isoOrEmpty(bounds(group.map((finding) => finding.lastSeen))[1])],
   ["links", (group) => list(group.map((finding) => finding.link))],
   ["finding_keys", (group) => list(group.map((finding) => finding.latest.locationKey))],
   ["rotation_guide", ([first]) => (first ? rotationGuide(first) : "")],
-  ["status", () => ""],
-  ["notes", () => ""],
 ];
 
-/** One row per credential, for the team that rotates it: one fix covers every listed place. */
+/** One row per credential: the same secret at every location it was found. */
 export const toCredentialCsvExport = (findings: ReadonlyArray<Finding>): string => {
   const groups = [...Map.groupBy(findings, (finding) => finding.credentialId).values()].toSorted(
     (a, b) =>

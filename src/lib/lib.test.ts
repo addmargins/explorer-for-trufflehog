@@ -1,7 +1,13 @@
 import { createHash } from "node:crypto";
 import { describe, expect, it } from "vite-plus/test";
 import { bounds } from "./collections.ts";
-import { csvCell, toCredentialCsvExport, toCsvExport, toJsonExport } from "./export.ts";
+import {
+  csvCell,
+  rotationGuide,
+  toCredentialCsvExport,
+  toCsvExport,
+  toJsonExport,
+} from "./export.ts";
 import { applyFilters } from "./filters.ts";
 import { sha256 } from "./hash.ts";
 import {
@@ -18,7 +24,7 @@ import { parseTruffleHogText } from "./parse.ts";
 import { compileQuery } from "./query.ts";
 import { maskSecret, stripUrlCredentials } from "./sanitize.ts";
 import { createSampleFile } from "./sample.ts";
-import { timelineOf } from "./summary.ts";
+import { orgLabel, repositoriesOf, timelineOf } from "./summary.ts";
 import { emptyFilters, type UploadedFile } from "./types.ts";
 
 // Invented values in the shape `trufflehog git|github ... --json` prints.
@@ -269,6 +275,30 @@ describe("hierarchy", () => {
     };
     const [finding] = findingsOf(upload(line(slack)));
     expect(finding).toMatchObject({ org: "(Slack)", repository: "deploys" });
+  });
+
+  it("keeps same-named organizations on different hosts apart and skips empty repositories", () => {
+    const gitlab = {
+      ...gitResult,
+      SourceMetadata: {
+        Data: {
+          Git: {
+            ...gitResult.SourceMetadata.Data.Git,
+            repository: "https://gitlab.com/Example-Org/Payments.git",
+          },
+        },
+      },
+    };
+    const jira = {
+      ...gitResult,
+      SourceMetadata: { Data: { Jira: { link: "https://example.atlassian.net/browse/A-1" } } },
+      SourceType: 10,
+    };
+    const findings = findingsOf(upload([line(gitResult), line(gitlab), line(jira)].join("\n")));
+    expect(new Set(findings.map(orgLabel))).toEqual(
+      new Set(["github.com/Example-Org", "gitlab.com/Example-Org", "(Jira)"]),
+    );
+    expect(repositoriesOf(findings).size).toBe(2);
   });
 
   it("folds rescans and other commits into one finding; newest upload wins", () => {
@@ -565,7 +595,8 @@ describe("export", () => {
       expect(csv).not.toContain(secret);
       const [header, row, extra] = csv.slice(1).split("\r\n");
       expect(header?.startsWith("credential_id,detector,")).toBe(true);
-      expect(header?.endsWith(",rotation_guide,status,notes")).toBe(true);
+      expect(header).toContain(",organizations,");
+      expect(header?.endsWith(",links,finding_keys,rotation_guide")).toBe(true);
       expect(extra).toBeUndefined();
       expect(row).toContain("C-001,AWS,");
       expect(row).toContain(",1,2,");
@@ -575,7 +606,7 @@ describe("export", () => {
     }
   });
 
-  it("keeps the findings CSV to named columns and readable key previews", () => {
+  it("keeps every record field and the masked value in the findings CSV", () => {
     const pem = {
       ...gitResult,
       DetectorName: "PrivateKey",
@@ -586,26 +617,18 @@ describe("export", () => {
     };
     const csv = toCsvExport(findingsOf(upload(line(pem))));
     const header = csv.slice(1).split("\r\n")[0];
-    expect(header).not.toMatch(/Raw|Redacted|SourceMetadata/);
-    expect(csv).toContain(",(private key),");
+    expect(header).toContain(",SourceMetadata.Data.Git.file,");
+    expect(csv).toContain(",'-----B••••••••,");
     const short = toCsvExport(findingsOf(upload(line({ ...pem, Raw: "-----BEGIN KEY-----" }))));
-    expect(short).toContain(",(private key),");
-    expect(csv).toContain("account=000000000000 | resource_type=Access key");
-    const crafted = {
-      ...gitResult,
-      ExtraData: { account: "1", note: "part Zq7vN2pL", rotation_guide: "https://evil.example/" },
-    };
-    const craftedCsv = toCsvExport(findingsOf(upload(line(crafted))));
-    expect(craftedCsv).not.toContain("Zq7vN2pL");
-    expect(craftedCsv).not.toContain("evil.example");
-    const guided = {
-      ...gitResult,
-      ExtraData: { rotation_guide: "https://howtorotate.com/docs/tutorials/aws/" },
-    };
-    expect(toCsvExport(findingsOf(upload(line(guided))))).toContain(
-      ",https://howtorotate.com/docs/tutorials/aws/",
+    expect(short).toContain(",'----••••••••,");
+    expect(header).toContain(",occurrences,sources,uploaded_files,link,rotation_guide,");
+    const guideOf = (rotation_guide: string) =>
+      rotationGuide(findingsOf(upload(line({ ...gitResult, ExtraData: { rotation_guide } })))[0]);
+    expect(guideOf("https://evil.example/")).toBe("");
+    expect(guideOf("https://howtorotate.com/docs/tutorials/aws/")).toBe(
+      "https://howtorotate.com/docs/tutorials/aws/",
     );
-    expect(toCsvExport(findingsOf(upload(line(gitResult))))).not.toContain("howtorotate");
+    expect(rotationGuide(findingsOf(upload(line(gitResult)))[0])).toBe("");
   });
 
   it("keys exported rows by place, not by secret", () => {

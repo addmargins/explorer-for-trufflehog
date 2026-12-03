@@ -204,13 +204,14 @@ const otherMetadata = (gen: Generator, time: number, scanType: number): JsonObje
       },
     };
   }
+  const bucket = gen.pickOne(["acme-backups", "acme-build-artifacts"]);
   return {
     Data: {
       S3: {
-        bucket: gen.pickOne(["acme-backups", "acme-build-artifacts"]),
+        bucket,
         email: "ops@acme.example",
         file: `exports/${gen.pickOne(files)}`,
-        link: "https://acme-backups.s3.amazonaws.com/exports/",
+        link: `https://${bucket}.s3.amazonaws.com/exports/`,
         timestamp: new Date(time).toISOString(),
       },
     },
@@ -282,13 +283,21 @@ export const createSampleFile = (count: number, seed: number, now = Date.now()):
   const gen = createGenerator(seed);
   const records = Array.from({ length: count }, () => createRecord(gen, now));
   const rescannedDuplicates = records.slice(0, Math.floor(count / 12));
+  // The same secret copied into other repositories, as happens with a shared deploy key.
+  const copies = records
+    .filter((record) => record.Verified === true)
+    .slice(0, 6)
+    .map((record) => {
+      const { SourceID, SourceMetadata, SourceName, SourceType } = createRecord(gen, now);
+      return { ...record, SourceID, SourceMetadata, SourceName, SourceType };
+    });
   const log = {
     level: "info-0",
     logger: "trufflehog",
     msg: "finished scanning",
     ts: new Date(now).toISOString(),
   };
-  return [...records, ...rescannedDuplicates, log]
+  return [...records, ...rescannedDuplicates, ...copies, log]
     .map((record) => JSON.stringify(record))
     .join("\n");
 };

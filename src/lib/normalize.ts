@@ -1,6 +1,7 @@
 import { metadataEnumLabel, sourceTypeLabel } from "./enums.ts";
 import { bounds } from "./collections.ts";
 import { sha256 } from "./hash.ts";
+import { repositoriesOf } from "./summary.ts";
 import { asNumber, asString, asStringMap, getKey, isJsonObject } from "./json.ts";
 import { findingSchema, type TruffleHogFinding } from "./schema.ts";
 import type {
@@ -300,7 +301,7 @@ const locationOf = (metadata: JsonObject, kind: string, sourceLabel: string) => 
   const rawRepository = pick(metadata, repositoryKeys);
   const timestampKey = timestampKeys.find((key) => metadata[key] !== undefined);
   const timestampValue = timestampKey === undefined ? undefined : metadata[timestampKey];
-  const org = deriveOrg(metadata, rawRepository, sourceLabel || kind || "unknown source");
+  const org = deriveOrg(metadata, rawRepository, kind || sourceLabel || "unknown source");
   return {
     commit: asString(metadata.commit),
     file: pick(metadata, fileKeys),
@@ -487,6 +488,7 @@ interface CredentialRank {
   verification: number;
   repositories: number;
   findings: number;
+  firstSeen: number;
   detector: string;
   place: string;
 }
@@ -495,6 +497,7 @@ const byRank = (a: CredentialRank, b: CredentialRank) =>
   b.verification - a.verification ||
   b.repositories - a.repositories ||
   b.findings - a.findings ||
+  a.firstSeen - b.firstSeen ||
   a.detector.localeCompare(b.detector) ||
   a.place.localeCompare(b.place);
 
@@ -504,9 +507,10 @@ const credentialIds = (findings: ReadonlyArray<Finding>): Map<string, string> =>
     ([key, group]): CredentialRank => ({
       detector: group[0]?.detector ?? "",
       findings: group.length,
+      firstSeen: bounds(group.map((finding) => finding.firstSeen))[0] ?? Infinity,
       key,
       place: group.map((finding) => finding.latest.locationKey).toSorted()[0] ?? "",
-      repositories: new Set(group.map((finding) => finding.repository)).size,
+      repositories: repositoriesOf(group).size,
       verification: Math.max(...group.map((finding) => verificationRank[finding.verification])),
     }),
   );

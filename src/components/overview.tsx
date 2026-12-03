@@ -36,7 +36,7 @@ const spreadCount = (findings: ReadonlyArray<Finding>, spread: Spread) =>
   findings.filter(
     (finding) =>
       finding.verification === "verified" &&
-      (spread.get(finding.credentialKey)?.repositories.size ?? 1) > 1,
+      (spread.get(finding.credentialKey)?.repositories.size ?? 0) > 1,
   ).length;
 
 const tilesOf = (totals: Totals, spreadVerified: number): Array<Tile> => {
@@ -45,21 +45,21 @@ const tilesOf = (totals: Totals, spreadVerified: number): Array<Tile> => {
     totals.total === 0 ? "no findings in this view" : "no verification results in these files";
   return [
     {
-      detail: hasVerification ? "findings live on the newest upload: rotate first" : noData,
+      detail: hasVerification ? "findings Verified in the newest upload" : noData,
       filters: { verification: ["verified"] },
       label: "Verified",
       ...verdictTile(hasVerification, totals.verified, "critical"),
     },
     {
-      detail: hasVerification ? "TruffleHog's check failed with an error: check by hand" : noData,
+      detail: hasVerification ? "findings with a VerificationError" : noData,
       filters: { verification: ["unknown"] },
       label: "Unknown",
       ...verdictTile(hasVerification, totals.unknown, "warning"),
     },
     {
-      detail: hasVerification ? "findings whose verified secret is in 2+ repositories" : noData,
+      detail: hasVerification ? "Verified findings whose secret is in 2+ repositories" : noData,
       filters: { spreadOnly: true, verification: ["verified"] },
-      label: "Verified & spread",
+      label: "Verified, in 2+ repositories",
       ...verdictTile(hasVerification, spreadVerified, "high"),
     },
     {
@@ -157,7 +157,7 @@ const hierarchyColumns = (level: HierarchyLevel) =>
     }),
     helper.accessor("lastSeen", {
       cell: (info) => formatDay(info.getValue()),
-      header: "Last seen",
+      header: "Latest timestamp",
       sortUndefined: "last",
     }),
   ]);
@@ -184,7 +184,11 @@ const HierarchyTable = ({
   const children = rows.reduce((sum, row) => sum + row.children, 0);
   return (
     <Panel
-      actions={<span className="muted">sorted by risk · click a row to drill down</span>}
+      actions={
+        <span className="muted">
+          sorted by Verified, then Unknown, then findings · click a row to drill down
+        </span>
+      }
       className="span-all"
       title={`${name}s (${formatNumber(rows.length)}) · ${plural(children, ...childNouns[level])}`}
     >

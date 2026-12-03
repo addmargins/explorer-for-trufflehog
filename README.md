@@ -15,7 +15,7 @@ trufflehog filesystem ./path --json > fs.json
 Drop the files on the page, or click **Sample data**.
 
 - **Input:** `--json` output, a JSON array, or a saved session. Log lines are skipped. **Max 512 MB per file.**
-- **Explore:** Organization › Repository › Finding. Filter by verification, detector, user, source, uploaded file, date, any field, or **seen in 2+ repositories**.
+- **Explore:** Organization › Repository › Finding. Filter by verification, detector, user, source, uploaded file, date, any field, or **in 2+ repositories**.
 - **Search:** [Lucene syntax](https://lucene.apache.org/core/9_12_0/queryparser/org/apache/lucene/queryparser/classic/package-summary.html#package.description). `field:value`, `AND` / `OR` / `NOT` / `-`, `"phrase"`, `wild*`, `/regex/`, `line:[10 TO 20]`, `line:>10`, `field:*`.
   - Fields: `credential` `status` `verified` `detector` `repo` `file` `line` `user` `org` `source` `upload` `commit` `test`, or a record path like `Git.commit`.
   - Quote values with `/`: `file:"src/app.ts"`.
@@ -25,20 +25,20 @@ Drop the files on the page, or click **Sample data**.
 
 ## Share
 
-- **Credentials CSV** for the owning team: one row per credential with every place it appears, TruffleHog's rotation guide link when it gives one, and empty `status` and `notes` columns.
-- **Findings CSV:** one row per finding, or per uploaded line. Track tickets by `finding_key`; it is built from detector and location, so it is the same in every export.
+- **Credentials CSV:** one row per credential with every location it appears in, its organizations, users, commits, sources and TruffleHog's `rotation_guide` when given.
+- **Findings CSV:** one row per finding, or per uploaded line, with every field of the record (masked). Track tickets by `finding_key`; it is built from detector and location, so it is the same in every export.
 - Both follow the current filters, or only the selected rows.
-- **Credential IDs** (`C-001`, most urgent first) match across the table, CSV and PDF from one page load. Search with `credential:C-001`. They change when the page reloads.
-- **PDF report** for leadership: a one-page summary, then appendices per organization. **No secrets, links or commit hashes.** Search terms on non-built-in fields print as "(hidden term)".
+- **Credential IDs** (`C-001`: Verified first, then Unknown, then by repository count) match across the table, CSV and PDF from one page load. Search with `credential:C-001`. They change when the page reloads.
+- **PDF report:** a one-page summary, then appendices: findings, patterns, each organization and definitions. **No secrets, links or commit hashes.** Search terms on non-built-in fields print as "(hidden term)".
 - **PDF fonts:** Latin, Vietnamese, Greek, Cyrillic, common Hangul, Han and kana. Anything else prints as `[U+XXXX]`.
 - **Save session** (Files menu) downloads every loaded result, masked, as JSON to upload here later.
 
 ## Terms
 
-- **Finding:** one secret at one place (repository, file, line). Rescans count once.
-- **Credential:** one secret per detector, wherever it appears. Rotate once, fix every copy.
-- **Verified / Unknown / Unverified:** TruffleHog's result. Unknown means the check errored. **Unverified is not safe.**
-- **Not checked:** scanned with `--no-verification`, detected per file when no result has `Verified`, `VerificationError` or `VerificationFromCache`. Toggle it in **Files**. It never hides an earlier result.
+- **Finding:** one secret at one location (repository, file, line). Rescans count once.
+- **Credential:** one secret per detector, wherever it appears.
+- **Verified / Unknown / Unverified:** TruffleHog's result. Unknown means `VerificationError` is set.
+- **Not checked:** a file you mark as scanned with `--no-verification` (in **Files**, or from the banner shown when no result in a file is Verified or has a `VerificationError`). TruffleHog writes `Verified: false` either way, so the page cannot tell on its own. It never hides an earlier result.
 
 ## Secret handling
 

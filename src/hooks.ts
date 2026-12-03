@@ -1,7 +1,6 @@
 import { useEffect } from "react";
 import { plural } from "./components/common.tsx";
 import { parseTruffleHogText } from "./lib/parse.ts";
-import { lacksVerification } from "./lib/normalize.ts";
 import { createSampleFile } from "./lib/sample.ts";
 import type { UploadedFile } from "./lib/types.ts";
 
@@ -27,7 +26,7 @@ const toUpload = (name: string, size: number, text: string): UploadedFile => {
     ...result,
     id: crypto.randomUUID(),
     name,
-    notChecked: lacksVerification(result.records),
+    notChecked: false,
     size,
     uploadedAt: new Date().toISOString(),
   };

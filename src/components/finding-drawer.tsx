@@ -89,7 +89,7 @@ const OccurrenceList = ({ occurrences }: { occurrences: ReadonlyArray<Occurrence
           <th>Line in file</th>
           <th>Commit</th>
           <th>Time</th>
-          <th>Check</th>
+          <th>Verification</th>
         </tr>
       </thead>
       <tbody>
@@ -165,7 +165,7 @@ const SecretSection = ({ finding, onFilter }: { finding: Finding; onFilter: AddF
           value={
             <span
               className="mono"
-              title="Numbered on this page load, most urgent first. The CSV and PDF exported now use the same ID."
+              title="Numbered on this page load: Verified first, then Unknown, then by repository count. The CSV and PDF exported now use the same ID."
             >
               {finding.credentialId}
               {finding.weakCredential ? " (grouped by Redacted only)" : ""}
@@ -219,8 +219,8 @@ const DetailSections = ({ finding, onFilter }: { finding: Finding; onFilter: Add
         <Row label="Line" value={finding.line ?? ""} />
         <Row label="Commits" value={finding.commits.join(", ")} />
         <Row label="Users" value={finding.users.join(", ")} />
-        <Row label="First seen" value={formatDate(finding.firstSeen)} />
-        <Row label="Last seen" value={formatDate(finding.lastSeen)} />
+        <Row label="Earliest timestamp" value={formatDate(finding.firstSeen)} />
+        <Row label="Latest timestamp" value={formatDate(finding.lastSeen)} />
       </Section>
       <Section title={`Source metadata · ${latest.sourceKind || "unknown"}`}>
         <FlatRows

@@ -82,14 +82,16 @@ describe("PDF report data", () => {
     expect(report.topRisks.length).toBeLessThanOrEqual(5);
     expect(report.topRisks.every((row) => /^C-\d{3}$/.test(row.id))).toBe(true);
     expect(report.topRisks[0]?.verification).toBe("verified");
-    expect(report.takeaways[0]).toMatch(/Most are in [^()]+ \(\d+\)/);
-    expect(report.takeaways.join(" ")).toContain("oldest live credential");
+    expect(report.takeaways[0]).toMatch(/Most in .+: \d+/);
+    expect(report.takeaways.join(" ")).toContain("earliest timestamp of a Verified credential");
   });
 
   it("says when nothing was verified", () => {
     const report = reportOf(sampleUpload(true));
     expect(report.hasVerification).toBe(false);
-    expect(report.takeaways[0]).toContain("cannot say which secrets are live");
+    expect(report.takeaways[0]).toBe(
+      "No finding in this report has a TruffleHog verification result.",
+    );
   });
 
   it("spells out active filters", () => {

@@ -54,12 +54,20 @@ const childKey: Record<HierarchyLevel, (finding: Finding) => string> = {
   repository: (finding) => finding.file,
 };
 
+const hostOf = (finding: Finding) =>
+  finding.org.endsWith(`/${finding.orgName.toLowerCase()}`)
+    ? finding.org.slice(0, -finding.orgName.length - 1)
+    : "";
+
+/** The name with its host, so `acme` on GitHub and on GitLab stay apart. */
+export const orgLabel = (finding: Finding): string => {
+  const host = hostOf(finding);
+  return host === "" ? finding.orgName : `${host}/${finding.orgName}`;
+};
+
 const labelFor = (level: HierarchyLevel, finding: Finding): [label: string, detail: string] => {
   if (level === "org") {
-    const host = finding.org.endsWith(`/${finding.orgName.toLowerCase()}`)
-      ? finding.org.slice(0, -finding.orgName.length - 1)
-      : "";
-    return [finding.orgName, host];
+    return [finding.orgName, hostOf(finding)];
   }
   const value = keyFor[level](finding);
   return [value === "" ? `(no ${level})` : value, ""];
@@ -75,6 +83,12 @@ const topDetectors = (findings: ReadonlyArray<Finding>) => {
     .slice(0, 3)
     .map(([name]) => name);
 };
+
+const byRisk = (a: HierarchyRow, b: HierarchyRow) =>
+  b.totals.verified - a.totals.verified ||
+  b.totals.unknown - a.totals.unknown ||
+  b.totals.total - a.totals.total ||
+  a.label.localeCompare(b.label);
 
 export const hierarchyRows = (
   findings: ReadonlyArray<Finding>,
@@ -92,13 +106,7 @@ export const hierarchyRows = (
       totals: totalsOf(group),
     };
   });
-  return rows.toSorted(
-    (a, b) =>
-      b.totals.verified - a.totals.verified ||
-      b.totals.unknown - a.totals.unknown ||
-      b.totals.total - a.totals.total ||
-      a.label.localeCompare(b.label),
-  );
+  return rows.toSorted(byRisk);
 };
 
 export interface TimelineBucket {
@@ -186,6 +194,10 @@ export const countValues = (
   return [...counts].toSorted((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
 };
 
+/** A source without a repository, such as Jira, is not one. */
+export const repositoriesOf = (findings: ReadonlyArray<Finding>): Set<string> =>
+  new Set(findings.flatMap((finding) => (finding.repository === "" ? [] : [finding.repository])));
+
 export const credentialSpread = (findings: ReadonlyArray<Finding>) => {
   const spread = new Map<string, { findings: number; repositories: Set<string> }>();
   for (const finding of findings) {
@@ -194,7 +206,9 @@ export const credentialSpread = (findings: ReadonlyArray<Finding>) => {
       repositories: new Set<string>(),
     };
     entry.findings += 1;
-    entry.repositories.add(finding.repository);
+    if (finding.repository !== "") {
+      entry.repositories.add(finding.repository);
+    }
     spread.set(finding.credentialKey, entry);
   }
   return spread;
