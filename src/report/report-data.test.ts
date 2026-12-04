@@ -2,6 +2,7 @@ import { describe, expect, it } from "vite-plus/test";
 import { buildOccurrences, groupFindings } from "../lib/normalize.ts";
 import { parseTruffleHogText } from "../lib/parse.ts";
 import { createSampleFile } from "../lib/sample.ts";
+import { credentialSpread } from "../lib/summary.ts";
 import { emptyFilters, type UploadedFile } from "../lib/types.ts";
 import { buildReportData, describeFilters, printable } from "./report-data.ts";
 
@@ -24,17 +25,20 @@ const sampleUpload = (notChecked = false): UploadedFile => {
 
 const everything = { has: () => true };
 
-const reportOf = (file: UploadedFile, filters = emptyFilters) =>
-  buildReportData(
+const reportOf = (file: UploadedFile, filters = emptyFilters) => {
+  const findings = groupFindings(buildOccurrences([file]));
+  return buildReportData(
     {
       files: [file],
       filters,
-      findings: groupFindings(buildOccurrences([file])),
+      findings,
       now: Date.parse("2026-02-01T00:00:00.000Z"),
       scope: "All organizations",
+      spread: credentialSpread(findings),
     },
     everything,
   );
+};
 
 const search = (query: string) => describeFilters({ ...emptyFilters, query }, []);
 
@@ -56,14 +60,53 @@ describe("PDF report data", () => {
 
   it("counts credentials and keeps tables short", () => {
     const report = reportOf(sampleUpload());
-    expect(report.credentials.total).toBeGreaterThan(0);
-    expect(report.credentials.verified + report.credentials.unknown).toBeLessThanOrEqual(
-      report.credentials.total,
-    );
+    expect(report.counts.total.credentials).toBeGreaterThan(0);
+    expect(report.counts.verified.credentials).toBeLessThanOrEqual(report.counts.total.credentials);
     expect(report.orgs.length).toBeLessThanOrEqual(10);
     expect(report.repositories.length).toBeLessThanOrEqual(12);
     expect(report.hasVerification).toBe(true);
     expect(report.filtered).toBe(false);
+  });
+
+  it("counts repositories against every finding, like the tile, inside one repository", () => {
+    const findings = groupFindings(buildOccurrences([sampleUpload()]));
+    const spread = credentialSpread(findings);
+    const shared = findings.find(
+      (finding) => (spread.get(finding.credentialKey)?.repositories.size ?? 0) > 1,
+    );
+    expect(shared).toBeDefined();
+    const inRepository = findings.filter((finding) => finding.repository === shared?.repository);
+    const report = buildReportData(
+      {
+        files: [],
+        filters: emptyFilters,
+        findings: inRepository,
+        now: 0,
+        scope: "One repository",
+        spread,
+      },
+      everything,
+    );
+    expect(report.spread.map((credential) => credential.id)).toContain(shared?.credentialId);
+  });
+
+  it("counts credentials and findings for each tile, as the screen does", () => {
+    const report = reportOf(sampleUpload());
+    expect(report.counts).toEqual({
+      spreadVerified: { credentials: 6, findings: 12 },
+      total: { credentials: 120, findings: 126 },
+      unknown: { credentials: 17, findings: 17 },
+      verified: { credentials: 17, findings: 23 },
+    });
+    expect(report.takeaways[0]).toMatch(
+      /^17 of 120 credentials were Verified by TruffleHog \(23 findings\)\./,
+    );
+    expect(report.takeaways).toContain(
+      "17 credentials (17 findings) are Unknown: verification failed with an error.",
+    );
+    expect(report.takeaways).toContain(
+      "Verified credentials in 2 or more repositories: 6 (12 findings).",
+    );
   });
 
   it("lists only Verified and Unknown credentials to act on", () => {

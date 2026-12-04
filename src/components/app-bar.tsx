@@ -119,6 +119,7 @@ export const FilesMenu = ({
 );
 
 export const AppBar = ({
+  buildingReport,
   children,
   files,
   onFiles,
@@ -131,39 +132,45 @@ export const AppBar = ({
   files: ReadonlyArray<UploadedFile>;
   onFiles: (files: Array<File>) => void;
   onReport: () => void;
+  buildingReport: boolean;
   children: ReactNode;
-}) => (
-  <header className="appbar">
-    <h1 className="brand">
-      <Logo />
-      <strong>Explorer for TruffleHog</strong>
-    </h1>
-    <nav aria-label="Views" className="tabs">
-      {(["overview", "findings"] as const).map((name) => (
-        <button
-          aria-current={tab === name ? "page" : undefined}
-          className={tab === name ? "current" : ""}
-          key={name}
-          onClick={() => onTab(name)}
-          type="button"
-        >
-          {name === "overview" ? "Overview" : "Findings"}
-        </button>
-      ))}
-    </nav>
-    <span className="spacer" />
-    <FilePicker label="Upload JSON" onFiles={onFiles} />
-    <button
-      disabled={files.length === 0}
-      onClick={onReport}
-      title="Summary of the current scope and filters, no secret values"
-      type="button"
-    >
-      PDF report
-    </button>
-    {children}
-  </header>
-);
+}) => {
+  const hasFiles = files.length > 0;
+  return (
+    <header className="appbar">
+      <h1 className="brand">
+        <Logo />
+        <strong>Explorer for TruffleHog</strong>
+      </h1>
+      <nav aria-label="Views" className="tabs">
+        {(["overview", "findings"] as const).map((name) => (
+          <button
+            aria-current={tab === name && hasFiles ? "page" : undefined}
+            className={tab === name && hasFiles ? "current" : ""}
+            disabled={!hasFiles}
+            key={name}
+            onClick={() => onTab(name)}
+            type="button"
+          >
+            {name === "overview" ? "Overview" : "Findings"}
+          </button>
+        ))}
+      </nav>
+      <span className="spacer" />
+      <FilePicker label="Upload JSON" onFiles={onFiles} />
+      <button
+        aria-busy={buildingReport}
+        disabled={!hasFiles || buildingReport}
+        onClick={onReport}
+        title="Summary of the current scope and filters, no secret values"
+        type="button"
+      >
+        {buildingReport ? "Building…" : "PDF report"}
+      </button>
+      {children}
+    </header>
+  );
+};
 
 export const EmptyState = ({
   onFiles,

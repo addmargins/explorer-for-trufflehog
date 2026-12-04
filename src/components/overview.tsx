@@ -2,12 +2,14 @@ import { createColumnHelper, useTable } from "@tanstack/react-table";
 import { useMemo } from "react";
 import { verificationLabels } from "../lib/enums.ts";
 import {
+  type BucketCounts,
   countValues,
   type HierarchyLevel,
   type HierarchyRow,
   hierarchyRows,
+  type KpiCounts,
+  kpiCounts,
   timelineOf,
-  type Totals,
   totalsOf,
 } from "../lib/summary.ts";
 import type { Filters, Finding, ListFilterKey } from "../lib/types.ts";
@@ -29,12 +31,8 @@ const verdictTile = (hasVerification: boolean, count: number, tone: string) =>
     ? { tone: count > 0 ? tone : "ok", value: formatNumber(count) }
     : { tone: "neutral", value: "—" };
 
-const spreadCount = (findings: ReadonlyArray<Finding>, spread: Spread) =>
-  findings.filter(
-    (finding) =>
-      finding.verification === "verified" &&
-      (spread.get(finding.credentialKey)?.repositories.size ?? 0) > 1,
-  ).length;
+const countsDetail = ({ credentials, findings }: BucketCounts) =>
+  `${credentials === 1 ? "credential" : "credentials"} (${plural(findings, "finding")})`;
 
 interface Tile {
   label: string;
@@ -44,35 +42,37 @@ interface Tile {
   filters: Partial<Filters>;
 }
 
-const tilesOf = (totals: Totals, spreadVerified: number): Array<Tile> => {
-  const hasVerification = totals.verified + totals.unknown + totals.unverified > 0;
+const tilesOf = (counts: KpiCounts, hasVerification: boolean): Array<Tile> => {
   const noData =
-    totals.total === 0 ? "no findings in this view" : "no verification results in these files";
+    counts.total.findings === 0
+      ? "no findings in this view"
+      : "no verification results in these files";
+  const verdict = (bucket: BucketCounts, tone: string) => ({
+    detail: hasVerification ? countsDetail(bucket) : noData,
+    ...verdictTile(hasVerification, bucket.credentials, tone),
+  });
   return [
     {
-      detail: hasVerification ? "findings Verified in the newest upload" : noData,
       filters: { verification: ["verified"] },
       label: "Verified",
-      ...verdictTile(hasVerification, totals.verified, "critical"),
+      ...verdict(counts.verified, "critical"),
     },
     {
-      detail: hasVerification ? "findings with a VerificationError" : noData,
       filters: { verification: ["unknown"] },
       label: "Unknown",
-      ...verdictTile(hasVerification, totals.unknown, "warning"),
+      ...verdict(counts.unknown, "warning"),
     },
     {
-      detail: hasVerification ? "Verified findings whose secret is in 2+ repositories" : noData,
       filters: { spreadOnly: true, verification: ["verified"] },
-      label: "Verified, in 2+ repositories",
-      ...verdictTile(hasVerification, spreadVerified, "high"),
+      label: "Verified in 2+ repositories",
+      ...verdict(counts.spreadVerified, "high"),
     },
     {
-      detail: `${plural(totals.credentials, "distinct secret")} · ${plural(totals.occurrences, "line")}`,
+      detail: `in ${plural(counts.total.findings, "finding")}`,
       filters: { verification: [] },
-      label: "Findings",
+      label: "Credentials",
       tone: "neutral",
-      value: formatNumber(totals.total),
+      value: formatNumber(counts.total.credentials),
     },
   ];
 };
@@ -102,10 +102,10 @@ const hierarchyColumns = (level: HierarchyLevel) =>
           {formatNumber(info.getValue())}
         </span>
       ),
-      header: "Verified",
+      header: "Verified findings",
       id: "verified",
     }),
-    helper.accessor((row) => row.totals.unknown, { header: "Unknown", id: "unknown" }),
+    helper.accessor((row) => row.totals.unknown, { header: "Unknown findings", id: "unknown" }),
     helper.accessor((row) => row.totals.total, { header: "Findings", id: "total" }),
     helper.accessor("children", { header: levels[level][1] }),
     helper.display({
@@ -261,12 +261,13 @@ export const Overview = ({
       })),
     [facets, filters],
   );
-  const spreadVerified = useMemo(() => spreadCount(findings, spread), [findings, spread]);
+  const counts = useMemo(() => kpiCounts(findings, spread), [findings, spread]);
+  const hasVerification = totals.verified + totals.unknown + totals.unverified > 0;
 
   return (
     <div className="dashboard">
       <div className="kpis">
-        {tilesOf(totals, spreadVerified).map((tile) => (
+        {tilesOf(counts, hasVerification).map((tile) => (
           <button
             className={`kpi tone-${tile.tone}`}
             key={tile.label}

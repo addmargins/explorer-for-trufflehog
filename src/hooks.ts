@@ -5,7 +5,7 @@ import { parseFile, unreadable } from "./lib/parse-file.ts";
 import { createSampleFile } from "./lib/sample.ts";
 import type { UploadedFile } from "./lib/types.ts";
 
-export type Notify = (message: string, tone?: "error" | "info") => void;
+export type Notify = (message: string, tone?: "error" | "info") => number;
 
 const maxFileBytes = 512 * 1024 * 1024;
 

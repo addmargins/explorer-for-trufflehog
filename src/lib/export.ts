@@ -45,7 +45,7 @@ const findingColumns: Array<Column<Finding>> = [
   ["users", (finding) => finding.users.join(" | ")],
   ["earliest_timestamp", (finding) => isoOrEmpty(finding.firstSeen)],
   ["latest_timestamp", (finding) => isoOrEmpty(finding.lastSeen)],
-  ["occurrences", (finding) => String(finding.occurrences.length)],
+  ["result_count", (finding) => String(finding.occurrences.length)],
   ["sources", (finding) => finding.sources.join(" | ")],
   [
     "uploaded_files",

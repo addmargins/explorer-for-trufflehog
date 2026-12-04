@@ -195,3 +195,36 @@ export const credentialSpread = (findings: ReadonlyArray<Finding>) =>
       { findings: group.length, repositories: repositoriesOf(group) },
     ]),
   );
+
+export interface BucketCounts {
+  findings: number;
+  credentials: number;
+}
+
+export const bucketCounts = (
+  findings: ReadonlyArray<Finding>,
+  predicate: (finding: Finding) => boolean = () => true,
+): BucketCounts => {
+  const matching = findings.filter(predicate);
+  return {
+    credentials: new Set(matching.map((finding) => finding.credentialKey)).size,
+    findings: matching.length,
+  };
+};
+
+export type RepositorySpread = ReadonlyMap<string, { repositories: ReadonlySet<string> }>;
+
+const isVerified = (finding: Finding) => finding.verification === "verified";
+
+export const kpiCounts = (findings: ReadonlyArray<Finding>, spread: RepositorySpread) => ({
+  spreadVerified: bucketCounts(
+    findings,
+    (finding) =>
+      isVerified(finding) && (spread.get(finding.credentialKey)?.repositories.size ?? 0) > 1,
+  ),
+  total: bucketCounts(findings),
+  unknown: bucketCounts(findings, (finding) => finding.verification === "unknown"),
+  verified: bucketCounts(findings, isVerified),
+});
+
+export type KpiCounts = ReturnType<typeof kpiCounts>;

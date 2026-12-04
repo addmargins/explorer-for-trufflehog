@@ -63,7 +63,7 @@ const toDateInput = (time: number) => {
 };
 
 const exportCsv = (
-  unit: "credentials" | "findings" | "lines",
+  unit: "credentials" | "findings" | "results",
   findings: ReadonlyArray<Finding>,
   all: ReadonlyArray<Finding>,
 ): string => {
@@ -76,7 +76,7 @@ const exportCsv = (
   const rows =
     unit === "credentials"
       ? plural(new Set(findings.map((finding) => finding.credentialKey)).size, "credential")
-      : plural(findings.length, unit === "lines" ? "line" : "finding");
+      : plural(findings.length, unit === "results" ? "result" : "finding");
   return `Exported ${rows} to ${name}`;
 };
 
@@ -98,14 +98,21 @@ export default function App() {
   const [toasts, setToasts] = useState<Array<Toast>>([]);
   const searchRef = useRef<HTMLInputElement>(null);
 
-  const notify: Notify = useCallback((message, tone = "info") => {
-    const id = Date.now() + Math.random();
-    setToasts((current) => [...current.slice(-3), { id, message, tone }]);
-    setTimeout(
-      () => setToasts((current) => current.filter((toast) => toast.id !== id)),
-      tone === "error" ? 9000 : 5000,
-    );
-  }, []);
+  const dismissToast = useCallback(
+    (id: number) => setToasts((current) => current.filter((toast) => toast.id !== id)),
+    [],
+  );
+  const notify: Notify = useCallback(
+    (message, tone = "info") => {
+      const id = Date.now() + Math.random();
+      setToasts((current) => [...current.slice(-3), { id, message, tone }]);
+      setTimeout(() => dismissToast(id), tone === "error" ? 9000 : 5000);
+      return id;
+    },
+    [dismissToast],
+  );
+  const [buildingReport, setBuildingReport] = useState(false);
+  const buildingReportRef = useRef(false);
 
   const hasData = state.files.length > 0;
   useLeaveWarning(hasData);
@@ -232,7 +239,12 @@ export default function App() {
     return repository === null ? base : `${base} › ${repository || "(none)"}`;
   };
   const exportReport = () => {
-    notify("Building the PDF report…", "info");
+    if (buildingReportRef.current) {
+      return;
+    }
+    buildingReportRef.current = true;
+    setBuildingReport(true);
+    const building = notify("Building the PDF report…", "info");
     import("./report/index.ts")
       .then(({ renderReport }) =>
         renderReport({
@@ -241,14 +253,23 @@ export default function App() {
           findings: findingsForSummary,
           now: Date.now(),
           scope: scopeLabel(),
+          spread,
         }),
       )
       .then((blob) => {
         const name = `trufflehog-report-${timestampForFile()}.pdf`;
         downloadBlob(name, blob);
+        dismissToast(building);
         notify(`Exported the PDF report to ${name}`, "info");
       })
-      .catch(() => notify("Could not build the PDF report.", "error"));
+      .catch(() => {
+        dismissToast(building);
+        notify("Could not build the PDF report.", "error");
+      })
+      .finally(() => {
+        buildingReportRef.current = false;
+        setBuildingReport(false);
+      });
   };
   const setScope = (scope: Scope) => {
     dispatch({ scope, type: "setScope" });
@@ -296,6 +317,7 @@ export default function App() {
         <AppBar
           files={state.files}
           onFiles={addFiles}
+          buildingReport={buildingReport}
           onReport={exportReport}
           onTab={setTab}
           tab={tab}
@@ -366,7 +388,7 @@ export default function App() {
                 onExport={(perCredential, rows) =>
                   notify(
                     exportCsv(
-                      perCredential ? "credentials" : byOccurrence ? "lines" : "findings",
+                      perCredential ? "credentials" : byOccurrence ? "results" : "findings",
                       rows,
                       allFindings,
                     ),
@@ -408,7 +430,7 @@ export default function App() {
               className="toast-close"
               onClick={(event) => {
                 const toasts = event.currentTarget.closest(".toasts");
-                setToasts((current) => current.filter((item) => item.id !== toast.id));
+                dismissToast(toast.id);
                 setTimeout(() => {
                   if (document.activeElement === document.body) {
                     (

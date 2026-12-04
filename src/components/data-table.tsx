@@ -111,7 +111,7 @@ export const DataTable = <Row extends RowData>({
           {rows.length === 0 ? (
             <tr>
               <td className="empty" colSpan={table.getAllLeafColumns().length}>
-                No results match the current scope and filters.
+                Nothing matches the current scope and filters.
               </td>
             </tr>
           ) : null}

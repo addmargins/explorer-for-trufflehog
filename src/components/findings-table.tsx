@@ -121,13 +121,8 @@ const buildColumns = (spread: Spread) =>
       id: "spread",
     }),
     helper.accessor((finding) => finding.occurrences.length, {
-      header: () => (
-        <span title="Occurrences">
-          <span aria-hidden="true">×</span>
-          <span className="sr-only">Occurrences</span>
-        </span>
-      ),
-      id: "occurrences",
+      header: () => <span title="TruffleHog results (JSON lines) for this finding">Results</span>,
+      id: "results",
     }),
     helper.accessor("lastSeen", {
       cell: (info) => <span className="nowrap">{formatDate(info.getValue())}</span>,
@@ -194,7 +189,7 @@ export const FindingsTable = ({
               onClick={() => onByOccurrence(value)}
               type="button"
             >
-              {value ? "Every uploaded line" : "Findings"}
+              {value ? "Every result" : "Findings"}
             </button>
           ))}
         </div>
@@ -216,10 +211,10 @@ export const FindingsTable = ({
         <button
           disabled={exportSet.length === 0}
           onClick={() => onExport(false, exportSet)}
-          title={`One row per ${byOccurrence ? "uploaded line" : "finding"}`}
+          title={`One row per ${byOccurrence ? "TruffleHog result" : "finding"}`}
           type="button"
         >
-          {byOccurrence ? "Lines CSV" : "Findings CSV"}
+          {byOccurrence ? "Results CSV" : "Findings CSV"}
         </button>
       </div>
       {selected.length > 0 ? (
