@@ -155,7 +155,7 @@ export const emptyFilters: Filters = {
   fields: [],
   files: [],
   hideTestFiles: false,
-  includeUndated: true,
+  includeUndated: false,
   query: "",
   scope: { org: null, repository: null },
   sources: [],

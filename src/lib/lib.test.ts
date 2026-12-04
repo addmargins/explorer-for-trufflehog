@@ -16,7 +16,7 @@ import {
   unwrapSourceMetadata,
 } from "./normalize.ts";
 import { parseTruffleHogText } from "./parse.ts";
-import { compileQuery } from "./query.ts";
+import { compileQuery, quoteUnparsableWords } from "./query.ts";
 import { maskSecret, stripCredentialsFromText } from "./sanitize.ts";
 import { createSampleFile } from "./sample.ts";
 import { orgLabel, repositoriesOf, timelineOf } from "./summary.ts";
@@ -470,6 +470,21 @@ describe("search and filters", () => {
     expect(run("file:/^config/")).toEqual(["AWS"]);
   });
 
+  it("searches pasted paths and URLs as phrases", () => {
+    expect(run("example-org/payments")).toEqual(["AWS"]);
+    expect(run("repo:example-org/payments")).toEqual(["AWS"]);
+    expect(run("-repo:example-org/payments")).toEqual(["URI"]);
+    expect(run("readme AND example-org/payments")).toEqual([]);
+    expect(run("https://github.com/example-org/payments")).toEqual(
+      run('"https://github.com/example-org/payments"'),
+    );
+    expect(run("(repo:example-org/payments OR repo:example-org/other)")).toEqual(["AWS"]);
+    expect(quoteUnparsableWords("file:.env aws")).toBe('file:".env" aws');
+    expect(quoteUnparsableWords("-file:/home/runner")).toBe('-file:"/home/runner"');
+    expect(quoteUnparsableWords("-(repo:a/b)")).toBe('-(repo:"a/b")');
+    expect(quoteUnparsableWords(String.raw`C:\Users\x`)).toBe(String.raw`"C:\\Users\\x"`);
+  });
+
   it("checks that a field has a value and compares numbers", () => {
     expect(run("verificationerror:*")).toEqual(["URI"]);
     expect(run("-verificationerror:*")).toEqual(["AWS"]);
@@ -491,15 +506,20 @@ describe("search and filters", () => {
       "(aws",
       "AND",
       "aws OR",
-      "file:a/b",
+      "file:a/b)",
       "line:>abc",
+      "aws || uri",
+      "!aws",
+      "+aws",
+      "file:config/*.yml",
+      "!example-org/payments",
       "file:/[/",
     ]) {
       expect(compileQuery(query)).toHaveProperty("error");
       expect(run(query)).toEqual(["AWS", "URI"]);
     }
     expect(compileQuery("(aws")).toEqual({ error: "Invalid query: incomplete" });
-    expect(compileQuery("file:a/b")).toEqual({ error: "Invalid query: syntax error at column 7" });
+    expect(compileQuery("file:a/b)")).toEqual({ error: "Invalid query: syntax error at column 7" });
     expect(compileQuery("a".repeat(501))).toEqual({ error: "Query too long" });
   });
 
@@ -546,10 +566,10 @@ describe("search and filters", () => {
         }),
       ),
     );
-    expect(applyFilters(undated, { ...emptyFilters, ...range }, 0)).toHaveLength(1);
+    expect(applyFilters(undated, { ...emptyFilters, ...range }, 0)).toHaveLength(0);
     expect(
-      applyFilters(undated, { ...emptyFilters, ...range, includeUndated: false }, 0),
-    ).toHaveLength(0);
+      applyFilters(undated, { ...emptyFilters, ...range, includeUndated: true }, 0),
+    ).toHaveLength(1);
   });
 });
 
@@ -668,6 +688,12 @@ describe("export", () => {
     const hits = applyFilters(findings, { ...emptyFilters, query: "credential:c-0001" }, 0);
     expect(hits.length).toBeGreaterThan(0);
     expect(hits.every((finding) => finding.credentialId === "C-0001")).toBe(true);
+    expect(applyFilters(findings, { ...emptyFilters, query: "C-0001" }, 0)).toEqual(hits);
+    expect(applyFilters(findings, { ...emptyFilters, query: "c-001" }, 0)).toEqual([]);
+    expect(applyFilters(findings, { ...emptyFilters, query: "-C-0001" }, 0)).toHaveLength(
+      findings.length - hits.length,
+    );
+    expect(applyFilters(findings, { ...emptyFilters, query: '"C-0001"' }, 0)).toEqual([]);
   });
 
   it("exports one row per credential with every place", () => {

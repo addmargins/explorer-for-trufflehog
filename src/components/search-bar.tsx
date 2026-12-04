@@ -166,20 +166,22 @@ export const SearchBar = ({
           {() => (
             <div className="search-help-panel">
               <p>
-                Lucene query syntax, ignoring case. Bare words match any field; terms are joined
-                with <code>AND</code> unless you write <code>OR</code>. <code>NOT</code> or{" "}
+                Lucene query syntax, ignoring case. Bare words match any field, and a credential ID
+                such as C-0001 matches only that credential (quote it to search text); terms are
+                joined with <code>AND</code> unless you write <code>OR</code>. <code>NOT</code> or{" "}
                 <code>-</code> negates a term, <code>( )</code> groups, <code>NOT ( … )</code>{" "}
                 negates a group. <code>field:value</code> matches one field: a short name (
-                <code>detector</code>, <code>org</code>, <code>repo</code>, <code>file</code>,{" "}
-                <code>line</code>, <code>user</code>, <code>email</code>, <code>commit</code>,{" "}
-                <code>status</code> = verified/unknown/unverified/not_checked, <code>verified</code>
-                , <code>test</code> = true when the path looks like a test file, <code>source</code>
-                , <code>kind</code>, <code>decoder</code>, <code>upload</code>) or any field name
-                from the field list. Quote a value unless it has only letters, digits and{" "}
-                <code>_ - . @ # $ * ?</code>. <code>*</code> and <code>?</code> are wildcards,{" "}
-                <code>field:*</code> means the field has a value, <code>/regex/</code> is a regular
-                expression, <code>line:[10 TO 20]</code> and <code>line:&gt;10</code> compare
-                numbers. Secrets are searchable by their first few characters only.
+                <code>credential</code>, <code>detector</code>, <code>org</code>, <code>repo</code>,{" "}
+                <code>file</code>, <code>line</code>, <code>user</code>, <code>email</code>,{" "}
+                <code>commit</code>, <code>status</code> = verified/unknown/unverified/not_checked,{" "}
+                <code>verified</code>, <code>test</code> = true when the path looks like a test
+                file, <code>source</code>, <code>kind</code>, <code>decoder</code>,{" "}
+                <code>upload</code>) or any field name from the field list. Quote a value that has
+                spaces. Paths and URLs such as <code>github.com/org/repo</code> work as typed.{" "}
+                <code>*</code> and <code>?</code> are wildcards, <code>field:*</code> means the
+                field has a value, <code>/regex/</code> is a regular expression,{" "}
+                <code>line:[10 TO 20]</code> and <code>line:&gt;10</code> compare numbers. Secrets
+                are searchable by their first few characters only.
               </p>
               <p>
                 Not supported: <code>field:(a OR b)</code>, write <code>(field:a OR field:b)</code>;{" "}
