@@ -1,6 +1,4 @@
-// TruffleHog's SourceType enum names without the SOURCE_TYPE_ prefix, indexed by the number
-// `--json` writes.
-const sourceTypeNames = [
+const sourceTypeNamesByJsonNumber = [
   "AZURE_STORAGE",
   "BITBUCKET",
   "CIRCLECI",
@@ -52,7 +50,7 @@ export const sourceTypeLabel = (id: number | null): string => {
   if (id === null) {
     return "";
   }
-  return sourceTypeNames[id] ?? `SOURCE_TYPE_${id}`;
+  return sourceTypeNamesByJsonNumber[id] ?? `SOURCE_TYPE_${id}`;
 };
 
 const visibilityLabels = ["public", "private", "shared", "unknown"];

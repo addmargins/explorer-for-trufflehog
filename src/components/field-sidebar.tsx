@@ -86,6 +86,8 @@ const FieldValues = ({
   );
 };
 
+type FilterClickFocus = { buttons: Array<HTMLButtonElement>; index: number };
+
 export const FieldSidebar = ({
   findings,
   onFilter,
@@ -99,12 +101,10 @@ export const FieldSidebar = ({
   const needle = search.trim().toLowerCase();
   const visible = stats.filter((stat) => needle === "" || stat.path.toLowerCase().includes(needle));
   const searchRef = useRef<HTMLInputElement>(null);
-  // A filter click can remove the clicked button once the list re-renders; refocus the nearest
-  // button left, else the search box.
-  const refocus = useRef<{ buttons: Array<HTMLButtonElement>; index: number } | null>(null);
+  const focusAfterFilterClick = useRef<FilterClickFocus | null>(null);
   useEffect(() => {
-    const pending = refocus.current;
-    refocus.current = null;
+    const pending = focusAfterFilterClick.current;
+    focusAfterFilterClick.current = null;
     if (!pending || document.activeElement !== document.body) {
       return;
     }
@@ -123,7 +123,7 @@ export const FieldSidebar = ({
       onClick={(event) => {
         const clicked = (event.target as Element).closest(".field-value, .exclude");
         const buttons = [...event.currentTarget.querySelectorAll("button")];
-        refocus.current = clicked
+        focusAfterFilterClick.current = clicked
           ? { buttons, index: buttons.indexOf(clicked as HTMLButtonElement) }
           : null;
       }}

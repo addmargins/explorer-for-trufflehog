@@ -3,7 +3,6 @@ import { verificationRank } from "./normalize.ts";
 import { orgLabel, repositoriesOf } from "./summary.ts";
 import type { Finding } from "./types.ts";
 
-/** Spreadsheets run cells starting with = + - @ (also after spaces or full-width forms). */
 const formulaStart = /^[\s　]*[=+\-@＝＋－＠]|^[\t\r]/;
 
 /** Some locales split CSV on `;` or tabs and ignore quotes in mid-cell, so each part can be a cell. */
@@ -19,15 +18,16 @@ const isoOrEmpty = (time: number | null) => (time === null ? "" : new Date(time)
 
 const secretPreview = (finding: Finding) => finding.redacted || finding.latest.raw;
 
-/** Only TruffleHog's own guide site: an upload can put any URL in ExtraData. */
+// An upload can put any URL in ExtraData.
 export const rotationGuide = (finding: Finding): string => {
   const given = finding.latest.extraData.rotation_guide ?? "";
   return /^https:\/\/howtorotate\.com\/[\w/.-]*$/.test(given) ? given : "";
 };
 
+const excelUtf8Bom = "\uFEFF";
+
 const toCsv = (header: ReadonlyArray<string>, rows: ReadonlyArray<ReadonlyArray<string>>) =>
-  // The byte order mark makes Excel read UTF-8, so "•" and non-English names are not garbled.
-  `\uFEFF${[header, ...rows].map((row) => row.map(csvCell).join(",")).join("\r\n")}`;
+  `${excelUtf8Bom}${[header, ...rows].map((row) => row.map(csvCell).join(",")).join("\r\n")}`;
 
 type Column<T> = [header: string, value: (row: T) => string];
 

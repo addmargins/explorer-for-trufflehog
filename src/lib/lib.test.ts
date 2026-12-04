@@ -16,7 +16,7 @@ import {
 } from "./normalize.ts";
 import { parseTruffleHogText } from "./parse.ts";
 import { compileQuery } from "./query.ts";
-import { maskSecret, stripUrlCredentials } from "./sanitize.ts";
+import { maskSecret, stripCredentialsFromText } from "./sanitize.ts";
 import { createSampleFile } from "./sample.ts";
 import { orgLabel, repositoriesOf, timelineOf } from "./summary.ts";
 import { emptyFilters, type Filters, type UploadedFile } from "./types.ts";
@@ -242,30 +242,32 @@ describe("secret protection", () => {
     expect(JSON.stringify(parseTruffleHogText(line(record)))).not.toContain(quoted.slice(4, 20));
     const extra = { ...gitResult, ExtraData: { signature: "9f86d081884c7d659a2feaa0c55ad015" } };
     expect(JSON.stringify(parseTruffleHogText(line(extra)))).not.toContain("884c7d659a2f");
-    expect(stripUrlCredentials("https://b.test/k?X-Amz-Signature=abcdef0123456789")).not.toContain(
-      "abcdef0123456789",
-    );
+    expect(
+      stripCredentialsFromText("https://b.test/k?X-Amz-Signature=abcdef0123456789"),
+    ).not.toContain("abcdef0123456789");
   });
 
   it("strips URL credentials even when the password has / @ or :", () => {
-    expect(stripUrlCredentials("https://user:pa/ss@SLASHPWD@github.com/a/b")).toBe(
+    expect(stripCredentialsFromText("https://user:pa/ss@SLASHPWD@github.com/a/b")).toBe(
       "https://github.com/a/b",
     );
-    expect(stripUrlCredentials("x https://bob:AT@PWD:9@host.test end")).toBe(
+    expect(stripCredentialsFromText("x https://bob:AT@PWD:9@host.test end")).toBe(
       "x https://host.test end",
     );
-    expect(stripUrlCredentials("https://host.test:8080/a@b")).toBe("https://host.test:8080/a@b");
-    expect(stripUrlCredentials("https://github.com/o/r/blob/v@1.2/f")).toBe(
+    expect(stripCredentialsFromText("https://host.test:8080/a@b")).toBe(
+      "https://host.test:8080/a@b",
+    );
+    expect(stripCredentialsFromText("https://github.com/o/r/blob/v@1.2/f")).toBe(
       "https://github.com/o/r/blob/v@1.2/f",
     );
-    expect(stripUrlCredentials("login failed: password=Sup3rSecretValue!")).not.toContain(
+    expect(stripCredentialsFromText("login failed: password=Sup3rSecretValue!")).not.toContain(
       "Sup3rSecretValue",
     );
-    expect(stripUrlCredentials("Authorization: Bearer abcdefghijklmnop")).not.toContain(
+    expect(stripCredentialsFromText("Authorization: Bearer abcdefghijklmnop")).not.toContain(
       "abcdefghijklmnop",
     );
-    expect(stripUrlCredentials("deploy/k8s/secret.yaml")).toBe("deploy/k8s/secret.yaml");
-    expect(stripUrlCredentials("token rotation guide")).toBe("token rotation guide");
+    expect(stripCredentialsFromText("deploy/k8s/secret.yaml")).toBe("deploy/k8s/secret.yaml");
+    expect(stripCredentialsFromText("token rotation guide")).toBe("token rotation guide");
     for (const text of [
       "access_token=AbCdEfGh12345678",
       "client_secret: AbCdEfGh12345678",
@@ -273,7 +275,7 @@ describe("secret protection", () => {
       "key=AbCdEfGh12345678",
       "Authorization: Basic AbCdEfGh12345678",
     ]) {
-      expect(stripUrlCredentials(text)).not.toContain("AbCdEfGh12345678");
+      expect(stripCredentialsFromText(text)).not.toContain("AbCdEfGh12345678");
     }
   });
 

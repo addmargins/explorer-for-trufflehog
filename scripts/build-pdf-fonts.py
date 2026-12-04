@@ -27,9 +27,9 @@ from fontTools import subset
 from fontTools.ttLib import TTFont
 
 OUT = Path(__file__).resolve().parent.parent / "src" / "report" / "fonts"
+TGH_LEVEL_1_SIZE = 3500
 
-# Every upstream copyright notice, as in src/report/fonts/ofl.txt. The upstream fonts' own
-# nameID 0 lists only Kil Hyung-jin (Pretendard) or Adobe (Noto), so it is replaced.
+# As in src/report/fonts/ofl.txt: the upstream nameID 0 lists only Kil Hyung-jin or Adobe.
 COPYRIGHT = {
     "Report Sans": (
         "Copyright (c) 2021, Kil Hyung-jin (https://github.com/orioncactus/pretendard), "
@@ -69,17 +69,18 @@ def unihan(directory, field):
 def han(directory):
     joyo = set(unihan(directory, "kJoyoKanji"))
     tgh = unihan(directory, "kTGH")
-    # Level 1 of the 2013 Table of General Standard Chinese Characters: the 3,500 common ones.
-    general = {code for code, value in tgh.items() if int(value.split(":")[1]) <= 3500}
+    tgh_level_1 = {
+        code for code, value in tgh.items() if int(value.split(":")[1]) <= TGH_LEVEL_1_SIZE
+    }
     variants = unihan(directory, "kTraditionalVariant")
     traditional = {
         int(item[2:], 16)
-        for code in general
+        for code in tgh_level_1
         for item in variants.get(code, "").split()
         if item.startswith("U+")
     }
     hong_kong = set(unihan(directory, "kGradeLevel"))
-    return joyo | general | traditional | hong_kong
+    return joyo | tgh_level_1 | traditional | hong_kong
 
 
 def rename(font, family):
@@ -105,7 +106,6 @@ def rename(font, family):
     top.Copyright = COPYRIGHT[family]
     # The upstream Notice repeats nameID 0 (garbled in Pretendard); keep only the trademarks.
     top.Notice = name.getDebugName(7)
-    # CID-keyed fonts name each font dict too, and those still said Pretendard or Noto.
     for index, fd in enumerate(top.FDArray):
         fd.FontName = postscript if len(top.FDArray) == 1 else f"{postscript}-{index}"
 
@@ -118,7 +118,7 @@ def build(source, codes, target, family, units_per_em=None):
     options.layout_features = []
     options.drop_tables += ["GSUB", "GPOS", "GDEF", "BASE", "JSTF", "DSIG", "meta", "vhea", "vmtx", "VORG"]
     options.notdef_outline = True
-    # Keep the upstream modified date so a rebuild from the same sources gives the same bytes.
+    # Reproducible output: a rebuild from the same sources gives the same bytes.
     font = TTFont(source, recalcTimestamp=False)
     codes &= set(font.getBestCmap())
     subsetter = subset.Subsetter(options)
@@ -152,9 +152,9 @@ def main(pretendard, noto, unihan_dir):
         | {0x20AC, 0x2116, 0x2122}
     )
     hangul = double_byte("euc_kr", range(0xB0, 0xC9)) | set(range(0x3131, 0x318F))
-    kept = set()
+    in_report_sans = set()
     for weight in ("Regular", "Bold"):
-        kept = build(
+        in_report_sans = build(
             Path(pretendard) / f"Pretendard-{weight}.otf",
             latin | hangul,
             OUT / f"report-sans-{weight.lower()}.woff2",
@@ -162,11 +162,10 @@ def main(pretendard, noto, unihan_dir):
         )
     kana = set(range(0x3040, 0x3100)) | set(range(0x31F0, 0x3200))
     symbols = set(range(0x3000, 0x3040)) | set(range(0xFF00, 0xFFF0))
-    # Pretendard comes first in the font stack, so skip what it has. 256 units per em instead
-    # of 1,000 cuts the outlines by about 30%, invisible at report sizes.
+    # 256 units per em instead of 1,000 cuts the outlines by about 30%, invisible at report sizes.
     build(
         Path(noto),
-        (han(unihan_dir) | kana | symbols) - kept,
+        (han(unihan_dir) | kana | symbols) - in_report_sans,
         OUT / "report-cjk.woff2",
         "Report CJK",
         units_per_em=256,

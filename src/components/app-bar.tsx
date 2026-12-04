@@ -236,7 +236,6 @@ export const SampleBanner = ({
       action="Remove sample"
       onAction={() => {
         samples.forEach((file) => onRemove(file.id));
-        // The banner unmounts.
         requestAnimationFrame(() =>
           (
             document.querySelector<HTMLElement>(".empty-actions > button:last-child") ??
@@ -258,7 +257,6 @@ export const NotCheckedBanner = ({
   files: ReadonlyArray<UploadedFile>;
   onNotChecked: (id: string, notChecked: boolean) => void;
 }) => {
-  // TruffleHog writes Verified:false either way, so the file alone cannot tell; the user says.
   const unsure = files.filter((file) => !file.notChecked && lacksVerification(file.records));
   return unsure.length === 0 ? null : (
     <Banner

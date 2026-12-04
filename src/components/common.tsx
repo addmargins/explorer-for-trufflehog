@@ -102,14 +102,13 @@ export const keepFocus = (event: MouseEvent<HTMLElement>) => {
     if (focused !== document.body && !focused?.matches(":disabled")) {
       return;
     }
-    // Nearest by position, so holding Enter on "Next" stops on "Prev" rather than "First".
     const distance = (button: HTMLButtonElement) => Math.abs(before.indexOf(button) - index);
-    const enabled = before
+    const nearestEnabled = before
       .filter((button) => button.isConnected && !button.disabled)
       .toSorted((a, b) => distance(a) - distance(b));
     const popoverTrigger = container
       .closest(".popover")
       ?.querySelector<HTMLElement>(".popover-button");
-    (enabled[0] ?? popoverTrigger)?.focus();
+    (nearestEnabled[0] ?? popoverTrigger)?.focus();
   }, 0);
 };

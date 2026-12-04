@@ -16,7 +16,6 @@ export const DataTable = <Row extends RowData>({
   activeId?: string | null;
 }) => {
   const rows = table.getRowModel().rows;
-  // A click that ends a text drag selects text; it does not open the row.
   const selectionAtPress = useRef("");
   return (
     <div className="table-wrap">
@@ -64,7 +63,9 @@ export const DataTable = <Row extends RowData>({
                 onRowClick
                   ? () => {
                       const selection = selectedText();
-                      if (selection === "" || selection === selectionAtPress.current) {
+                      const endedTextDrag =
+                        selection !== "" && selection !== selectionAtPress.current;
+                      if (!endedTextDrag) {
                         onRowClick(row.original);
                       }
                     }
@@ -120,8 +121,8 @@ export const DataTable = <Row extends RowData>({
   );
 };
 
-/** aria-disabled, not disabled: a held Enter must stop at the end, not move focus and then page
- * back the other way. */
+// aria-disabled, not disabled: a held Enter must stop at the end, not move focus and then page
+// back the other way.
 const PageButton = ({
   children,
   enabled,

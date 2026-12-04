@@ -1,4 +1,3 @@
-/** A loop: spreading ~150k values into `Math.min` overflows the call stack. */
 export const bounds = (values: Iterable<number | null>): [number | null, number | null] => {
   let min: number | null = null;
   let max: number | null = null;

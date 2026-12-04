@@ -15,7 +15,6 @@
   --accent-strong: #65a637;
   --blue: #3c9be8;
   --red: #dc4e41;
-  /* --red is too dark for text on the panels (3.6:1). */
   --red-text: #ff7b6e;
   --orange: #f1813f;
   --amber: #f8be34;
@@ -279,7 +278,7 @@ small,
 }
 
 .main {
-  /* An open popover is moved on screen, yet Chrome still counts its old place as overflow. */
+  /* Chrome still counts a moved popover's old place as overflow. */
   overflow-x: clip;
   padding: 12px 16px 32px;
   display: flex;
@@ -376,7 +375,6 @@ small,
   overflow-y: auto;
 }
 
-/* tabindex=-1 only to hold focus; not a tab stop. */
 .popover-panel:focus {
   outline: none;
 }

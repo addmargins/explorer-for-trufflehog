@@ -24,10 +24,8 @@ const wildcardTest = (pattern: string): ValueTest => {
   return (value) => regex.test(value);
 };
 
-/**
- * The value as typed. liqe turns unquoted numbers, true, false and null into other types
- * (`0012` becomes 12) and then ends a number's location at the converted length.
- */
+// liqe converts unquoted numbers, true, false and null (`0012` becomes 12) and then ends a
+// number's location at the converted length.
 export const expressionText = (expression: ExpressionToken, query: string): string =>
   expression.type === "LiteralExpression" && !expression.quoted
     ? (/^[^\s()]+/.exec(query.slice(expression.location.start))?.[0] ?? "")
@@ -58,11 +56,10 @@ const literalTest = (
 };
 
 const regexTest = (literal: string): ValueTest => {
-  // liqe keeps the slashes and any flags; search always ignores case.
-  const source = literal.slice(1, literal.lastIndexOf("/"));
+  const patternWithoutSlashesAndFlags = literal.slice(1, literal.lastIndexOf("/"));
   let regex: RegExp;
   try {
-    regex = new RegExp(source, "i");
+    regex = new RegExp(patternWithoutSlashesAndFlags, "i");
   } catch {
     throw new UnrunnableQueryError("Invalid query: bad regular expression");
   }
@@ -176,7 +173,7 @@ const plainText = ({ expression }: TagToken, query: string): string | null => {
 
 const tagTest = (tag: TagToken, query: string): FindingTest => {
   if (tag.field.type === "ImplicitField") {
-    // searchText is lower case and a typed word has no line break, so one includes() suffices.
+    // searchText is lower case and a typed word has no line break.
     const text = plainText(tag, query);
     if (text !== null) {
       return (finding) => finding.searchText.includes(text);
@@ -216,6 +213,8 @@ const findingTest = (ast: ParserAst, query: string): FindingTest => {
 
 export type CompiledQuery = { ast: ParserAst; matches: FindingTest } | { error: string };
 
+const liqeIncompleteQueryMessage = "Found no parsings.";
+
 const errorText = (error: unknown): string => {
   if (error instanceof UnrunnableQueryError) {
     return error.message;
@@ -223,8 +222,7 @@ const errorText = (error: unknown): string => {
   if (error instanceof LiqeSyntaxError) {
     return `Invalid query: syntax error at column ${error.column}`;
   }
-  // liqe's message when the query stops halfway, as in `(aws` or `aws AND`.
-  return error instanceof Error && error.message === "Found no parsings."
+  return error instanceof Error && error.message === liqeIncompleteQueryMessage
     ? "Invalid query: incomplete"
     : "Invalid query";
 };

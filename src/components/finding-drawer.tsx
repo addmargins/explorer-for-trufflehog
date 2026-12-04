@@ -178,9 +178,8 @@ export const FindingDrawer = ({
     };
   }, [focusedBeforeOpen]);
 
-  // A click behind the drawer drops focus to <body>, from where Tab would leave the dialog.
   useEffect(() => {
-    const backInside = () => heading.current?.focus({ preventScroll: true });
+    const keepFocusInDrawer = () => heading.current?.focus({ preventScroll: true });
     const onFocusOut = (event: FocusEvent) => {
       if (event.relatedTarget !== null) {
         return;
@@ -188,14 +187,14 @@ export const FindingDrawer = ({
       setTimeout(() => {
         const active = document.activeElement;
         if (heading.current?.isConnected && (active === null || active === document.body)) {
-          backInside();
+          keepFocusInDrawer();
         }
       });
     };
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Tab" && !drawer.current?.contains(document.activeElement)) {
         event.preventDefault();
-        backInside();
+        keepFocusInDrawer();
       }
     };
     document.addEventListener("focusout", onFocusOut);
@@ -206,10 +205,12 @@ export const FindingDrawer = ({
     };
   }, []);
 
-  // On switching finding, refocus the heading so screen readers announce it. Focus on
-  // Previous/Next stays, so they can be pressed again.
   const initialKey = useRef<string | null>(finding.key);
   useEffect(() => {
+    const announceHeading = () => {
+      heading.current?.blur();
+      heading.current?.focus();
+    };
     activeRow.current = document.querySelector<HTMLElement>(".findings-table tr.active");
     if (finding.key === initialKey.current) {
       return;
@@ -222,8 +223,7 @@ export const FindingDrawer = ({
       active === heading.current ||
       active.closest(".related")
     ) {
-      heading.current?.blur();
-      heading.current?.focus();
+      announceHeading();
     }
   }, [finding.key]);
 
