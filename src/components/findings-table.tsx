@@ -40,6 +40,13 @@ const buildColumns = (spread: Spread) =>
           aria-label="Select all findings on this page"
           checked={table.getIsAllPageRowsSelected()}
           onChange={table.getToggleAllPageRowsSelectedHandler()}
+          // indeterminate has no attribute; set the property on every render.
+          ref={(input) => {
+            if (input) {
+              input.indeterminate =
+                table.getIsSomePageRowsSelected() && !table.getIsAllPageRowsSelected();
+            }
+          }}
           type="checkbox"
         />
       ),
@@ -221,7 +228,18 @@ export const FindingsTable = ({
         <div className="bulkbar">
           <strong>{formatNumber(selected.length)} selected</strong>
           <span className="muted">for export</span>
-          <button className="link-button" onClick={() => setRowSelection({})} type="button">
+          <button
+            className="link-button"
+            onClick={(event) => {
+              // The bar unmounts with the selection; keep focus near where it was.
+              const header = event.currentTarget
+                .closest(".findings-table")
+                ?.querySelector<HTMLInputElement>("thead .col-select input");
+              setRowSelection({});
+              header?.focus();
+            }}
+            type="button"
+          >
             Clear selection
           </button>
         </div>

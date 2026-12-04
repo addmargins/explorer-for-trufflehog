@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { FieldFilter, Finding } from "../lib/types.ts";
 import { formatNumber, percent } from "./common.tsx";
 
@@ -98,9 +98,36 @@ export const FieldSidebar = ({
   const stats = useMemo(() => statsOf(findings), [findings]);
   const needle = search.trim().toLowerCase();
   const visible = stats.filter((stat) => needle === "" || stat.path.toLowerCase().includes(needle));
+  const searchRef = useRef<HTMLInputElement>(null);
+  // A value filter re-renders the list (deferred, so later than the click) and can remove the
+  // clicked button, or every field: move focus to the nearest button left, else the search box.
+  const refocus = useRef<{ buttons: Array<HTMLButtonElement>; index: number } | null>(null);
+  useEffect(() => {
+    const pending = refocus.current;
+    refocus.current = null;
+    if (!pending || document.activeElement !== document.body) {
+      return;
+    }
+    const distance = (button: HTMLButtonElement) =>
+      Math.abs(pending.buttons.indexOf(button) - pending.index);
+    const nearest = pending.buttons
+      .filter((button) => button.isConnected)
+      .toSorted((a, b) => distance(a) - distance(b))[0];
+    (nearest ?? searchRef.current)?.focus();
+  }, [findings]);
 
   return (
-    <aside aria-label="Fields" className="fields">
+    <aside
+      aria-label="Fields"
+      className="fields"
+      onClick={(event) => {
+        const clicked = (event.target as Element).closest(".field-value, .exclude");
+        const buttons = [...event.currentTarget.querySelectorAll("button")];
+        refocus.current = clicked
+          ? { buttons, index: buttons.indexOf(clicked as HTMLButtonElement) }
+          : null;
+      }}
+    >
       <h2>
         Fields <span className="muted">({stats.length})</span>
       </h2>
@@ -108,6 +135,7 @@ export const FieldSidebar = ({
         aria-label="Filter fields"
         onChange={(event) => setSearch(event.target.value)}
         placeholder="Filter fields…"
+        ref={searchRef}
         type="search"
         value={search}
       />

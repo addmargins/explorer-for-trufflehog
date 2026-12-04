@@ -165,16 +165,69 @@ export const FindingDrawer = ({
   );
   const [showJson, setShowJson] = useState(false);
   const heading = useRef<HTMLHeadingElement>(null);
+  const drawer = useRef<HTMLElement>(null);
+  // Read once, in the first render: a mount effect runs twice under StrictMode, and the second
+  // run would see the drawer heading as the focused element.
+  const [focusedBeforeOpen] = useState(() => document.activeElement as HTMLElement | null);
+  // The table row of the finding shown now (it gets the "active" class), for focus on close.
+  const activeRow = useRef<HTMLElement | null>(null);
 
   useEffect(() => {
-    const focusedBeforeOpen = document.activeElement as HTMLElement | null;
     heading.current?.focus();
-    return () => focusedBeforeOpen?.focus();
+    return () => {
+      // Back to the row of the finding last shown, else to what opened the drawer, else <main>.
+      const target = [activeRow.current, focusedBeforeOpen].find(
+        (element) => element?.isConnected && element !== document.body,
+      );
+      (target ?? document.querySelector<HTMLElement>("#main"))?.focus();
+    };
+  }, [focusedBeforeOpen]);
+
+  // Keep focus in the drawer: a click on the page behind it would drop focus to <body>, from
+  // where Tab leaves the dialog.
+  useEffect(() => {
+    const backInside = () => heading.current?.focus({ preventScroll: true });
+    const onFocusOut = (event: FocusEvent) => {
+      if (event.relatedTarget === null) {
+        setTimeout(() => {
+          const active = document.activeElement;
+          if (heading.current?.isConnected && (active === null || active === document.body)) {
+            backInside();
+          }
+        });
+      }
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Tab" && !drawer.current?.contains(document.activeElement)) {
+        event.preventDefault();
+        backInside();
+      }
+    };
+    document.addEventListener("focusout", onFocusOut);
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("focusout", onFocusOut);
+      document.removeEventListener("keydown", onKeyDown);
+    };
   }, []);
 
-  // Refocus so screen readers announce the finding j/k switched to.
+  // On j/k, Previous/Next or a related link, move focus to the heading so screen readers
+  // announce the finding switched to, and focus is not lost with a removed link.
+  const firstKey = useRef(finding.key);
   useEffect(() => {
-    if (document.activeElement === heading.current) {
+    activeRow.current = document.querySelector<HTMLElement>(".findings-table tr.active");
+    if (finding.key === firstKey.current) {
+      return;
+    }
+    firstKey.current = "";
+    const active = document.activeElement;
+    // Leave focus on Previous/Next, so they can be pressed again.
+    if (
+      active === null ||
+      active === document.body ||
+      active === heading.current ||
+      active.closest(".related")
+    ) {
       heading.current?.blur();
       heading.current?.focus();
     }
@@ -201,6 +254,7 @@ export const FindingDrawer = ({
       aria-labelledby="drawer-title"
       aria-modal="true"
       className="drawer"
+      ref={drawer}
       // Focus trap: the drawer covers the page (all of it on small screens).
       onKeyDown={(event) => {
         if (event.key !== "Tab") {
@@ -213,9 +267,10 @@ export const FindingDrawer = ({
         ];
         const first = focusable[0];
         const last = focusable.at(-1);
+        const active = document.activeElement;
         if (
           event.shiftKey &&
-          (document.activeElement === first || document.activeElement === heading.current)
+          (active === first || active === heading.current || active === event.currentTarget)
         ) {
           event.preventDefault();
           last?.focus();

@@ -1,4 +1,5 @@
 import { flexRender, type ReactTable, type RowData } from "@tanstack/react-table";
+import { useRef } from "react";
 import type { Features } from "./table-features.ts";
 
 const ariaSort = { asc: "ascending", desc: "descending" } as const;
@@ -13,6 +14,8 @@ export const DataTable = <Row extends RowData>({
   activeId?: string | null;
 }) => {
   const rows = table.getRowModel().rows;
+  // The selection when the press began: a click inside an older selection keeps it unchanged.
+  const selectionAtPress = useRef("");
   return (
     <div className="table-wrap">
       <table className="data-table">
@@ -55,7 +58,21 @@ export const DataTable = <Row extends RowData>({
                 row.getIsSelected() ? "selected" : "",
               ].join(" ")}
               key={row.id}
-              onClick={onRowClick ? () => onRowClick(row.original) : undefined}
+              onClick={
+                onRowClick
+                  ? () => {
+                      // A drag to copy text ends in a click; that is not a request to open.
+                      const selection = window.getSelection()?.toString() ?? "";
+                      if (selection !== "" && selection !== selectionAtPress.current) {
+                        return;
+                      }
+                      onRowClick(row.original);
+                    }
+                  : undefined
+              }
+              onMouseDown={() => {
+                selectionAtPress.current = window.getSelection()?.toString() ?? "";
+              }}
               onKeyDown={
                 onRowClick
                   ? (event) => {
@@ -72,7 +89,21 @@ export const DataTable = <Row extends RowData>({
               tabIndex={onRowClick ? 0 : undefined}
             >
               {row.getAllCells().map((cell) => (
-                <td className={`col-${cell.column.id}`} key={cell.id}>
+                <td
+                  className={`col-${cell.column.id}`}
+                  key={cell.id}
+                  onClick={(event) => {
+                    // A click in the padding around a lone checkbox (row select) means the
+                    // checkbox, not the row: the target is small.
+                    const checkbox =
+                      event.currentTarget.querySelector<HTMLInputElement>("input[type=checkbox]");
+                    if (event.target === event.currentTarget && checkbox) {
+                      event.stopPropagation();
+                      checkbox.focus();
+                      checkbox.click();
+                    }
+                  }}
+                >
                   {flexRender(cell.column.columnDef.cell, cell.getContext())}
                 </td>
               ))}
