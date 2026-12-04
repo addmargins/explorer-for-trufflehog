@@ -336,17 +336,16 @@ export const toOccurrence = (
     fields,
     fileId: file.id,
     fileName: file.name,
-    findingKey: placeKeyOf(stored.credentialKey, kind, location, sourceName),
+    groupKey: placeKeyOf(stored.credentialKey, kind, location, sourceName),
     id: `${file.id}:${index}`,
     fileLine: stored.line,
     index,
-    // Leaves the secret out, so exports keep the same key across sessions.
-    locationKey: placeKeyOf(
+    placeKey: placeKeyOf(
       finding.DetectorType ?? finding.DetectorName ?? "",
       kind,
       location,
       sourceName,
-    ).slice(0, 16),
+    ),
     metadata,
     raw: finding.Raw ?? "",
     rawV2: finding.RawV2 ?? "",
@@ -456,7 +455,7 @@ const credentialIds = (findings: ReadonlyArray<Finding>): Map<string, string> =>
       findings: group.length,
       firstSeen: bounds(group.map((finding) => finding.firstSeen))[0] ?? Infinity,
       key,
-      place: group.map((finding) => finding.latest.locationKey).toSorted()[0] ?? "",
+      place: group.map((finding) => finding.latest.placeKey).toSorted()[0] ?? "",
       repositories: repositoriesOf(group).size,
       verification: Math.max(...group.map((finding) => verificationRank[finding.verification])),
     }),
@@ -472,7 +471,7 @@ const credentialIds = (findings: ReadonlyArray<Finding>): Map<string, string> =>
           a.detector.localeCompare(b.detector) ||
           a.place.localeCompare(b.place),
       )
-      .map((rank, index) => [rank.key, `C-${String(index + 1).padStart(3, "0")}`]),
+      .map((rank, index) => [rank.key, `C-${String(index + 1).padStart(4, "0")}`]),
   );
 };
 
@@ -480,7 +479,7 @@ export const groupFindings = (
   occurrences: ReadonlyArray<Occurrence>,
   onePerLine = false,
 ): Array<Finding> => {
-  const grouped = [...Map.groupBy(occurrences, (item) => item.findingKey)].map(([key, group]) =>
+  const grouped = [...Map.groupBy(occurrences, (item) => item.groupKey)].map(([key, group]) =>
     toFinding(key, group),
   );
   const ids = credentialIds(grouped);

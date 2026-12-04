@@ -384,7 +384,8 @@ const SummaryPage = ({ data }: { data: ReportData }) => (
       rows={data.orgs.slice(0, 5)}
     />
     <Text style={[styles.small, { marginTop: 10 }]}>
-      Credential IDs match the CSV exported from the same page load. Definitions are in Appendix D.
+      Credential IDs match the CSV exported from the same set of files. Definitions are in Appendix
+      D.
     </Text>
   </ReportPage>
 );
@@ -562,6 +563,7 @@ const DefinitionsPage = ({ data }: { data: ReportData }) => (
       lines={[
         "Finding: one secret at one location (repository, file and line). Rescans of the same location count once.",
         "Credential: one secret wherever it appears, so counts of credentials can be lower than counts of findings.",
+        "Credential IDs (C-0001) are valid only within this report. Another scan or set of files numbers them again.",
         "TruffleHog's verification is shown as of the newest uploaded scan. Verified means the provider accepted the secret at scan time, not necessarily today.",
         "Secrets are masked when a file is loaded. This report contains no secret values or parts of them.",
       ]}

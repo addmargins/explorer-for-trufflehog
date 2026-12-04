@@ -32,7 +32,6 @@ const toCsv = (header: ReadonlyArray<string>, rows: ReadonlyArray<ReadonlyArray<
 type Column<T> = [header: string, value: (row: T) => string];
 
 const findingColumns: Array<Column<Finding>> = [
-  ["finding_key", (finding) => finding.latest.locationKey],
   ["credential_id", (finding) => finding.credentialId],
   ["trufflehog_verification", (finding) => finding.verification],
   ["was_verified", (finding) => String(finding.wasVerified)],
@@ -99,7 +98,7 @@ const credentialColumns: Array<Column<Array<Finding>>> = [
   ["repository_count", (group) => String(repositoriesOf(group).size)],
   [
     "location_count",
-    (group) => String(new Set(group.map((finding) => finding.latest.locationKey)).size),
+    (group) => String(new Set(group.map((finding) => finding.latest.placeKey)).size),
   ],
   ["locations", (group) => list(group.map(place))],
   ["users", (group) => list(group.flatMap((finding) => finding.users))],
@@ -116,7 +115,6 @@ const credentialColumns: Array<Column<Array<Finding>>> = [
   ],
   ["latest_timestamp", (group) => isoOrEmpty(bounds(group.map((finding) => finding.lastSeen))[1])],
   ["links", (group) => list(group.map((finding) => finding.link))],
-  ["finding_keys", (group) => list(group.map((finding) => finding.latest.locationKey))],
   ["rotation_guide", ([first]) => (first ? rotationGuide(first) : "")],
 ];
 

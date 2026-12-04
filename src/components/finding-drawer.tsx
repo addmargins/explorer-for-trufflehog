@@ -53,7 +53,7 @@ const badge = (finding: Finding) => (
 const credential = (finding: Finding) => (
   <span
     className="mono"
-    title="Numbered on this page load: Verified first, then Unknown, then by repository count. The CSV and PDF exported now use the same ID."
+    title="Numbered for the files loaded now: Verified first, then Unknown, then by repository count. Valid only within this report; the CSV and PDF exported now use the same ID."
   >
     {finding.credentialId}
     {finding.weakCredential ? " (grouped by Redacted only)" : ""}
@@ -299,7 +299,10 @@ export const FindingDrawer = ({
             {finding.detector}
           </h2>
           {badge(finding)}
-          <span className="mono muted" title="Credential ID, as in the CSV and PDF exported now">
+          <span
+            className="mono muted"
+            title="Credential ID, as in the CSV and PDF exported now. Valid only within this report."
+          >
             {finding.credentialId}
           </span>
           <span className="spacer" />

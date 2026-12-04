@@ -644,12 +644,10 @@ describe("export", () => {
     expect(csvCell('a;"=1+1')).toBe(`"a;'""=1+1"`);
   });
 
-  it("marks CSV as UTF-8, keeps finding keys per line and counts file lines", () => {
+  it("marks CSV as UTF-8 and counts file lines", () => {
     const file = upload(`${logLine}\n${line(gitResult)}\n${line(gitResult)}`);
     const lines = groupFindings(buildOccurrences([file]), true);
-    const [finding] = findingsOf(file);
-    expect(toCsvExport(lines).startsWith("\uFEFFfinding_key,")).toBe(true);
-    expect(toCsvExport(lines)).toContain(finding?.latest.locationKey);
+    expect(toCsvExport(lines).startsWith("\uFEFFcredential_id,")).toBe(true);
     expect(lines.map((item) => item.latest.fileLine)).toEqual([2, 3]);
   });
 
@@ -661,12 +659,12 @@ describe("export", () => {
       new Map(rows.map((finding) => [finding.credentialKey, finding.credentialId]));
     expect(idsOf(lines)).toEqual(idsOf(findings));
     expect(new Set(idsOf(findings).values()).size).toBe(idsOf(findings).size);
-    expect(findings.find((finding) => finding.credentialId === "C-001")?.verification).toBe(
+    expect(findings.find((finding) => finding.credentialId === "C-0001")?.verification).toBe(
       "verified",
     );
-    const hits = applyFilters(findings, { ...emptyFilters, query: "credential:c-001" }, 0);
+    const hits = applyFilters(findings, { ...emptyFilters, query: "credential:c-0001" }, 0);
     expect(hits.length).toBeGreaterThan(0);
-    expect(hits.every((finding) => finding.credentialId === "C-001")).toBe(true);
+    expect(hits.every((finding) => finding.credentialId === "C-0001")).toBe(true);
   });
 
   it("exports one row per credential with every place", () => {
@@ -686,9 +684,9 @@ describe("export", () => {
       const [header, row, extra] = csv.slice(1).split("\r\n");
       expect(header?.startsWith("credential_id,detector,")).toBe(true);
       expect(header).toContain(",organizations,");
-      expect(header?.endsWith(",links,finding_keys,rotation_guide")).toBe(true);
+      expect(header?.endsWith(",links,rotation_guide")).toBe(true);
       expect(extra).toBeUndefined();
-      expect(row).toContain("C-001,AWS,");
+      expect(row).toContain("C-0001,AWS,");
       expect(row).toContain(",1,2,");
       expect(row).toContain(
         "payments config/.env:4\ngithub.com/example-org/payments deploy/.env:4",
@@ -719,13 +717,6 @@ describe("export", () => {
       "https://howtorotate.com/docs/tutorials/aws/",
     );
     expect(rotationGuide(findingsOf(upload(line(gitResult)))[0])).toBe("");
-  });
-
-  it("keys exported rows by place, not by secret", () => {
-    const [one] = findingsOf(upload(line(gitResult)));
-    const [other] = findingsOf(upload(line({ ...gitResult, Raw: "x", RawV2: "y" })));
-    expect(one?.latest.locationKey).toBe(other?.latest.locationKey);
-    expect(one?.key).not.toBe(other?.key);
   });
 
   it("hashes with SHA-256", () => {

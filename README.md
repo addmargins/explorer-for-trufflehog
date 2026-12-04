@@ -26,9 +26,9 @@ Drop the files on the page. To try it first, click **Load sample data** on the f
 ## Share
 
 - **Credentials CSV:** one row per credential with every location it appears in, its organizations, users, commits, sources and TruffleHog's `rotation_guide` when given.
-- **Findings CSV:** one row per finding, or per uploaded line, with every field of the record (masked). Track tickets by `finding_key`; it is built from detector and location, so it is the same in every export.
+- **Findings CSV:** one row per finding, or per uploaded line, with every field of the record (masked).
 - Both follow the current filters, or only the selected rows. The Credentials CSV still lists every location of each picked credential.
-- **Credential IDs** (`C-001`: Verified first, then Unknown, then by repository count) match across the table, CSV and PDF from one page load. Search with `credential:C-001`. They change when the page reloads.
+- **Credential IDs** (`C-0001`: Verified first, then Unknown, then by repository count) match across the table, CSV and PDF exported from one set of loaded files. Search with `credential:C-0001`. They are valid only within that set: another scan or file set numbers them again.
 - **PDF report:** a one-page summary, then appendices: findings, patterns, each organization and definitions. **No secrets, links or commit hashes.** Search terms on non-built-in fields print as "(hidden term)".
 - **PDF fonts:** Latin, Vietnamese, Greek, Cyrillic, common Hangul, Han and kana. Anything else prints as `[U+XXXX]`.
 
@@ -43,7 +43,7 @@ Drop the files on the page. To try it first, click **Load sample data** on the f
 
 - **Masked on upload.** `Raw`, `RawV2`, `Redacted`, `SecretParts` keep at most 6 leading characters. URL passwords, `password=` / `token:` pairs and secret-like `ExtraData` are masked everywhere. Links lose credentials and token parameters.
 - **No network.** The build's Content-Security-Policy blocks every request. No analytics, error reporting, external scripts or fonts.
-- **Exports cannot confirm a guessed secret.** `finding_key` and `credential_id` hold no secret or hash of one.
+- **Exports cannot confirm a guessed secret.** `credential_id` holds no secret or hash of one.
 - **CSV is spreadsheet-safe.** Formula starts (`=` `+` `-` `@`, also after `;` or a tab) get a leading `'`. UTF-8 with BOM.
 
 ## Develop

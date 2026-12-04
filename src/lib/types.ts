@@ -73,8 +73,8 @@ export interface Occurrence {
   fields: Record<string, string>;
   searchText: string;
 
-  findingKey: string;
-  locationKey: string;
+  groupKey: string;
+  placeKey: string;
   credentialKey: string;
   weakCredential: boolean;
 }
