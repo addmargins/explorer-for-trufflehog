@@ -77,6 +77,12 @@ const exportCsv = (
 const focusMain = () =>
   requestAnimationFrame(() => document.querySelector<HTMLElement>("#main")?.focus());
 
+// Overview controls unmount on the switch to Findings; focus the tab instead of <body>.
+const focusCurrentTab = () =>
+  requestAnimationFrame(() =>
+    document.querySelector<HTMLElement>(".tabs [aria-current='page']")?.focus(),
+  );
+
 const quote = (value: string) => `"${value.replaceAll(/["\\]/g, String.raw`\$&`)}"`;
 
 export default function App() {
@@ -245,7 +251,7 @@ export default function App() {
 
   return (
     <div className={`app ${dragging ? "dragging" : ""}`}>
-      {/* Behind the open drawer (a modal dialog), like <main>. No box, so the bar stays sticky. */}
+      {/* Inert behind the modal drawer; display: contents keeps the bar sticky. */}
       <div inert={open !== null} style={{ display: "contents" }}>
         {state.files.length > 0 ? (
           <a className="skip-link" href="#main">
@@ -300,18 +306,12 @@ export default function App() {
               onTile={(next) => {
                 setFilters(next);
                 setTab("findings");
-                // The tile unmounts with the Overview and would drop focus to the page.
-                requestAnimationFrame(() =>
-                  document.querySelector<HTMLElement>(".tabs [aria-current='page']")?.focus(),
-                );
+                focusCurrentTab();
               }}
               onToggle={(key, value) => dispatch({ key, type: "toggleValue", value })}
               onViewFindings={() => {
                 setTab("findings");
-                // Same as onTile: the button unmounts with the Overview.
-                requestAnimationFrame(() =>
-                  document.querySelector<HTMLElement>(".tabs [aria-current='page']")?.focus(),
-                );
+                focusCurrentTab();
               }}
               spread={spread}
             />
@@ -369,7 +369,6 @@ export default function App() {
               onClick={(event) => {
                 const toasts = event.currentTarget.closest(".toasts");
                 setToasts((current) => current.filter((item) => item.id !== toast.id));
-                // Only rescue focus the removal dropped; a mouse user's focus elsewhere stays.
                 setTimeout(() => {
                   if (document.activeElement === document.body) {
                     (

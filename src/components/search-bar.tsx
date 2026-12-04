@@ -139,7 +139,6 @@ export const SearchBar = ({
       <div
         className="search-input"
         onMouseDown={(event) => {
-          // The prompt and error text look like part of the field, so a press there focuses it.
           const target = event.target as Element;
           if (!target.closest("input, button, .popover")) {
             event.preventDefault();

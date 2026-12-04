@@ -166,16 +166,13 @@ export const FindingDrawer = ({
   const [showJson, setShowJson] = useState(false);
   const heading = useRef<HTMLHeadingElement>(null);
   const drawer = useRef<HTMLElement>(null);
-  // Read once, in the first render: a mount effect runs twice under StrictMode, and the second
-  // run would see the drawer heading as the focused element.
+  // Read in the first render: under StrictMode the mount effect's second run sees the heading.
   const [focusedBeforeOpen] = useState(() => document.activeElement as HTMLElement | null);
-  // The table row of the finding shown now (it gets the "active" class), for focus on close.
   const activeRow = useRef<HTMLElement | null>(null);
 
   useEffect(() => {
     heading.current?.focus();
     return () => {
-      // Back to the row of the finding last shown, else to what opened the drawer, else <main>.
       const target = [activeRow.current, focusedBeforeOpen].find(
         (element) => element?.isConnected && element !== document.body,
       );
@@ -183,19 +180,19 @@ export const FindingDrawer = ({
     };
   }, [focusedBeforeOpen]);
 
-  // Keep focus in the drawer: a click on the page behind it would drop focus to <body>, from
-  // where Tab leaves the dialog.
+  // A click behind the drawer drops focus to <body>, from where Tab would leave the dialog.
   useEffect(() => {
     const backInside = () => heading.current?.focus({ preventScroll: true });
     const onFocusOut = (event: FocusEvent) => {
-      if (event.relatedTarget === null) {
-        setTimeout(() => {
-          const active = document.activeElement;
-          if (heading.current?.isConnected && (active === null || active === document.body)) {
-            backInside();
-          }
-        });
+      if (event.relatedTarget !== null) {
+        return;
       }
+      setTimeout(() => {
+        const active = document.activeElement;
+        if (heading.current?.isConnected && (active === null || active === document.body)) {
+          backInside();
+        }
+      });
     };
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Tab" && !drawer.current?.contains(document.activeElement)) {
@@ -211,17 +208,16 @@ export const FindingDrawer = ({
     };
   }, []);
 
-  // On j/k, Previous/Next or a related link, move focus to the heading so screen readers
-  // announce the finding switched to, and focus is not lost with a removed link.
-  const firstKey = useRef(finding.key);
+  // On switching finding, refocus the heading so screen readers announce it. Focus on
+  // Previous/Next stays, so they can be pressed again.
+  const initialKey = useRef<string | null>(finding.key);
   useEffect(() => {
     activeRow.current = document.querySelector<HTMLElement>(".findings-table tr.active");
-    if (finding.key === firstKey.current) {
+    if (finding.key === initialKey.current) {
       return;
     }
-    firstKey.current = "";
+    initialKey.current = null;
     const active = document.activeElement;
-    // Leave focus on Previous/Next, so they can be pressed again.
     if (
       active === null ||
       active === document.body ||
@@ -274,7 +270,7 @@ export const FindingDrawer = ({
         ) {
           event.preventDefault();
           last?.focus();
-        } else if (!event.shiftKey && document.activeElement === last) {
+        } else if (!event.shiftKey && active === last) {
           event.preventDefault();
           first?.focus();
         }

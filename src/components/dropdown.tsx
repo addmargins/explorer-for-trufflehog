@@ -19,7 +19,7 @@ export const Popover = ({
   const trigger = useRef<HTMLButtonElement>(null);
   const panel = useRef<HTMLDivElement>(null);
   const wasOpen = useRef(false);
-  // False when focus or a click already went elsewhere: pulling it back would undo the user's move.
+  // False when the user already moved focus or clicked elsewhere.
   const [restoreFocus, setRestoreFocus] = useState(true);
   const close = useCallback((restore: boolean) => {
     setRestoreFocus(restore);
@@ -110,8 +110,7 @@ export const Popover = ({
         {button}
       </button>
       {open ? (
-        // Focusable so a press on its text keeps focus inside instead of moving it to <main>,
-        // whose blur would close the panel before the click lands.
+        // Focusable so pressing its text doesn't blur the popover and close it before the click.
         <div className={`popover-panel align-${align}`} ref={panel} tabIndex={-1}>
           {children(() => close(true))}
         </div>
@@ -183,7 +182,7 @@ export const MultiSelect = ({
               className="link-button"
               disabled={selected.length === 0}
               onClick={() => {
-                // The button disables itself; keep focus in the open panel.
+                // Clear disables itself, which would drop focus.
                 searchInput.current?.focus();
                 onClear();
               }}

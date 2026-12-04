@@ -237,7 +237,7 @@ export const SampleBanner = ({
       action="Remove sample"
       onAction={() => {
         samples.forEach((file) => onRemove(file.id));
-        // The banner unmounts; offer the next step: another sample, or the user's own scan.
+        // The banner unmounts.
         requestAnimationFrame(() =>
           (
             document.querySelector<HTMLElement>(".empty-actions > button:last-child") ??

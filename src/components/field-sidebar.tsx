@@ -99,8 +99,8 @@ export const FieldSidebar = ({
   const needle = search.trim().toLowerCase();
   const visible = stats.filter((stat) => needle === "" || stat.path.toLowerCase().includes(needle));
   const searchRef = useRef<HTMLInputElement>(null);
-  // A value filter re-renders the list (deferred, so later than the click) and can remove the
-  // clicked button, or every field: move focus to the nearest button left, else the search box.
+  // A filter click can remove the clicked button once the list re-renders; refocus the nearest
+  // button left, else the search box.
   const refocus = useRef<{ buttons: Array<HTMLButtonElement>; index: number } | null>(null);
   useEffect(() => {
     const pending = refocus.current;
