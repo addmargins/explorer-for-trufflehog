@@ -375,7 +375,7 @@ export const FindingDrawer = ({
           </section>
         )}
         <section className="drawer-section">
-          <h3>Occurrences ({finding.occurrences.length})</h3>
+          <h3>Results ({finding.occurrences.length})</h3>
           <table className="mini-table">
             <thead>
               <tr>

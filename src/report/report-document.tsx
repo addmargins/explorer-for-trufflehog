@@ -9,11 +9,18 @@ import {
 } from "@react-pdf/renderer";
 import type { ReactElement, ReactNode } from "react";
 import { verificationLabels } from "../lib/enums.ts";
+import type { BucketCounts } from "../lib/summary.ts";
 import type { VerificationStatus } from "../lib/types.ts";
 import cjk from "./fonts/report-cjk.woff2?inline";
 import bold from "./fonts/report-sans-bold.woff2?inline";
 import regular from "./fonts/report-sans-regular.woff2?inline";
-import type { ReportCredential, ReportData, ReportRow, ReportSection } from "./report-data.ts";
+import {
+  plural,
+  type ReportCredential,
+  type ReportData,
+  type ReportRow,
+  type ReportSection,
+} from "./report-data.ts";
 
 // SIL OFL 1.1 subsets from scripts/build-pdf-fonts.py. Data URLs, because the CSP blocks every
 // network request.
@@ -87,6 +94,7 @@ const styles = StyleSheet.create({
     paddingTop: 40,
   },
   kpi: { borderColor: rule, borderTopWidth: 3, borderWidth: 0.5, flex: 1, padding: 8 },
+  kpiDetail: { marginTop: 2, minHeight: 21 },
   kpiValue: { fontSize: 22, fontWeight: 700, lineHeight: 1.2, marginTop: 4 },
   mono: { fontFamily: "Courier" },
   row: { alignItems: "center", flexDirection: "row" },
@@ -262,31 +270,29 @@ const BarList = ({ items, more }: { items: Array<[string, number]>; more?: strin
   );
 };
 
+const countsDetail = ({ credentials, findings }: BucketCounts) =>
+  `${credentials === 1 ? "credential" : "credentials"} (${plural(findings, "finding")})`;
+
 const Kpis = ({ data }: { data: ReportData }) => {
-  const { credentials, hasVerification } = data;
-  const verdict = (value: number, detail: string) =>
-    hasVerification ? [number(value), detail] : ["—", "no verification results in these files"];
+  const { counts, hasVerification } = data;
+  const verdict = (bucket: BucketCounts) =>
+    hasVerification
+      ? [number(bucket.credentials), countsDetail(bucket)]
+      : [
+          "—",
+          counts.total.findings === 0
+            ? "no findings in this report"
+            : "no verification results in these files",
+        ];
   const kpis = [
-    [
-      "Verified",
-      printColors.verified,
-      ...verdict(credentials.verified, "credentials TruffleHog Verified"),
-    ],
-    [
-      "Unknown",
-      printColors.unknown,
-      ...verdict(credentials.unknown, "verification failed with an error"),
-    ],
-    [
-      "Verified in 2+ repositories",
-      "#7a4b9a",
-      ...verdict(credentials.spreadVerified, "Verified credentials in 2 or more repositories"),
-    ],
+    ["Verified", printColors.verified, ...verdict(counts.verified)],
+    ["Unknown", printColors.unknown, ...verdict(counts.unknown)],
+    ["Verified in 2+ repositories", "#7a4b9a", ...verdict(counts.spreadVerified)],
     [
       "Credentials",
       "#1f6fb2",
-      number(credentials.total),
-      `distinct secrets in ${number(data.totals.total)} findings`,
+      number(counts.total.credentials),
+      `in ${plural(counts.total.findings, "finding")}`,
     ],
   ];
   return (
@@ -295,7 +301,7 @@ const Kpis = ({ data }: { data: ReportData }) => {
         <View key={label} style={[styles.kpi, { borderTopColor: color }]}>
           <Text style={[styles.small, styles.bold, { textTransform: "uppercase" }]}>{label}</Text>
           <Text style={styles.kpiValue}>{value}</Text>
-          <Text style={[styles.small, { marginTop: 2 }]}>{detail}</Text>
+          <Text style={[styles.small, styles.kpiDetail]}>{detail}</Text>
         </View>
       ))}
     </View>
@@ -399,8 +405,8 @@ const SummaryPage = ({ data }: { data: ReportData }) => (
 
 const riskColumns = (first: string): Array<Column<ReportRow>> => [
   [first, "30%", (row) => <Label bold row={row} />],
-  ["Verified", "10%", (row) => <Verified row={row} />, "right"],
-  ["Unknown", "10%", (row) => number(row.totals.unknown), "right"],
+  ["Verified findings", "10%", (row) => <Verified row={row} />, "right"],
+  ["Unknown findings", "10%", (row) => number(row.totals.unknown), "right"],
   ["Unverified", "10%", (row) => number(row.totals.unverified), "right"],
   ["Findings", "10%", (row) => number(row.totals.total), "right"],
   ["Top detectors", "18%", (row) => row.detectors.join(", ")],

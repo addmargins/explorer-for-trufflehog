@@ -27,7 +27,7 @@ Drop the files on the page. To try it first, click **Load sample data** on the f
 ## Share
 
 - **Credentials CSV:** one row per credential with every location it appears in, its organizations, users, commits, sources and TruffleHog's `rotation_guide` when given.
-- **Findings CSV:** one row per finding, or per uploaded line, with every field of the record (masked).
+- **Findings CSV:** one row per finding, or per TruffleHog result (one JSON line), with every field of the record (masked).
 - Both follow the current filters, or only the selected rows. The Credentials CSV still lists every location of each picked credential.
 - **Credential IDs** (`C-0001`: Verified first, then Unknown, then by repository count) match across the table, CSV and PDF exported from one set of loaded files. Search with `credential:C-0001`. They are valid only within that set: another scan or file set numbers them again.
 - **PDF report:** a one-page summary, then appendices: findings, patterns, each organization and definitions. **No secrets, links or commit hashes.** Search terms on non-built-in fields print as "(hidden term)".
@@ -37,7 +37,7 @@ Drop the files on the page. To try it first, click **Load sample data** on the f
 
 - **Finding:** one secret at one location (repository, file, line). Rescans count once.
 - **Credential:** one secret per detector, wherever it appears.
-- **Verified / Unknown / Unverified:** TruffleHog's result. Unknown means `VerificationError` is set.
+- **Verified / Unknown / Unverified:** TruffleHog's verification outcome. Unknown means `VerificationError` is set.
 - **Not checked:** a file you mark as scanned with `--no-verification` (in **Files**, or from the banner shown when no result in a file is Verified or has a `VerificationError`). TruffleHog writes `Verified: false` either way, so the page cannot tell on its own. It never hides an earlier result.
 
 ## Secret handling

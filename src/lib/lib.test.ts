@@ -19,7 +19,14 @@ import { parseTruffleHogText } from "./parse.ts";
 import { compileQuery, quoteUnparsableWords } from "./query.ts";
 import { maskSecret, stripCredentialsFromText } from "./sanitize.ts";
 import { createSampleFile } from "./sample.ts";
-import { orgLabel, repositoriesOf, timelineOf } from "./summary.ts";
+import {
+  bucketCounts,
+  credentialSpread,
+  kpiCounts,
+  orgLabel,
+  repositoriesOf,
+  timelineOf,
+} from "./summary.ts";
 import { emptyFilters, type Filters, type UploadedFile } from "./types.ts";
 
 const secret = "Zq7vN2pL9xR4tY6uW8sK3mB5";
@@ -738,7 +745,7 @@ describe("export", () => {
     expect(csv).toContain(",'-----B••••••••,");
     const short = toCsvExport(findingsOf(upload(line({ ...pem, Raw: "-----BEGIN KEY-----" }))));
     expect(short).toContain(",'----••••••••,");
-    expect(header).toContain(",occurrences,sources,uploaded_files,link,rotation_guide,");
+    expect(header).toContain(",result_count,sources,uploaded_files,link,rotation_guide,");
     const guideOf = (rotation_guide: string) =>
       rotationGuide(findingsOf(upload(line({ ...gitResult, ExtraData: { rotation_guide } })))[0]);
     expect(guideOf("https://evil.example/")).toBe("");
@@ -786,6 +793,50 @@ describe("sample data", () => {
     expect(result.records.length).toBeGreaterThan(60);
     expect(result.errors).toEqual([]);
     expect(result.skipped).toBe(1);
+  });
+});
+
+describe("KPI counts", () => {
+  const otherRepository = {
+    ...gitResult,
+    SourceMetadata: {
+      Data: {
+        Git: {
+          ...gitResult.SourceMetadata.Data.Git,
+          repository: "https://github.com/example-org/billing.git",
+        },
+      },
+    },
+  };
+  const findings = findingsOf(
+    upload([gitResult, otherRepository, githubResult].map(line).join("\n")),
+  );
+
+  it("counts findings and distinct credentials that match", () => {
+    expect(bucketCounts(findings)).toEqual({ credentials: 2, findings: 3 });
+    expect(bucketCounts(findings, (finding) => finding.verification === "unknown")).toEqual({
+      credentials: 1,
+      findings: 1,
+    });
+    expect(bucketCounts([], () => true)).toEqual({ credentials: 0, findings: 0 });
+  });
+
+  it("measures repository spread on the base it is given", () => {
+    const paymentsOnly = findings.filter((finding) => finding.repository.endsWith("payments"));
+    expect(kpiCounts(findings, credentialSpread(findings))).toEqual({
+      spreadVerified: { credentials: 1, findings: 2 },
+      total: { credentials: 2, findings: 3 },
+      unknown: { credentials: 1, findings: 1 },
+      verified: { credentials: 1, findings: 2 },
+    });
+    expect(kpiCounts(paymentsOnly, credentialSpread(findings)).spreadVerified).toEqual({
+      credentials: 1,
+      findings: 1,
+    });
+    expect(kpiCounts(paymentsOnly, credentialSpread(paymentsOnly)).spreadVerified).toEqual({
+      credentials: 0,
+      findings: 0,
+    });
   });
 });
 

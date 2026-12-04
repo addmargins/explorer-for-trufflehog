@@ -1038,7 +1038,7 @@ small,
 .data-table .col-total,
 .data-table .col-children,
 .data-table .col-spread,
-.data-table .col-occurrences {
+.data-table .col-results {
   text-align: right;
   font-variant-numeric: tabular-nums;
 }

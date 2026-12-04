@@ -1,5 +1,6 @@
 import { useState } from "react";
 import type { TimelineBucket } from "../lib/summary.ts";
+import { verificationLabels } from "../lib/enums.ts";
 import { formatDay, formatNumber, statusColors, verificationOrder } from "./common.tsx";
 
 export interface Slice {
@@ -175,7 +176,7 @@ export const Timeline = ({
         </span>
         <span className="timeline-hover">
           {hover
-            ? `${bucketLabel(hover, unit)}: ${order.map((status) => `${hover.counts[status]} ${status}`).join(", ")}`
+            ? `${bucketLabel(hover, unit)}: ${order.map((status) => `${hover.counts[status]} ${verificationLabels[status]}`).join(", ")}`
             : "Click a column, or use Commit / event time, to filter to its dates"}
         </span>
       </div>

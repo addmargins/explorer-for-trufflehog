@@ -4,7 +4,16 @@ import { bounds } from "../lib/collections.ts";
 import { activeFilterCount } from "../lib/filters.ts";
 import { verificationRank } from "../lib/normalize.ts";
 import { compileQuery, expressionText, fieldAliases } from "../lib/query.ts";
-import { countValues, hierarchyRows, orgLabel, repositoriesOf, totalsOf } from "../lib/summary.ts";
+import {
+  type BucketCounts,
+  countValues,
+  hierarchyRows,
+  kpiCounts,
+  orgLabel,
+  repositoriesOf,
+  type RepositorySpread,
+  totalsOf,
+} from "../lib/summary.ts";
 import type {
   DatePreset,
   Filters,
@@ -22,7 +31,7 @@ export type ReportData = ReturnType<typeof buildReportData>;
 
 const newest = (a: Finding, b: Finding) => (b.lastSeen ?? 0) - (a.lastSeen ?? 0);
 
-const credentialsOf = (findings: ReadonlyArray<Finding>) =>
+const credentialsOf = (findings: ReadonlyArray<Finding>, spread: RepositorySpread) =>
   [...Map.groupBy(findings, (finding) => finding.credentialKey).values()].map((group) => {
     const latest = group.toSorted(newest)[0] ?? group[0];
     return {
@@ -34,7 +43,8 @@ const credentialsOf = (findings: ReadonlyArray<Finding>) =>
       line: latest.line,
       locations: group.length,
       org: orgLabel(latest),
-      repositories: repositoriesOf(group).size,
+      repositories:
+        spread.get(latest.credentialKey)?.repositories.size ?? repositoriesOf(group).size,
       repository: latest.repository,
       verification: group
         .map((finding) => finding.verification)
@@ -49,8 +59,6 @@ const byUrgency = (a: ReportCredential, b: ReportCredential) =>
   b.repositories - a.repositories ||
   b.locations - a.locations ||
   a.id.localeCompare(b.id, "en", { numeric: true });
-
-const verified = (credential: ReportCredential) => credential.verification === "verified";
 
 const urgentOf = (credentials: Array<ReportCredential>, hasVerification: boolean) =>
   (hasVerification
@@ -175,14 +183,26 @@ const top = <T>(items: ReadonlyArray<T>, count: number): [Array<T>, number] => [
 
 const number = (count: number) => count.toLocaleString("en-US");
 
-const plural = (count: number, one: string) => `${number(count)} ${count === 1 ? one : `${one}s`}`;
+export const plural = (count: number, one: string) =>
+  `${number(count)} ${count === 1 ? one : `${one}s`}`;
+
+const pluralCounts = ({ credentials, findings }: BucketCounts) =>
+  `${plural(credentials, "credential")} (${plural(findings, "finding")})`;
 
 const joinAnd = (items: ReadonlyArray<string>) =>
   items.length < 2 ? items.join("") : `${items.slice(0, -1).join(", ")} and ${items.at(-1)}`;
 
-const sectionOf = (findings: ReadonlyArray<Finding>, org: string, hasVerification: boolean) => {
+const sectionOf = (
+  findings: ReadonlyArray<Finding>,
+  org: string,
+  hasVerification: boolean,
+  spread: RepositorySpread,
+) => {
   const [repositories, moreRepositories] = top(rowsOf(findings, "repository"), 10);
-  const [actions, moreActions] = top(urgentOf(credentialsOf(findings), hasVerification), 25);
+  const [actions, moreActions] = top(
+    urgentOf(credentialsOf(findings, spread), hasVerification),
+    25,
+  );
   return { actions, moreActions, moreRepositories, org, repositories, totals: totalsOf(findings) };
 };
 
@@ -217,13 +237,14 @@ export interface ReportInput {
   files: ReadonlyArray<UploadedFile>;
   filters: Filters;
   scope: string;
+  spread: RepositorySpread;
   now: number;
 }
 
 export const buildReportData = (input: ReportInput, drawable: DrawableCodePoints) => {
   const { findings } = input;
   const totals = totalsOf(findings);
-  const credentials = credentialsOf(findings);
+  const credentials = credentialsOf(findings, input.spread);
   const hasVerification = totals.verified + totals.unknown + totals.unverified > 0;
   const orgRows = rowsOf(findings, "org");
   const orgGroups = orgRows.map((row) => ({
@@ -234,12 +255,7 @@ export const buildReportData = (input: ReportInput, drawable: DrawableCodePoints
   const spread = credentials
     .filter((credential) => credential.repositories > 1)
     .toSorted(byUrgency);
-  const credentialTotals = {
-    spreadVerified: spread.filter(verified).length,
-    total: credentials.length,
-    unknown: credentials.filter((credential) => credential.verification === "unknown").length,
-    verified: credentials.filter(verified).length,
-  };
+  const counts = kpiCounts(findings, input.spread);
   const [orgs, moreOrgs] = top(orgRows, 10);
   const [repositories, moreRepositories] = top(rowsOf(findings, "repository"), 12);
   const [topRisks, moreRisks] = top(urgentOf(credentials, hasVerification), 5);
@@ -256,7 +272,7 @@ export const buildReportData = (input: ReportInput, drawable: DrawableCodePoints
       .slice(0, 3)
       .map(([label, count]) => `${label}: ${number(count)}`);
     takeaways.push(
-      `${plural(credentialTotals.verified, "credential")} of ${number(credentialTotals.total)} ${credentialTotals.verified === 1 ? "was" : "were"} Verified by TruffleHog${hotspots.length > 0 ? `. Most in ${joinAnd(hotspots)}` : ""}.`,
+      `${number(counts.verified.credentials)} of ${plural(counts.total.credentials, "credential")} ${counts.verified.credentials === 1 ? "was" : "were"} Verified by TruffleHog (${plural(counts.verified.findings, "finding")})${hotspots.length > 0 ? `. Most in ${joinAnd(hotspots)}` : ""}.`,
     );
     const [oldestVerified] = bounds(
       findings.filter((finding) => finding.verification === "verified").map((f) => f.firstSeen),
@@ -267,14 +283,14 @@ export const buildReportData = (input: ReportInput, drawable: DrawableCodePoints
         `The earliest timestamp of a Verified credential is ${new Date(oldestVerified).toISOString().slice(0, 10)}, ${plural(days, "day")} ago.`,
       );
     }
-    if (credentialTotals.unknown > 0) {
+    if (counts.unknown.credentials > 0) {
       takeaways.push(
-        `${plural(credentialTotals.unknown, "credential")} ${credentialTotals.unknown === 1 ? "is" : "are"} Unknown: verification failed with an error.`,
+        `${pluralCounts(counts.unknown)} ${counts.unknown.credentials === 1 ? "is" : "are"} Unknown: verification failed with an error.`,
       );
     }
-    if (credentialTotals.spreadVerified > 0) {
+    if (counts.spreadVerified.credentials > 0) {
       takeaways.push(
-        `Verified credentials in 2 or more repositories: ${number(credentialTotals.spreadVerified)}.`,
+        `Verified credentials in 2 or more repositories: ${number(counts.spreadVerified.credentials)} (${plural(counts.spreadVerified.findings, "finding")}).`,
       );
     }
     if (totals.not_checked > 0) {
@@ -283,11 +299,15 @@ export const buildReportData = (input: ReportInput, drawable: DrawableCodePoints
       );
     }
   } else {
-    takeaways.push("No finding in this report has a TruffleHog verification result.");
+    takeaways.push(
+      counts.total.findings === 0
+        ? "No findings match this report's scope and filters."
+        : "No finding in this report has a TruffleHog verification result.",
+    );
   }
   return printableDeep(
     {
-      credentials: credentialTotals,
+      counts,
       hasVerification,
       notCheckedFindings: totals.not_checked,
       definitions: (["verified", "unknown", "unverified", "not_checked"] as const).map(
@@ -312,7 +332,7 @@ export const buildReportData = (input: ReportInput, drawable: DrawableCodePoints
       scope: input.scope,
       sections: orgGroups
         .slice(0, 10)
-        .map((group) => sectionOf(group.findings, group.label, hasVerification)),
+        .map((group) => sectionOf(group.findings, group.label, hasVerification, input.spread)),
       sources: countValues(findings, (finding) => finding.sources).slice(0, 6),
       span: bounds(findings.flatMap((finding) => [finding.firstSeen, finding.lastSeen])),
       spread: spread.slice(0, 12),
