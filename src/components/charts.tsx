@@ -9,6 +9,32 @@ export interface Slice {
   color: string;
 }
 
+// A 0-count row would empty the page, so it is blocked unless already picked (to allow clearing).
+const pickProps = (
+  selected: ReadonlyArray<string>,
+  key: string,
+  count: number,
+  onPick: (key: string) => void,
+) => {
+  const picked = selected.includes(key);
+  const dimmed = !picked && selected.length > 0;
+  const blocked = !picked && count === 0;
+  const classes = [picked && "current", dimmed && "dim", count === 0 && "zero"];
+  let title = "Click to add to the filter";
+  if (picked) {
+    title = "Click to remove this filter";
+  } else if (blocked) {
+    title = "No findings with this value under the other filters";
+  }
+  return {
+    "aria-disabled": blocked || undefined,
+    "aria-pressed": picked,
+    className: classes.filter(Boolean).join(" "),
+    onClick: blocked ? undefined : () => onPick(key),
+    title,
+  };
+};
+
 export const Donut = ({
   onPick,
   selected,
@@ -19,6 +45,12 @@ export const Donut = ({
   onPick: (key: string) => void;
 }) => {
   const total = slices.reduce((sum, slice) => sum + slice.value, 0);
+  const picking = selected.length > 0;
+  const shown = picking
+    ? slices
+        .filter((slice) => selected.includes(slice.key))
+        .reduce((sum, slice) => sum + slice.value, 0)
+    : total;
   const radius = 42;
   const circumference = 2 * Math.PI * radius;
   const lengths = slices.map((slice) => (total === 0 ? 0 : (slice.value / total) * circumference));
@@ -34,7 +66,7 @@ export const Donut = ({
           const dash = `${length} ${circumference - length}`;
           return (
             <circle
-              className={`donut-slice ${selected.length > 0 && !selected.includes(slice.key) ? "dim" : ""}`}
+              className={`donut-slice ${picking && !selected.includes(slice.key) ? "dim" : ""}`}
               cx="55"
               cy="55"
               key={slice.key}
@@ -47,21 +79,19 @@ export const Donut = ({
           );
         })}
         <text className="donut-total" x="55" y="53">
-          {formatNumber(total)}
+          {formatNumber(shown)}
         </text>
         <text className="donut-caption" x="55" y="68">
-          findings
+          {picking ? "selected" : "findings"}
         </text>
       </svg>
       <ul className="legend">
         {slices.map((slice) => (
           <li key={slice.key}>
-            <button
-              aria-pressed={selected.includes(slice.key)}
-              className={selected.includes(slice.key) ? "current" : ""}
-              onClick={() => onPick(slice.key)}
-              type="button"
-            >
+            <button {...pickProps(selected, slice.key, slice.value, onPick)} type="button">
+              <span aria-hidden="true" className="check">
+                ✓
+              </span>
               <span className="swatch" style={{ background: slice.color }} />
               <span className="legend-label">{slice.label}</span>
               <span className="legend-value">{formatNumber(slice.value)}</span>
@@ -92,14 +122,13 @@ export const BarList = ({
     <ul className="barlist">
       {items.map(([value, count]) => (
         <li key={value}>
-          <button
-            aria-pressed={selected.includes(value)}
-            className={selected.includes(value) ? "current" : ""}
-            onClick={() => onPick(value)}
-            title={value}
-            type="button"
-          >
-            <span className="bar-label">{value || "(empty)"}</span>
+          <button {...pickProps(selected, value, count, onPick)} type="button">
+            <span aria-hidden="true" className="check">
+              ✓
+            </span>
+            <span className="bar-label" title={value}>
+              {value || "(empty)"}
+            </span>
             <span className="bar-track">
               <span className="bar-fill" style={{ width: `${(count / max) * 100}%` }} />
             </span>

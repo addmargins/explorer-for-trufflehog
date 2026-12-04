@@ -19,7 +19,7 @@ import { compileQuery } from "./query.ts";
 import { maskSecret, stripUrlCredentials } from "./sanitize.ts";
 import { createSampleFile } from "./sample.ts";
 import { orgLabel, repositoriesOf, timelineOf } from "./summary.ts";
-import { emptyFilters, type UploadedFile } from "./types.ts";
+import { emptyFilters, type Filters, type UploadedFile } from "./types.ts";
 
 // Invented values in the shape `trufflehog git|github ... --json` prints.
 const secret = "Zq7vN2pL9xR4tY6uW8sK3mB5";
@@ -520,6 +520,18 @@ describe("search and filters", () => {
     const verified = findings.filter((item) => item.verification === "verified");
     expect(applyFilters(findings, { ...emptyFilters, verification: ["verified"] }, 0)).toHaveLength(
       verified.length,
+    );
+  });
+
+  it("ignores only the skipped field when counting a facet", () => {
+    const detectors = [...new Set(findings.map((item) => item.detector))];
+    const picked = { ...emptyFilters, detectors: ["URI"] };
+    expect(applyFilters(findings, picked, 0).map((item) => item.detector)).toEqual(["URI"]);
+    const facet = applyFilters(findings, picked, 0, { skipFacet: "detectors" });
+    expect(new Set(facet.map((item) => item.detector))).toEqual(new Set(detectors));
+    const verified: Filters = { ...picked, verification: ["verified"] };
+    expect(applyFilters(findings, verified, 0, { skipFacet: "detectors" })).toEqual(
+      applyFilters(findings, { ...emptyFilters, verification: ["verified"] }, 0),
     );
   });
 

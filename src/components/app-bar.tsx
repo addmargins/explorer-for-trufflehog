@@ -259,8 +259,9 @@ export const NotCheckedBanner = ({
           ? `No result in ${unsure[0]?.name ?? "this file"} is Verified or has a VerificationError.`
           : `No result in ${unsure.length} files is Verified or has a VerificationError.`}
       </strong>{" "}
-      If the scan ran with <code>--no-verification</code>, mark it so its results show as{" "}
-      <em>Not checked</em> instead of Unverified.
+      So <em>Verified 0</em> here does not mean no live secrets. If the scan ran with{" "}
+      <code>--no-verification</code>, mark it so its results show as <em>Not checked</em> instead of
+      Unverified.
     </Banner>
   );
 };
