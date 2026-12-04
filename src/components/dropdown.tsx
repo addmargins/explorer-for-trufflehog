@@ -8,7 +8,6 @@ export const Popover = ({
   label,
 }: {
   button: ReactNode;
-  /** Only for icon-only buttons: visible text is already the accessible name. */
   label?: string;
   children: (close: () => void) => ReactNode;
   align?: "left" | "right";
@@ -19,14 +18,12 @@ export const Popover = ({
   const trigger = useRef<HTMLButtonElement>(null);
   const panel = useRef<HTMLDivElement>(null);
   const wasOpen = useRef(false);
-  // False when the user already moved focus or clicked elsewhere.
   const [restoreFocus, setRestoreFocus] = useState(true);
   const close = useCallback((restore: boolean) => {
     setRestoreFocus(restore);
     setOpen(false);
   }, []);
 
-  // Esc or a choice would otherwise drop focus to the page.
   useEffect(() => {
     const focused = document.activeElement;
     if (
@@ -53,7 +50,6 @@ export const Popover = ({
       const { left, right, top, width } = element.getBoundingClientRect();
       const gutter = 8;
       const minPanelHeight = 200;
-      // Scroll inside the panel, not past the window.
       element.style.maxHeight = `${Math.max(minPanelHeight, window.innerHeight - top - gutter)}px`;
       const shift = left < gutter ? gutter - left : Math.min(0, window.innerWidth - gutter - right);
       // Fix the width first: a moved absolute box would otherwise grow into the space it gains.

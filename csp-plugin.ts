@@ -8,7 +8,6 @@ const scriptPattern = /<script\b[^>]*>([\s\S]*?)<\/script>/g;
 const hashOf = (source: string) =>
   `'sha256-${createHash("sha256").update(source, "utf8").digest("base64")}'`;
 
-/** CSP for the single-file build: only the inlined scripts (by hash) run, and the page loads or sends nothing. */
 export const contentSecurityPolicy = (): Plugin => ({
   apply: "build",
   enforce: "post",

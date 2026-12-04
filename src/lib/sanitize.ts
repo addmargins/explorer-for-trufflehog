@@ -3,9 +3,6 @@ import { isJsonObject } from "./json.ts";
 import type { TruffleHogFinding } from "./schema.ts";
 import type { Json, JsonObject, StoredRecord } from "./types.ts";
 
-// Secrets stop here: each result becomes a masked copy plus a salted SHA-256 key before it is
-// kept, shown, searched or exported.
-
 export const maskChar = "•";
 const maskTail = maskChar.repeat(8);
 
@@ -96,7 +93,6 @@ const knownOf = (longestFirst: ReadonlyArray<string>): Known => {
   return { longestFirst, pieces };
 };
 
-/** Part of a secret quoted elsewhere, e.g. half of RawV2 in a note, is masked without a prefix. */
 const maskPieces = (text: string, pieces: ReadonlySet<string>): string => {
   if (pieces.size === 0 || text.length < pieceLength) {
     return text;
@@ -166,10 +162,6 @@ const allStrings = (value: Json): Array<string> => {
   return isJsonObject(value) ? Object.values(value).flatMap(allStrings) : [];
 };
 
-/**
- * To mask the same text elsewhere, e.g. in error messages. Shorter values would mangle
- * ordinary text.
- */
 const knownSecrets = (record: JsonObject): Array<string> => {
   const values: Array<string> = [];
   for (const [key, value] of Object.entries(record)) {
@@ -186,8 +178,6 @@ const knownSecrets = (record: JsonObject): Array<string> => {
     .toSorted((a, b) => b.length - a.length);
 };
 
-// Deep: ExtraData is usually flat strings, but nested values are kept rather than rejected.
-// Everything under a sensitive key is masked, whatever its shape.
 const maskSensitiveKeys = (value: Json, sensitive: boolean): Json => {
   if (Array.isArray(value)) {
     return value.map((item) => maskSensitiveKeys(item, sensitive));
@@ -211,8 +201,6 @@ const sanitizeField = (key: string, value: Json, known: Known): Json => {
       ? mapObject(value, (_key, item) => (typeof item === "string" ? maskSecret(item) : null))
       : null;
   }
-  // URLs and `password=` pairs can turn up anywhere: VerificationError often echoes a
-  // connection string, and ExtraData can carry tokens.
   const stripped = stripCredentialsDeep(value, known);
   // Keyless ExtraData (a bare string or list) gives no hint of what it holds, so mask it all.
   return lower === "extradata" ? maskSensitiveKeys(stripped, !isJsonObject(stripped)) : stripped;

@@ -45,7 +45,6 @@ COPYRIGHT = {
 
 
 def double_byte(encoding, rows):
-    """Characters of a legacy double-byte code page, by lead-byte rows."""
     found = set()
     for lead in rows:
         for trail in range(0xA1, 0xFF):

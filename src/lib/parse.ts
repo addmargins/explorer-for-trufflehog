@@ -77,7 +77,6 @@ const tryWholeDocument = (text: string): ParseResult | null => {
   return collector.result;
 };
 
-/** NDJSON from `trufflehog --json`; also a JSON array or one object. */
 export const parseTruffleHogText = (text: string): ParseResult => {
   const whole = tryWholeDocument(text);
   if (whole && (whole.records.length > 0 || !text.trim().includes("\n"))) {

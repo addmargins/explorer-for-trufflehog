@@ -88,7 +88,6 @@ export const metadataEnumLabel = (key: string, value: number): string | null => 
   return null;
 };
 
-/** TruffleHog's own words, as in `--results=verified,unknown,unverified`. */
 export const verificationLabels = {
   not_checked: "Not checked",
   unknown: "Unknown",

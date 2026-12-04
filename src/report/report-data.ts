@@ -33,7 +33,6 @@ const credentialsOf = (findings: ReadonlyArray<Finding>) =>
       id: latest.credentialId,
       lastSeen: latest.lastSeen,
       line: latest.line,
-      /** Findings (secret × location) that share this credential. */
       locations: group.length,
       org: orgLabel(latest),
       repositories: repositoriesOf(group).size,
@@ -54,7 +53,6 @@ const byUrgency = (a: ReportCredential, b: ReportCredential) =>
 
 const verified = (credential: ReportCredential) => credential.verification === "verified";
 
-/** Verified and Unknown credentials, or every credential when no scan was verified. */
 const urgentOf = (credentials: Array<ReportCredential>, hasVerification: boolean) =>
   (hasVerification
     ? credentials.filter(
@@ -146,7 +144,6 @@ export const describeFilters = (
       filters.files,
       (id) => files.find((file) => file.id === id)?.name ?? id,
     ),
-    // A filter on a secret field holds a masked prefix: the PDF says so instead of printing it.
     ...filters.fields.map(
       ({ negate, path, value }) =>
         `Field ${path} ${negate ? "is not" : "is"} ${secretPath.test(path) || value.includes("•") ? "(masked secret value)" : `"${value}"`}`,

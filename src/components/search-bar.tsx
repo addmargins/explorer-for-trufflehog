@@ -19,7 +19,6 @@ const presetLabel = (filters: Filters) => {
   return `${filters.dateFrom || "…"} → ${filters.dateTo || "…"}`;
 };
 
-/** Mounted with the panel, so each opening starts from the applied range. */
 const DateRange = ({
   close,
   filters,

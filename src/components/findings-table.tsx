@@ -14,7 +14,6 @@ export type Spread = Map<string, { findings: number; repositories: Set<string> }
 
 const helper = createColumnHelper<Features, Finding>();
 
-/** Truncates from the start: the file name matters more than the prefix. */
 const CellPath = ({ value }: { value: string }) => (
   <span className="cell-path" title={value}>
     <bdi>{value || "—"}</bdi>
@@ -40,7 +39,6 @@ const buildColumns = (spread: Spread) =>
           aria-label="Select all findings on this page"
           checked={table.getIsAllPageRowsSelected()}
           onChange={table.getToggleAllPageRowsSelectedHandler()}
-          // indeterminate is a property only, not an attribute.
           ref={(input) => {
             if (input) {
               input.indeterminate =

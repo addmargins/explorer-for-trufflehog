@@ -47,7 +47,6 @@ type PackageJson = {
 
 const readText = (path: string) => readFile(join(root, path), "utf8");
 
-/** The package folder of a module: the path up to its name after the last node_modules. */
 const packageDir = (id: string) =>
   /^(.*[/\\]node_modules[/\\](?:@[^/\\]+[/\\])?[^/\\]+)/.exec(id)?.[1];
 
@@ -59,7 +58,6 @@ const packageNotice = async (dir: string) => {
   if (texts.length > 0) {
     return `${heading}\n\n${texts.map((text) => text.trim()).join("\n\n")}`;
   }
-  // Some packages ship no licence file; give the declared licence with its author.
   const author = typeof pkg.author === "string" ? pkg.author : pkg.author?.name;
   if (!isStandard(pkg.license)) {
     throw new Error(`${heading} has no licence file and no standard text here`);
@@ -76,7 +74,6 @@ const packageNotice = async (dir: string) => {
   ].join("\n");
 };
 
-/** The licence block at the top of a hyph-utf8 pattern file, without the comment markers. */
 const patternNotice = async (id: string) => {
   const lines = (await readFile(id, "utf8")).split("\n");
   const start = lines.findIndex((line) => /^\s*\/\/ title:/.test(line));
@@ -111,7 +108,6 @@ export const licenceNotices = (): Plugin => ({
         await readText("src/report/fonts/ofl.txt"),
       ),
     ];
-    // The bundle exists only in a build; the dev server serves modules one by one.
     if (context.bundle) {
       const ids = Object.values(context.bundle).flatMap((output) =>
         output.type === "chunk" ? output.moduleIds : [],

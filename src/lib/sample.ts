@@ -275,7 +275,6 @@ export const createSampleFile = (count: number, seed: number, now = Date.now()):
   const gen = createGenerator(seed);
   const records = Array.from({ length: count }, () => createRecord(gen, now));
   const rescannedDuplicates = records.slice(0, Math.floor(count / 12));
-  // The same secret copied into other repositories, as happens with a shared deploy key.
   const copies = records
     .filter((record) => record.Verified === true)
     .slice(0, 6)

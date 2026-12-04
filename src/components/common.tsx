@@ -88,10 +88,6 @@ export const statusColors: Record<VerificationStatus, string> = {
   unverified: "var(--slate)",
 };
 
-/**
- * Container `onClick`: when the clicked button disables or removes itself, focus goes to the
- * nearest enabled button instead of the page.
- */
 export const keepFocus = (event: MouseEvent<HTMLElement>) => {
   const container = event.currentTarget;
   const clicked = (event.target as Element).closest("button");

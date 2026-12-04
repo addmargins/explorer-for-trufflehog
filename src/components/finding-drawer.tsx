@@ -5,7 +5,6 @@ import { ExternalLink, formatDate, VerificationBadge } from "./common.tsx";
 
 type AddFilter = (filter: FieldFilter) => void;
 
-/** A row with a field path gets a button that filters on its value. */
 type RowSpec = [label: string, value: ReactNode, path?: string];
 
 const Rows = ({ onFilter, rows }: { rows: ReadonlyArray<RowSpec>; onFilter: AddFilter }) =>
@@ -145,7 +144,6 @@ export const FindingDrawer = ({
   related,
 }: {
   finding: Finding;
-  /** Keys of the findings table rows, in their sorted order, for j/k. */
   order: ReadonlyArray<string>;
   related: ReadonlyArray<Finding>;
   onClose: () => void;
@@ -251,7 +249,6 @@ export const FindingDrawer = ({
       aria-modal="true"
       className="drawer"
       ref={drawer}
-      // Focus trap: the drawer covers the page (all of it on small screens).
       onKeyDown={(event) => {
         if (event.key !== "Tab") {
           return;
