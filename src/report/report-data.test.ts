@@ -79,7 +79,7 @@ describe("PDF report data", () => {
     const report = reportOf(sampleUpload());
     expect(report.topRisks.length).toBeGreaterThan(0);
     expect(report.topRisks.length).toBeLessThanOrEqual(5);
-    expect(report.topRisks.every((row) => /^C-\d{3}$/.test(row.id))).toBe(true);
+    expect(report.topRisks.every((row) => /^C-\d{4}$/.test(row.id))).toBe(true);
     expect(report.topRisks[0]?.verification).toBe("verified");
     expect(report.takeaways[0]).toMatch(/Most in .+: \d+/);
     expect(report.takeaways.join(" ")).toContain("earliest timestamp of a Verified credential");
