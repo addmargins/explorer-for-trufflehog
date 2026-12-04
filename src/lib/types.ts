@@ -9,6 +9,7 @@ export interface MaskedRecord {
   data: JsonObject;
   /** 1-based; the item index for a JSON array. */
   line: number;
+  prepared?: PreparedOccurrence;
 }
 
 export interface UploadedFile {
@@ -22,6 +23,7 @@ export interface UploadedFile {
   errors: Array<string>;
   notChecked: boolean;
   sample?: true;
+  unreadable?: true;
 }
 
 export interface Occurrence {
@@ -77,6 +79,11 @@ export interface Occurrence {
   credentialKey: string;
   weakCredential: boolean;
 }
+
+export type PreparedOccurrence = Omit<
+  Occurrence,
+  "fileId" | "id" | "index" | "record" | "uploadedAt"
+>;
 
 export interface Finding {
   key: string;

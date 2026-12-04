@@ -10,6 +10,7 @@ import type {
   JsonObject,
   Occurrence,
   MaskedRecord,
+  PreparedOccurrence,
   UploadedFile,
   VerificationStatus,
 } from "./types.ts";
@@ -208,14 +209,11 @@ const deriveLink = (metadata: JsonObject, repository: string): string => {
   );
 };
 
-const verificationOf = (finding: TruffleHogFinding, notChecked: boolean): VerificationStatus => {
+const verificationOf = (finding: TruffleHogFinding): VerificationStatus => {
   if (finding.Verified === true) {
     return "verified";
   }
-  if ((finding.VerificationError ?? "") !== "") {
-    return "unknown";
-  }
-  return notChecked ? "not_checked" : "unverified";
+  return (finding.VerificationError ?? "") === "" ? "unverified" : "unknown";
 };
 
 export const flattenRecord = (
@@ -304,11 +302,7 @@ const detectorOf = (finding: TruffleHogFinding) => ({
   detectorType: finding.DetectorType ?? null,
 });
 
-export const toOccurrence = (
-  stored: MaskedRecord,
-  file: UploadedFile,
-  index: number,
-): Occurrence => {
+export const prepareOccurrence = (stored: MaskedRecord, fileName: string): PreparedOccurrence => {
   const record = stored.data;
   const finding: TruffleHogFinding = findingSchema.parse(record);
   const { kind, metadata } = unwrapSourceMetadata(record.SourceMetadata);
@@ -316,7 +310,7 @@ export const toOccurrence = (
   const sourceType = sourceTypeLabel(sourceTypeId);
   const location = locationOf(metadata, kind, sourceType);
   const fields = flattenRecord(record);
-  const derived = [kind, location.orgName, location.repository, file.name, sourceType];
+  const derived = [kind, location.orgName, location.repository, fileName, sourceType];
   const sourceName = finding.SourceName ?? "";
 
   return {
@@ -325,12 +319,9 @@ export const toOccurrence = (
     credentialKey: stored.credentialKey,
     extraData: asStringMap(record.ExtraData),
     fields,
-    fileId: file.id,
-    fileName: file.name,
+    fileName,
     groupKey: placeKeyOf(stored.credentialKey, kind, location, sourceName),
-    id: `${file.id}:${index}`,
     fileLine: stored.line,
-    index,
     placeKey: placeKeyOf(
       finding.DetectorType ?? finding.DetectorName ?? "",
       kind,
@@ -340,7 +331,6 @@ export const toOccurrence = (
     metadata,
     raw: finding.Raw ?? "",
     rawV2: finding.RawV2 ?? "",
-    record,
     redacted: finding.Redacted ?? "",
     searchText: [...Object.values(fields), ...derived].join("\n").toLowerCase(),
     secretParts: asStringMap(record.SecretParts),
@@ -349,11 +339,30 @@ export const toOccurrence = (
     sourceName,
     sourceType,
     sourceTypeId,
-    uploadedAt: file.uploadedAt,
-    verification: verificationOf(finding, file.notChecked),
+    verification: verificationOf(finding),
     verificationError: finding.VerificationError ?? "",
     verificationFromCache: finding.VerificationFromCache === true,
     weakCredential: stored.weakCredential,
+  };
+};
+
+export const toOccurrence = (
+  stored: MaskedRecord,
+  file: UploadedFile,
+  index: number,
+): Occurrence => {
+  const prepared = stored.prepared ?? prepareOccurrence(stored, file.name);
+  return {
+    ...prepared,
+    fileId: file.id,
+    id: `${file.id}:${index}`,
+    index,
+    record: stored.data,
+    uploadedAt: file.uploadedAt,
+    verification:
+      file.notChecked && prepared.verification === "unverified"
+        ? "not_checked"
+        : prepared.verification,
   };
 };
 

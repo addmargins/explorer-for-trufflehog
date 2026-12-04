@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { describe, expect, it } from "vite-plus/test";
+import { initialState, reducer } from "../state.ts";
 import { bounds } from "./collections.ts";
 import { csvCell, rotationGuide, toCredentialCsvExport, toCsvExport } from "./export.ts";
 import { applyFilters } from "./filters.ts";
@@ -808,4 +809,21 @@ describe("repository and organization scans", () => {
     expect(found).toHaveLength(1);
     expect(found[0]?.occurrences).toHaveLength(2);
   });
+});
+
+it("adds files in pick order, once per name and size, replacing the sample", () => {
+  const sample = { ...upload(line(gitResult), "sample"), sample: true as const };
+  const withSample = reducer(
+    { ...initialState, filters: { ...emptyFilters, files: ["sample"] } },
+    { files: [sample], type: "addFiles" },
+  );
+  expect(reducer(withSample, { files: [], type: "addFiles" }).files).toEqual([sample]);
+  const first = upload(line(gitResult), "first", "2024-01-01T00:00:00.000Z");
+  const second = upload(line(gitResult), "second", "2024-01-01T00:00:00.001Z");
+  const loaded = [[second], [first, { ...first, id: "again" }], [second]].reduce(
+    (state, files) => reducer(state, { files, type: "addFiles" }),
+    withSample,
+  );
+  expect(loaded.files).toEqual([first, second]);
+  expect(loaded.filters.files).toEqual([]);
 });

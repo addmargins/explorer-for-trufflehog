@@ -29,6 +29,15 @@ export type Action =
   | { type: "addFieldFilter"; filter: FieldFilter }
   | { type: "removeFieldFilter"; index: number };
 
+export const keyOf = (file: { name: string; size: number }) => `${file.size}:${file.name}`;
+
+export const unseen = (taken: Set<string>) => (file: { name: string; size: number }) => {
+  const key = keyOf(file);
+  const fresh = !taken.has(key);
+  taken.add(key);
+  return fresh;
+};
+
 type Handlers = {
   [Type in Action["type"]]: (state: State, action: Extract<Action, { type: Type }>) => State;
 };
@@ -47,7 +56,20 @@ const handlers: Handlers = {
       ],
     },
   }),
-  addFiles: (state, action) => ({ ...state, files: [...state.files, ...action.files] }),
+  addFiles: (state, action) => {
+    const samples = action.files.every((file) => file.sample)
+      ? []
+      : state.files.filter((file) => file.sample);
+    const kept = samples.reduce(
+      (current, { id }) => handlers.removeFile(current, { id, type: "removeFile" }),
+      state,
+    );
+    const added = action.files.filter(unseen(new Set(kept.files.map(keyOf))));
+    return {
+      ...kept,
+      files: [...kept.files, ...added].toSorted((a, b) => a.uploadedAt.localeCompare(b.uploadedAt)),
+    };
+  },
   clear: () => initialState,
   removeFieldFilter: (state, action) => ({
     ...state,
