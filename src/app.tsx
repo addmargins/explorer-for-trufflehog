@@ -29,7 +29,7 @@ import {
   toCredentialCsvExport,
   toCsvExport,
 } from "./lib/export.ts";
-import { applyFilters } from "./lib/filters.ts";
+import { applyFilters, listKeys } from "./lib/filters.ts";
 import { buildOccurrences, groupFindings } from "./lib/normalize.ts";
 import { credentialSpread, type HierarchyLevel } from "./lib/summary.ts";
 import type { FieldFilter, Filters, Finding, ListFilterKey, Scope } from "./lib/types.ts";
@@ -171,23 +171,32 @@ export default function App() {
       byOccurrence ? applyFilters(groupFindings(occurrences), filters, presetPickedAt) : filtered,
     [byOccurrence, occurrences, filters, presetPickedAt, filtered],
   );
+  const facetFindings = useMemo(
+    () =>
+      Object.fromEntries(
+        listKeys.map((key) => [
+          key,
+          applyFilters(allFindings, filters, presetPickedAt, { skipFacet: key }),
+        ]),
+      ) as Record<ListFilterKey, Array<Finding>>,
+    [allFindings, filters, presetPickedAt],
+  );
   const facets = useMemo(() => {
-    const base = byOccurrence ? groupFindings(occurrences) : allFindings;
+    if (!byOccurrence) {
+      return facetFindings;
+    }
+    const grouped = groupFindings(occurrences);
     const facet = (skipFacet: FacetKey) =>
-      applyFilters(base, filters, presetPickedAt, { skipFacet });
+      applyFilters(grouped, filters, presetPickedAt, { skipFacet });
     return {
       detectors: facet("detectors"),
       sources: facet("sources"),
       users: facet("users"),
       verification: facet("verification"),
     };
-  }, [byOccurrence, occurrences, allFindings, filters, presetPickedAt]);
+  }, [byOccurrence, occurrences, filters, presetPickedAt, facetFindings]);
   const unscoped = useMemo(
     () => applyFilters(allFindings, filters, presetPickedAt, { ignoreScope: true }),
-    [allFindings, filters, presetPickedAt],
-  );
-  const facetFindings = useCallback(
-    (key: ListFilterKey) => applyFilters(allFindings, filters, presetPickedAt, { skipFacet: key }),
     [allFindings, filters, presetPickedAt],
   );
 
