@@ -1,4 +1,4 @@
-import type { Dispatch } from "react";
+import { type Dispatch, useMemo } from "react";
 import type { Action } from "../state.ts";
 import { keepFocus, verificationOrder } from "./common.tsx";
 import { verificationLabels } from "../lib/enums.ts";
@@ -31,11 +31,10 @@ const labelOf = (key: ListFilterKey, value: string, files: ReadonlyArray<Uploade
 
 const optionsFor = (
   key: ListFilterKey,
-  findings: ReadonlyArray<Finding>,
+  counts: ReadonlyMap<string, number>,
   files: ReadonlyArray<UploadedFile>,
   selected: ReadonlyArray<string>,
 ): Array<Option> => {
-  const counts = new Map(countValues(findings, listFilterValues[key]));
   const order = fixedOrder[key];
   const values = order ?? [...counts.keys()];
   const valuesIncludingSelected = [
@@ -56,10 +55,21 @@ export const FilterBar = ({
   filters,
 }: {
   dispatch: Dispatch<Action>;
-  facetFindings: (key: ListFilterKey) => ReadonlyArray<Finding>;
+  facetFindings: Record<ListFilterKey, ReadonlyArray<Finding>>;
   files: ReadonlyArray<UploadedFile>;
   filters: Filters;
 }) => {
+  // Search keystrokes re-render this bar; recount only when the facets change.
+  const counts = useMemo(
+    () =>
+      Object.fromEntries(
+        facets.map(([key]) => [
+          key,
+          new Map(countValues(facetFindings[key], listFilterValues[key])),
+        ]),
+      ) as Record<ListFilterKey, Map<string, number>>,
+    [facetFindings],
+  );
   const setFilters = (next: Partial<Filters>) => dispatch({ filters: next, type: "setFilters" });
   const active = activeFilterCount(filters);
   return (
@@ -70,7 +80,7 @@ export const FilterBar = ({
           label={label}
           onClear={() => setFilters({ [key]: [] })}
           onToggle={(value, only) => dispatch({ key, only, type: "toggleValue", value })}
-          options={optionsFor(key, facetFindings(key), files, filters[key])}
+          options={optionsFor(key, counts[key], files, filters[key])}
           selected={filters[key]}
         />
       ))}

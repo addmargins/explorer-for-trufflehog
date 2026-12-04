@@ -66,14 +66,47 @@ const mapObject = (value: Json, map: (key: string, item: Json) => Json): Json =>
 
 const pieceLength = 8;
 
+const digit = 0;
+const lower = 1;
+const upper = 2;
+const symbol = 3;
+const other = 4;
+
+const classOf = (code: number): number => {
+  if (code >= 48 && code <= 57) {
+    return digit;
+  }
+  if (code >= 97 && code <= 122) {
+    return lower;
+  }
+  if (code >= 65 && code <= 90) {
+    return upper;
+  }
+  // _ + / = -
+  return code === 95 || code === 43 || code === 47 || code === 61 || code === 45 ? symbol : other;
+};
+
 /**
  * Token-like runs only: a window such as `https://` or `.example` would mask ordinary links that
- * merely share a host with a connection-string secret.
+ * merely share a host with a connection-string secret. Mixed case also counts: a quarter of base62
+ * windows have no digit.
  */
-const isTokenPiece = (piece: string) =>
-  /^[\w+/=-]+$/.test(piece) &&
-  // Mixed case also counts: a quarter of base62 windows have no digit.
-  (/\d/.test(piece) ? /[a-z]/i.test(piece) : /[a-z]/.test(piece) && /[A-Z]/.test(piece));
+const addTokenPieces = (secret: string, pieces: Set<string>) => {
+  const counts = [0, 0, 0, 0, 0];
+  for (let end = 0; end < secret.length; end += 1) {
+    counts[classOf(secret.charCodeAt(end))] += 1;
+    if (end < pieceLength - 1) {
+      continue;
+    }
+    if (end >= pieceLength) {
+      counts[classOf(secret.charCodeAt(end - pieceLength))] -= 1;
+    }
+    const [digits, lowers, uppers, , others] = counts as [number, number, number, number, number];
+    if (others === 0 && (digits > 0 ? lowers + uppers > 0 : lowers > 0 && uppers > 0)) {
+      pieces.add(secret.slice(end - pieceLength + 1, end + 1));
+    }
+  }
+};
 
 interface Known {
   longestFirst: ReadonlyArray<string>;
@@ -83,12 +116,7 @@ interface Known {
 const knownOf = (longestFirst: ReadonlyArray<string>): Known => {
   const pieces = new Set<string>();
   for (const secret of longestFirst) {
-    for (let index = 0; index + pieceLength <= secret.length; index += 1) {
-      const piece = secret.slice(index, index + pieceLength);
-      if (isTokenPiece(piece)) {
-        pieces.add(piece);
-      }
-    }
+    addTokenPieces(secret, pieces);
   }
   return { longestFirst, pieces };
 };
@@ -98,10 +126,15 @@ const maskPieces = (text: string, pieces: ReadonlySet<string>): string => {
     return text;
   }
   const covered = new Uint8Array(text.length);
+  let found = false;
   for (let index = 0; index + pieceLength <= text.length; index += 1) {
     if (pieces.has(text.slice(index, index + pieceLength))) {
       covered.fill(1, index, index + pieceLength);
+      found = true;
     }
+  }
+  if (!found) {
+    return text;
   }
   return text.replaceAll(/[^]/g, (character, index: number) =>
     covered[index] === 1 ? (covered[index - 1] === 1 ? "" : maskTail) : character,

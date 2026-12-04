@@ -35,13 +35,16 @@ export const expressionText = (expression: ExpressionToken, query: string): stri
 
 class UnrunnableQueryError extends Error {}
 
+const literalText = (expression: LiteralExpressionToken, query: string): string =>
+  (expression.quoted ? expression.value : expressionText(expression, query)).toLowerCase();
+
 const literalTest = (
   expression: LiteralExpressionToken,
   query: string,
   exact: boolean,
 ): ValueTest => {
-  const { quoted, value } = expression;
-  const text = (quoted ? value : expressionText(expression, query)).toLowerCase();
+  const { quoted } = expression;
+  const text = literalText(expression, query);
   if (!quoted && text === "*") {
     return (item) => item !== "";
   }
@@ -163,8 +166,21 @@ const valueTest = (
   return numberTest((number) => compare(number, limit));
 };
 
+const plainText = ({ expression }: TagToken, query: string): string | null => {
+  if (expression.type !== "LiteralExpression") {
+    return null;
+  }
+  const text = literalText(expression, query);
+  return expression.quoted || !/[*?]/.test(text) ? text : null;
+};
+
 const tagTest = (tag: TagToken, query: string): FindingTest => {
   if (tag.field.type === "ImplicitField") {
+    // searchText is lower case and a typed word has no line break, so one includes() suffices.
+    const text = plainText(tag, query);
+    if (text !== null) {
+      return (finding) => finding.searchText.includes(text);
+    }
     const test = valueTest(tag, query, false);
     return (finding) => finding.searchText.split("\n").some(test);
   }
