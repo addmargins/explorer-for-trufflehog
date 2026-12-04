@@ -1,4 +1,12 @@
-import { useCallback, useDeferredValue, useMemo, useReducer, useRef, useState } from "react";
+import {
+  useCallback,
+  useDeferredValue,
+  useEffect,
+  useMemo,
+  useReducer,
+  useRef,
+  useState,
+} from "react";
 import {
   AppBar,
   EmptyState,
@@ -33,7 +41,7 @@ import { applyFilters, listKeys } from "./lib/filters.ts";
 import { buildOccurrences, groupFindings } from "./lib/normalize.ts";
 import { credentialSpread, type HierarchyLevel } from "./lib/summary.ts";
 import type { FieldFilter, Filters, Finding, ListFilterKey, Scope } from "./lib/types.ts";
-import { initialState, reducer } from "./state.ts";
+import { initialState, keyOf, reducer, unseen } from "./state.ts";
 import { useDropzone, useGlobalKeys } from "./ui-hooks.ts";
 
 interface Toast {
@@ -72,9 +80,6 @@ const exportCsv = (
   return `Exported ${rows} to ${name}`;
 };
 
-const focusMain = () =>
-  requestAnimationFrame(() => document.querySelector<HTMLElement>("#main")?.focus());
-
 const focusCurrentTab = () =>
   requestAnimationFrame(() =>
     document.querySelector<HTMLElement>(".tabs [aria-current='page']")?.focus(),
@@ -102,43 +107,59 @@ export default function App() {
     );
   }, []);
 
-  useLeaveWarning(state.files.length > 0);
+  const hasData = state.files.length > 0;
+  useLeaveWarning(hasData);
+  useEffect(() => {
+    if (hasData) {
+      document.querySelector<HTMLElement>("#main")?.focus();
+    }
+  }, [hasData]);
 
+  const latestFiles = useRef(state.files);
+  useEffect(() => {
+    latestFiles.current = state.files;
+  }, [state.files]);
+  const reading = useRef(new Set<string>());
+  const stopReading = useRef(new AbortController());
   const addFiles = useCallback(
     (picked: Array<File>) => {
-      const loaded = (file: File) =>
-        state.files.some((item) => item.name === file.name && item.size === file.size);
-      for (const file of picked.filter(loaded)) {
+      const files = picked.filter(
+        unseen(new Set([...reading.current, ...latestFiles.current.map(keyOf)])),
+      );
+      for (const file of picked.filter((file) => !files.includes(file))) {
         notify(`${file.name} is already loaded.`, "error");
       }
-      const files = picked.filter((file) => !loaded(file));
       if (files.length === 0) {
         return;
       }
       if (files.some((file) => file.size > 20 * 1024 * 1024)) {
         notify(`Reading ${files.map((file) => file.name).join(", ")}…`);
       }
-      readResultFiles(files)
+      const batch = reading.current;
+      files.forEach((file) => batch.add(keyOf(file)));
+      readResultFiles(files, stopReading.current.signal)
         .then((uploaded) => {
+          if (batch !== reading.current) {
+            return;
+          }
           for (const file of uploaded) {
             notify(describeUpload(file), file.records.length === 0 ? "error" : "info");
           }
           const real = uploaded.filter((file) => file.records.length > 0);
-          const samples = state.files.filter((file) => file.sample);
-          if (real.length > 0 && samples.length > 0) {
-            for (const file of samples) {
-              dispatch({ id: file.id, type: "removeFile" });
-            }
+          if (real.length > 0 && latestFiles.current.some((file) => file.sample)) {
             notify("Sample data removed so it does not mix with your scan.");
           }
           dispatch({ files: real, type: "addFiles" });
-          if (state.files.length === 0) {
-            focusMain();
+          latestFiles.current = [...latestFiles.current, ...real];
+        })
+        .catch(() => {
+          if (batch === reading.current) {
+            notify("Could not read the file.", "error");
           }
         })
-        .catch(() => notify("Could not read the file.", "error"));
+        .finally(() => files.forEach((file) => batch.delete(keyOf(file))));
     },
-    [notify, state.files],
+    [notify],
   );
   const addSample = () => {
     const sample = sampleFile();
@@ -148,7 +169,6 @@ export default function App() {
     }
     dispatch({ files: [sample], type: "addFiles" });
     notify(describeUpload(sample));
-    focusMain();
   };
   const dragging = useDropzone(addFiles);
   useGlobalKeys(searchRef);
@@ -284,6 +304,9 @@ export default function App() {
             files={state.files}
             onClear={() => {
               dispatch({ type: "clear" });
+              reading.current = new Set();
+              stopReading.current.abort();
+              stopReading.current = new AbortController();
               notify("All files cleared from this page.");
             }}
             onNotChecked={onNotChecked}

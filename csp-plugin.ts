@@ -21,6 +21,8 @@ export const contentSecurityPolicy = (): Plugin => ({
         "default-src 'none'",
         // The PDF engine compiles WebAssembly; JavaScript eval() and new Function() stay blocked.
         `script-src ${hashes.join(" ")} 'wasm-unsafe-eval'`,
+        // The parse worker is inlined and started from a blob: URL.
+        "worker-src blob:",
         "style-src 'unsafe-inline'",
         "img-src data:",
         // data: only: the PDF engine fetches its inlined WebAssembly. It reaches no server.

@@ -8,6 +8,7 @@ export interface ParseResult {
   skipped: number;
   failed: number;
   errors: Array<string>;
+  unreadable?: true;
 }
 
 const maxErrors = 20;
@@ -60,7 +61,7 @@ const documentItems = (value: unknown): Array<unknown> => {
   return [value];
 };
 
-const tryWholeDocument = (text: string): ParseResult | null => {
+const tryWholeDocument = (text: string, progress?: () => void): ParseResult | null => {
   const trimmed = text.trim();
   if (!trimmed.startsWith("[") && !trimmed.startsWith("{")) {
     return null;
@@ -71,18 +72,20 @@ const tryWholeDocument = (text: string): ParseResult | null => {
   }
   const collector = createCollector();
   for (const [index, item] of documentItems(parsed.value).entries()) {
+    progress?.();
     collector.add(item, `Item ${index + 1}`, index + 1);
   }
   return collector.result;
 };
 
-export const parseTruffleHogText = (text: string): ParseResult => {
-  const whole = tryWholeDocument(text);
+export const parseTruffleHogText = (text: string, progress?: () => void): ParseResult => {
+  const whole = tryWholeDocument(text, progress);
   if (whole && (whole.records.length > 0 || !text.trim().includes("\n"))) {
     return whole;
   }
   const collector = createCollector();
   for (const [index, line] of text.split(/\r?\n/).entries()) {
+    progress?.();
     const trimmed = line.trim();
     if (trimmed === "") {
       continue;
