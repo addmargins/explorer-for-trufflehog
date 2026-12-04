@@ -40,7 +40,7 @@ const buildColumns = (spread: Spread) =>
           aria-label="Select all findings on this page"
           checked={table.getIsAllPageRowsSelected()}
           onChange={table.getToggleAllPageRowsSelectedHandler()}
-          // indeterminate has no attribute; set the property on every render.
+          // indeterminate is a property only, not an attribute.
           ref={(input) => {
             if (input) {
               input.indeterminate =
@@ -231,7 +231,7 @@ export const FindingsTable = ({
           <button
             className="link-button"
             onClick={(event) => {
-              // The bar unmounts with the selection; keep focus near where it was.
+              // The bar unmounts with the selection.
               const header = event.currentTarget
                 .closest(".findings-table")
                 ?.querySelector<HTMLInputElement>("thead .col-select input");

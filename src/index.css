@@ -357,7 +357,7 @@ code,
   overflow-y: auto;
 }
 
-/* Focusable only to keep focus inside while its text is pressed; it is not a tab stop. */
+/* tabindex=-1 only to hold focus; not a tab stop. */
 .popover-panel:focus {
   outline: none;
 }
