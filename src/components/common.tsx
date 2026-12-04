@@ -63,7 +63,7 @@ export const Panel = ({
 }) => (
   <section className={`panel ${className}`}>
     <header className="panel-header">
-      <h2>{title}</h2>
+      <h2 title={typeof title === "string" ? title : undefined}>{title}</h2>
       {actions ? <div className="panel-actions">{actions}</div> : null}
     </header>
     <div className="panel-body">{children}</div>

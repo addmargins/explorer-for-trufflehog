@@ -302,10 +302,10 @@ export default function App() {
           {tab === "overview" ? (
             <Overview
               facets={facets}
-              filters={state.filters}
+              filters={filters}
               onClear={(key) => setFilters({ [key]: [] })}
               findings={findingsForSummary}
-              level={levelOf(state.filters.scope)}
+              level={levelOf(filters.scope)}
               onDrill={drill}
               onRange={(start, end) =>
                 setFilters({
