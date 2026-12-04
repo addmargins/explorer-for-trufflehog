@@ -156,9 +156,10 @@ export default function App() {
 
   const filters = useDeferredValue(state.filters);
   const occurrences = useMemo(() => buildOccurrences(state.files), [state.files]);
+  const grouped = useMemo(() => groupFindings(occurrences), [occurrences]);
   const allFindings = useMemo(
-    () => groupFindings(occurrences, byOccurrence),
-    [occurrences, byOccurrence],
+    () => (byOccurrence ? groupFindings(occurrences, true) : grouped),
+    [occurrences, byOccurrence, grouped],
   );
   const spread = useMemo(() => credentialSpread(allFindings), [allFindings]);
   const [presetPickedAt, setPresetPickedAt] = useState(Date.now);
@@ -167,12 +168,11 @@ export default function App() {
     [allFindings, filters, presetPickedAt],
   );
   const findingsForSummary = useMemo(
-    () =>
-      byOccurrence ? applyFilters(groupFindings(occurrences), filters, presetPickedAt) : filtered,
-    [byOccurrence, occurrences, filters, presetPickedAt, filtered],
+    () => (byOccurrence ? applyFilters(grouped, filters, presetPickedAt) : filtered),
+    [byOccurrence, grouped, filters, presetPickedAt, filtered],
   );
   const facets = useMemo(() => {
-    const base = byOccurrence ? groupFindings(occurrences) : allFindings;
+    const base = byOccurrence ? grouped : allFindings;
     const facet = (skipFacet: FacetKey) =>
       applyFilters(base, filters, presetPickedAt, { skipFacet });
     return {
@@ -181,7 +181,7 @@ export default function App() {
       users: facet("users"),
       verification: facet("verification"),
     };
-  }, [byOccurrence, occurrences, allFindings, filters, presetPickedAt]);
+  }, [byOccurrence, grouped, allFindings, filters, presetPickedAt]);
   const unscoped = useMemo(
     () => applyFilters(allFindings, filters, presetPickedAt, { ignoreScope: true }),
     [allFindings, filters, presetPickedAt],

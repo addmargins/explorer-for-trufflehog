@@ -416,6 +416,7 @@ export const toFinding = (key: string, group: Array<Occurrence>): Finding => {
     commits: unique(occurrences.map((item) => item.commit)),
     credentialId: "",
     credentialKey: latest.credentialKey,
+    trackingKey: "",
     detector: latest.detector,
     file: latest.file,
     fileIds: unique(occurrences.map((item) => item.fileId)),
@@ -476,6 +477,22 @@ const credentialIds = (findings: ReadonlyArray<Finding>): Map<string, string> =>
   );
 };
 
+/**
+ * The place plus the commit that first added this credential there, so a secret rotated in place
+ * gets its own key. Without a commit it is the place alone.
+ */
+const trackingKeyOf = ({ latest, occurrences }: Finding): string => {
+  const [first] = occurrences
+    .filter((item) => item.commit !== "")
+    .toSorted(
+      (a, b) =>
+        (a.timestamp ?? Infinity) - (b.timestamp ?? Infinity) || a.commit.localeCompare(b.commit),
+    );
+  return first
+    ? sha256(`${latest.locationKey}\u0000${first.commit}`).slice(0, 16)
+    : latest.locationKey;
+};
+
 export const groupFindings = (
   occurrences: ReadonlyArray<Occurrence>,
   onePerLine = false,
@@ -484,9 +501,11 @@ export const groupFindings = (
     toFinding(key, group),
   );
   const ids = credentialIds(grouped);
+  const trackingKeys = new Map(grouped.map((finding) => [finding.key, trackingKeyOf(finding)]));
   const rows = onePerLine ? occurrences.map((item) => toFinding(item.id, [item])) : grouped;
   return rows.map((finding) => ({
     ...finding,
     credentialId: ids.get(finding.credentialKey) ?? "",
+    trackingKey: trackingKeys.get(finding.latest.findingKey) ?? "",
   }));
 };

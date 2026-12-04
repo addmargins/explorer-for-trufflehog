@@ -649,7 +649,7 @@ describe("export", () => {
     const lines = groupFindings(buildOccurrences([file]), true);
     const [finding] = findingsOf(file);
     expect(toCsvExport(lines).startsWith("\uFEFFfinding_key,")).toBe(true);
-    expect(toCsvExport(lines)).toContain(finding?.latest.locationKey);
+    expect(toCsvExport(lines)).toContain(finding?.trackingKey);
     expect(lines.map((item) => item.latest.fileLine)).toEqual([2, 3]);
   });
 
@@ -724,8 +724,34 @@ describe("export", () => {
   it("keys exported rows by place, not by secret", () => {
     const [one] = findingsOf(upload(line(gitResult)));
     const [other] = findingsOf(upload(line({ ...gitResult, Raw: "x", RawV2: "y" })));
-    expect(one?.latest.locationKey).toBe(other?.latest.locationKey);
+    expect(one?.trackingKey).toBe(other?.trackingKey);
     expect(one?.key).not.toBe(other?.key);
+  });
+
+  it("gives a secret rotated in place its own finding key", () => {
+    const git = { ...gitResult.SourceMetadata.Data.Git, commit: "0".repeat(40) };
+    const later = {
+      SourceMetadata: { Data: { Git: { ...git, timestamp: "2023-01-01 00:00:00 +0000" } } },
+    };
+    const rotated = { ...gitResult, ...later, Raw: "x", RawV2: "y" };
+    const resquashed = { ...gitResult, ...later };
+    const file = upload([line(gitResult), line(rotated), line(resquashed)].join("\n"));
+    const findings = findingsOf(file);
+    expect(findings).toHaveLength(2);
+    const [first, second] = findings.map((finding) => finding.trackingKey);
+    expect(first).not.toBe(second);
+    const lines = groupFindings(buildOccurrences([file]), true);
+    expect(new Set(lines.map((row) => row.trackingKey))).toEqual(new Set([first, second]));
+    const [original] = findingsOf(upload(line(gitResult)));
+    expect(findings.map((finding) => finding.trackingKey)).toContain(original?.trackingKey);
+  });
+
+  it("keys a finding without a commit by place alone", () => {
+    const git = { ...gitResult.SourceMetadata.Data.Git, commit: "" };
+    const [plain] = findingsOf(
+      upload(line({ ...gitResult, SourceMetadata: { Data: { Git: git } } })),
+    );
+    expect(plain?.trackingKey).toBe(plain?.latest.locationKey);
   });
 
   it("hashes with SHA-256", () => {

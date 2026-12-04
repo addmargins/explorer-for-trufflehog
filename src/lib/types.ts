@@ -83,6 +83,8 @@ export interface Finding {
   key: string;
   credentialId: string;
   credentialKey: string;
+  /** Exported as `finding_key`: stable across sessions, holds nothing of the secret. */
+  trackingKey: string;
   weakCredential: boolean;
   /** Newest upload first. */
   occurrences: Array<Occurrence>;

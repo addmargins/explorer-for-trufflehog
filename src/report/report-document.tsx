@@ -384,7 +384,7 @@ const SummaryPage = ({ data }: { data: ReportData }) => (
       rows={data.orgs.slice(0, 5)}
     />
     <Text style={[styles.small, { marginTop: 10 }]}>
-      Credential IDs match the CSV exported from the same page load. Definitions are in Appendix D.
+      Credential IDs match a CSV exported with the same files loaded. Definitions are in Appendix D.
     </Text>
   </ReportPage>
 );
@@ -481,7 +481,7 @@ const PatternsPage = ({ data }: { data: ReportData }) => (
     </View>
     <Text style={styles.h2}>Credentials in 2 or more repositories</Text>
     <Text style={intro}>
-      The credential ID matches the Credentials CSV exported from the same page load.
+      The credential ID matches a Credentials CSV exported with the same files loaded.
     </Text>
     {data.spread.length === 0 ? (
       <Text>No credential appears in 2 or more repositories.</Text>
@@ -562,6 +562,7 @@ const DefinitionsPage = ({ data }: { data: ReportData }) => (
       lines={[
         "Finding: one secret at one location (repository, file and line). Rescans of the same location count once.",
         "Credential: one secret wherever it appears, so counts of credentials can be lower than counts of findings.",
+        "Credential ID: numbered for this report, Verified first. Other files renumber it, so track tickets by the CSV's finding_key.",
         "TruffleHog's verification is shown as of the newest uploaded scan. Verified means the provider accepted the secret at scan time, not necessarily today.",
         "Secrets are masked when a file is loaded. This report contains no secret values or parts of them.",
       ]}

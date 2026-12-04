@@ -53,7 +53,7 @@ const badge = (finding: Finding) => (
 const credential = (finding: Finding) => (
   <span
     className="mono"
-    title="Numbered on this page load: Verified first, then Unknown, then by repository count. The CSV and PDF exported now use the same ID."
+    title="Numbered for the files loaded now: Verified first, then Unknown, then by repository count. Exports made now use the same ID; loading other files renumbers it."
   >
     {finding.credentialId}
     {finding.weakCredential ? " (grouped by Redacted only)" : ""}
