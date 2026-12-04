@@ -118,6 +118,8 @@ const files = [
   "terraform/variables.tf",
   "docs/setup.md",
   "app/src/main/res/values/keys.xml",
+  "tests/integration/test_payments.py",
+  "src/__tests__/api.test.ts",
 ];
 const decoders = ["PLAIN", "PLAIN", "PLAIN", "BASE64", "UTF16", "ESCAPED_UNICODE"];
 
