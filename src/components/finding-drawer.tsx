@@ -7,9 +7,17 @@ type AddFilter = (filter: FieldFilter) => void;
 
 type RowSpec = [label: string, value: ReactNode, path?: string];
 
-const Rows = ({ onFilter, rows }: { rows: ReadonlyArray<RowSpec>; onFilter: AddFilter }) =>
+const Rows = ({
+  fields,
+  onFilter,
+  rows,
+}: {
+  rows: ReadonlyArray<RowSpec>;
+  fields: Readonly<Record<string, string>>;
+  onFilter: AddFilter;
+}) =>
   rows.map(([label, value, path]) => {
-    const text = typeof value === "string" || typeof value === "number" ? String(value) : null;
+    const text = path === undefined ? undefined : fields[path];
     return (
       <div className="kv" key={path ?? label}>
         <dt title={path ?? label}>{label}</dt>
@@ -17,7 +25,7 @@ const Rows = ({ onFilter, rows }: { rows: ReadonlyArray<RowSpec>; onFilter: AddF
           <span className="kv-value">
             {value === "" || value === null ? <span className="muted">—</span> : value}
           </span>
-          {path && text !== null && text !== "" ? (
+          {path !== undefined && text !== undefined && text !== "" ? (
             <button
               aria-label={`Filter on ${label}`}
               className="kv-filter"
@@ -335,7 +343,7 @@ export const FindingDrawer = ({
           <section className="drawer-section" key={title}>
             <h3>{title}</h3>
             <dl>
-              <Rows onFilter={onFilter} rows={rows} />
+              <Rows fields={finding.latest.fields} onFilter={onFilter} rows={rows} />
             </dl>
           </section>
         ))}
@@ -346,7 +354,7 @@ export const FindingDrawer = ({
             searching. The original value is not stored, shown, saved or exported.
           </p>
           <dl>
-            <Rows onFilter={onFilter} rows={secretRows(finding)} />
+            <Rows fields={finding.latest.fields} onFilter={onFilter} rows={secretRows(finding)} />
           </dl>
         </section>
         {related.length === 0 ? null : (

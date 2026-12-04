@@ -171,12 +171,20 @@ const plainText = ({ expression }: TagToken, query: string): string | null => {
   return expression.quoted || !/[*?]/.test(text) ? text : null;
 };
 
+const credentialIdShape = /^c-\d+$/;
+
 const tagTest = (tag: TagToken, query: string): FindingTest => {
   if (tag.field.type === "ImplicitField") {
     // searchText is lower case and a typed word has no line break.
     const text = plainText(tag, query);
     if (text !== null) {
-      return (finding) => finding.searchText.includes(text);
+      const typedCredentialId =
+        tag.expression.type === "LiteralExpression" &&
+        !tag.expression.quoted &&
+        credentialIdShape.test(text);
+      return typedCredentialId
+        ? (finding) => finding.credentialId.toLowerCase() === text
+        : (finding) => finding.searchText.includes(text);
     }
     const test = valueTest(tag, query, false);
     return (finding) => finding.searchText.split("\n").some(test);
@@ -227,6 +235,49 @@ const errorText = (error: unknown): string => {
     : "Invalid query";
 };
 
+const compileParsed = (query: string): CompiledQuery => {
+  const ast = parse(query);
+  return { ast, matches: findingTest(ast, query) };
+};
+
+const tryCompile = (query: string): CompiledQuery | null => {
+  try {
+    return compileParsed(query);
+  } catch {
+    return null;
+  }
+};
+
+const parses = (query: string): boolean => {
+  try {
+    parse(query);
+    return true;
+  } catch {
+    return false;
+  }
+};
+
+const pathLike = /[/\\]|^[.~]/;
+const wildcard = /[*?]/;
+const unsupportedOperator = /[!+&|]/;
+const parenthesizedTerm =
+  /^(-?\(*)(-?)((?:(?![A-Za-z]:[/\\])[A-Za-z_][\w.]*:(?!\/\/))?)([^\s"()[\]{}]+?)(\)*)$/;
+
+export const quoteUnparsableWords = (query: string): string =>
+  query.replaceAll(/\S+/g, (word) => {
+    const [, open, negate, field = "", value, close] = parenthesizedTerm.exec(word) ?? [];
+    if (
+      value === undefined ||
+      !pathLike.test(value) ||
+      wildcard.test(value) ||
+      unsupportedOperator.test(value) ||
+      parses(`${negate}${field}${value}`)
+    ) {
+      return word;
+    }
+    return `${open}${negate}${field}"${value.replaceAll("\\", String.raw`\\`)}"${close}`;
+  });
+
 // liqe's parse time grows quadratically with the length of a word.
 const maxQueryLength = 500;
 
@@ -241,10 +292,10 @@ export const compileQuery = (query: string): CompiledQuery => {
     compiled = { error: "Query too long" };
   } else {
     try {
-      const ast = parse(query);
-      compiled = { ast, matches: findingTest(ast, query) };
+      compiled = compileParsed(query);
     } catch (error) {
-      compiled = { error: errorText(error) };
+      const quoted = quoteUnparsableWords(query);
+      compiled = (quoted !== query && tryCompile(quoted)) || { error: errorText(error) };
     }
   }
   last = { compiled, query };
