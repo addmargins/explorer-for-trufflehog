@@ -33,10 +33,8 @@ export type HierarchyLevel = "org" | "repository" | "file";
 export interface HierarchyRow {
   key: string;
   label: string;
-  /** Second line, e.g. an organization's host. */
   detail: string;
   totals: Totals;
-  /** How many repositories or files sit beneath this row. */
   children: number;
   lastSeen: number | null;
   detectors: Array<string>;
@@ -59,7 +57,6 @@ const hostOf = (finding: Finding) =>
     ? finding.org.slice(0, -finding.orgName.length - 1)
     : "";
 
-/** The name with its host, so `acme` on GitHub and on GitLab stay apart. */
 export const orgLabel = (finding: Finding): string => {
   const host = hostOf(finding);
   return host === "" ? finding.orgName : `${host}/${finding.orgName}`;
@@ -189,7 +186,6 @@ export const countValues = (
   return [...counts].toSorted((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
 };
 
-/** A source without a repository, such as Jira, is not one. */
 export const repositoriesOf = (findings: ReadonlyArray<Finding>): Set<string> =>
   new Set(findings.flatMap((finding) => (finding.repository === "" ? [] : [finding.repository])));
 

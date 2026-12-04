@@ -131,7 +131,6 @@ export const AppBar = ({
   files: ReadonlyArray<UploadedFile>;
   onFiles: (files: Array<File>) => void;
   onReport: () => void;
-  /** The files menu. */
   children: ReactNode;
 }) => (
   <header className="appbar">

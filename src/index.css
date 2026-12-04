@@ -1,5 +1,4 @@
 :root {
-  /* Focused or scrolled-to elements stop below the sticky app bar. */
   scroll-padding-top: 56px;
   --bg: #0e1013;
   --page: #171d21;
@@ -304,7 +303,6 @@ code,
   padding: 9px 10px;
   font-family: var(--mono);
   font-size: 13px;
-  /* Keep room to type while an error message shares the row. */
   min-width: 60%;
 }
 
@@ -451,7 +449,6 @@ code,
   opacity: 0;
 }
 
-/* Shown on hover or focus so the list stays quiet; Alt-click on a value does the same. */
 .multiselect-list li:hover .option-only,
 .multiselect-list .option-only:focus-visible {
   opacity: 1;
@@ -609,7 +606,6 @@ code,
 .kpis {
   grid-column: 1 / -1;
   display: grid;
-  /* 4, 2 or 1 per row: never three and a lone fourth. */
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 10px;
 }
@@ -938,7 +934,6 @@ code,
 
 .table-wrap {
   overflow: auto;
-  /* A bounded height keeps the sticky header and the horizontal scrollbar on screen. */
   max-height: calc(100vh - 96px);
   border: 1px solid var(--border);
   border-radius: 3px;
@@ -1372,7 +1367,6 @@ code,
   border-bottom: 1px solid var(--border);
 }
 
-/* Long upload names and commits have no break points; let them wrap so the table fits. */
 .mini-table td {
   overflow-wrap: anywhere;
 }
@@ -1538,7 +1532,6 @@ code,
     max-height: 320px;
   }
 
-  /* Wrapped onto two or three rows, a sticky bar would cover a large part of the screen. */
   .appbar {
     position: static;
     flex-wrap: wrap;

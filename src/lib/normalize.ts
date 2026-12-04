@@ -137,7 +137,6 @@ const splitRepoUrl = (value: string): [host: string, path: string] => {
   }
 };
 
-/** Reads `https://host/a/b(.git)`, `ssh://git@host/a/b` and `git@host:a/b`. */
 export const parseRepoUrl = (value: string) => {
   const [host, path] = splitRepoUrl(value);
   const segments = path
@@ -147,7 +146,6 @@ export const parseRepoUrl = (value: string) => {
   return host === "" ? null : { host, segments };
 };
 
-/** Lower-cased so case differences do not split a repository. */
 const repositoryKey = (value: string): string => {
   const parsed = parseRepoUrl(value);
   return parsed ? [parsed.host, ...parsed.segments].join("/").toLowerCase() : value;
@@ -156,7 +154,6 @@ const repositoryKey = (value: string): string => {
 const hostOf = (metadata: JsonObject, repository: string): string =>
   (parseRepoUrl(repository) ?? parseRepoUrl(asString(metadata.link)))?.host.toLowerCase() ?? "";
 
-/** Keyed with the host, so `acme` on two forges stays apart. */
 const deriveOrg = (metadata: JsonObject, repository: string, fallback: string) => {
   const host = hostOf(metadata, repository);
   let name = pick(metadata, orgKeys);
@@ -174,7 +171,6 @@ const deriveOrg = (metadata: JsonObject, repository: string, fallback: string) =
 const sensitiveQueryParam =
   /token|secret|key|sig|auth|pass|pwd|session|code|credential|x-amz-|x-goog-/i;
 
-/** http(s) only, without credentials or token parameters. */
 export const safeLink = (value: string): string => {
   try {
     const url = new URL(value);
@@ -183,7 +179,6 @@ export const safeLink = (value: string): string => {
     }
     url.username = "";
     url.password = "";
-    // A clicked link sends its query to that host: drop token and signature parameters.
     // A Set copy: deleting while iterating the live key list would skip entries.
     for (const name of new Set(url.searchParams.keys())) {
       if (sensitiveQueryParam.test(name)) {
@@ -218,7 +213,6 @@ const deriveLink = (metadata: JsonObject, repository: string): string => {
   );
 };
 
-/** A live or failed check proves verification ran, so only "unverified" can mean not checked. */
 const verificationOf = (finding: TruffleHogFinding, notChecked: boolean): VerificationStatus => {
   if (finding.Verified === true) {
     return "verified";
@@ -261,7 +255,6 @@ export const flattenRecord = (
 };
 
 const directoryOf = (path: string) => {
-  // Filesystem scans on Windows report paths like C:\dir\file.
   const index = Math.max(path.lastIndexOf("/"), path.lastIndexOf("\\"));
   return index > 0 ? path.slice(0, index) : "";
 };
@@ -347,8 +340,7 @@ export const toOccurrence = (
     id: `${file.id}:${index}`,
     fileLine: stored.line,
     index,
-    // Leaves the secret out, so exports keep the same key across sessions. 16 hex characters
-    // stay unique far beyond any scan size and fit a spreadsheet column.
+    // Leaves the secret out, so exports keep the same key across sessions.
     locationKey: placeKeyOf(
       finding.DetectorType ?? finding.DetectorName ?? "",
       kind,
@@ -375,7 +367,6 @@ export const toOccurrence = (
   };
 };
 
-/** What `--no-verification` output looks like. */
 export const lacksVerification = (records: ReadonlyArray<StoredRecord>): boolean =>
   records.length > 0 &&
   records.every(
@@ -458,7 +449,6 @@ export const verificationRank: Record<VerificationStatus, number> = {
   verified: 3,
 };
 
-/** C-001 is the most urgent. Numbered per finding, so both row units get the same IDs. */
 const credentialIds = (findings: ReadonlyArray<Finding>): Map<string, string> => {
   const ranks = [...Map.groupBy(findings, (finding) => finding.credentialKey)].map(
     ([key, group]) => ({

@@ -6,7 +6,6 @@ import { contentSecurityPolicy } from "./csp-plugin.ts";
 import { licenceNotices } from "./licence-notices-plugin.ts";
 
 export default defineConfig({
-  // Works from any GitHub Pages subpath.
   base: "./",
   staged: {
     "*": "vp check --fix",

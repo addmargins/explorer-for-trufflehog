@@ -24,13 +24,11 @@ import { DataTable } from "./data-table.tsx";
 import type { Spread } from "./findings-table.tsx";
 import { features, type Features } from "./table-features.ts";
 
-/** Without any verification result a 0 would read as "safe", so show a dash instead. */
 const verdictTile = (hasVerification: boolean, count: number, tone: string) =>
   hasVerification
     ? { tone: count > 0 ? tone : "ok", value: formatNumber(count) }
     : { tone: "neutral", value: "—" };
 
-/** Counts findings, not credentials, to match the rows its click opens. */
 const spreadCount = (findings: ReadonlyArray<Finding>, spread: Spread) =>
   findings.filter(
     (finding) =>
@@ -79,7 +77,6 @@ const tilesOf = (totals: Totals, spreadVerified: number): Array<Tile> => {
   ];
 };
 
-/** Row noun, child column, child noun singular and plural. */
 const levels: Record<HierarchyLevel, [string, string, string, string]> = {
   file: ["File / path", "Lines", "line", "lines"],
   org: ["Organization", "Repositories", "repository", "repositories"],

@@ -6,7 +6,6 @@ import type { UploadedFile } from "./lib/types.ts";
 
 export type Notify = (message: string, tone?: "error" | "info") => void;
 
-/** Larger files would freeze the tab: the whole text has to sit in memory to be parsed. */
 const maxFileBytes = 512 * 1024 * 1024;
 
 const toUpload = (name: string, size: number, result: ParseResult): UploadedFile => ({
@@ -54,7 +53,6 @@ export const describeUpload = (file: UploadedFile): string => {
   return `${file.name}: ${plural(file.records.length, "result")}${problems}`;
 };
 
-/** Uploads are never persisted, so leaving the page loses them. */
 export const useLeaveWarning = (hasData: boolean) => {
   useEffect(() => {
     if (!hasData) {

@@ -3,8 +3,6 @@ import { verificationRank } from "./normalize.ts";
 import { orgLabel, repositoriesOf } from "./summary.ts";
 import type { Finding } from "./types.ts";
 
-// Exports hold only what the app holds: records whose secrets were masked on upload.
-
 /** Spreadsheets run cells starting with = + - @ (also after spaces or full-width forms). */
 const formulaStart = /^[\s　]*[=+\-@＝＋－＠]|^[\t\r]/;
 
@@ -58,7 +56,6 @@ const findingColumns: Array<Column<Finding>> = [
   ["rotation_guide", rotationGuide],
 ];
 
-/** One row per finding or uploaded line, followed by every field of the newest record. */
 export const toCsvExport = (findings: ReadonlyArray<Finding>): string => {
   const fieldPaths = [
     ...new Set(findings.flatMap((finding) => Object.keys(finding.latest.fields))),
@@ -123,10 +120,6 @@ const credentialColumns: Array<Column<Array<Finding>>> = [
   ["rotation_guide", ([first]) => (first ? rotationGuide(first) : "")],
 ];
 
-/**
- * One row per credential picked by the filters or selection, with every location it was found
- * at, including locations the filters leave out.
- */
 export const toCredentialCsvExport = (
   picked: ReadonlyArray<Finding>,
   all: ReadonlyArray<Finding> = picked,

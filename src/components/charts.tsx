@@ -9,7 +9,6 @@ export interface Slice {
   color: string;
 }
 
-// A 0-count row would empty the page, so it is blocked unless already picked (to allow clearing).
 const pickProps = (
   selected: ReadonlyArray<string>,
   key: string,

@@ -54,7 +54,6 @@ const toDateInput = (time: number) => {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
 };
 
-/** Returns what was saved, for the confirmation toast. */
 const exportCsv = (
   unit: "credentials" | "findings" | "lines",
   findings: ReadonlyArray<Finding>,
@@ -206,7 +205,6 @@ export default function App() {
   };
   const exportReport = () => {
     notify("Building the PDF report…", "info");
-    // Loads the PDF engine and fonts only on export.
     import("./report/index.ts")
       .then(({ renderReport }) =>
         renderReport({
@@ -262,7 +260,7 @@ export default function App() {
 
   return (
     <div className={`app ${dragging ? "dragging" : ""}`}>
-      {/* Inert behind the modal drawer; display: contents keeps the bar sticky. */}
+      {/* display: contents keeps the bar sticky. */}
       <div inert={open !== null} style={{ display: "contents" }}>
         {state.files.length > 0 ? (
           <a className="skip-link" href="#main">

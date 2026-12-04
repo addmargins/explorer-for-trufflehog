@@ -78,7 +78,6 @@ export const applyFilters = (
   findings: ReadonlyArray<Finding>,
   filters: Filters,
   now: number,
-  // skipFacet is for faceted counts.
   {
     ignoreScope = false,
     skipFacet = null,

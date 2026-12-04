@@ -56,7 +56,6 @@ export const FilterBar = ({
   filters,
 }: {
   dispatch: Dispatch<Action>;
-  /** Filtered by every facet except this one. */
   facetFindings: (key: ListFilterKey) => ReadonlyArray<Finding>;
   files: ReadonlyArray<UploadedFile>;
   filters: Filters;

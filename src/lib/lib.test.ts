@@ -21,7 +21,6 @@ import { createSampleFile } from "./sample.ts";
 import { orgLabel, repositoriesOf, timelineOf } from "./summary.ts";
 import { emptyFilters, type Filters, type UploadedFile } from "./types.ts";
 
-// Invented values in the shape `trufflehog git|github ... --json` prints.
 const secret = "Zq7vN2pL9xR4tY6uW8sK3mB5";
 const gitResult = {
   DecoderName: "PLAIN",
@@ -265,7 +264,6 @@ describe("secret protection", () => {
     expect(stripUrlCredentials("Authorization: Bearer abcdefghijklmnop")).not.toContain(
       "abcdefghijklmnop",
     );
-    // A word such as "secret" in a path is not a key-value pair.
     expect(stripUrlCredentials("deploy/k8s/secret.yaml")).toBe("deploy/k8s/secret.yaml");
     expect(stripUrlCredentials("token rotation guide")).toBe("token rotation guide");
     for (const text of [

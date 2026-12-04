@@ -1,7 +1,6 @@
 import { z } from "zod";
 
-// Written from observed `--json` output; no TruffleHog code is used or copied. Loose, so fields
-// TruffleHog adds later are kept and shown in the field explorer.
+// Written from observed `--json` output; no TruffleHog code is used or copied.
 
 // Any JSON: one odd-shaped field must not drop the whole result. Sanitizing handles every shape.
 const anyJson = z.json().nullish();
@@ -22,7 +21,6 @@ const structuredDataSchema = z.looseObject({
   tls_private_key: z.array(tlsPrivateKey).nullish(),
 });
 
-/** `{"Data": {"<SourceKind>": {...source specific fields...}}}` */
 const sourceMetadataSchema = z.looseObject({
   Data: z.record(z.string(), z.json()).nullish(),
 });

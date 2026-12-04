@@ -135,7 +135,6 @@ export const fieldValues = (finding: Finding, field: string): Array<string> => {
   return values;
 };
 
-/** `status:verified` must not match "unverified", nor `credential:C-100` match C-1000. */
 const exactFields = new Set(["credential", "status", "test", "verified"]);
 
 const valueTest = (
@@ -219,10 +218,6 @@ const maxQueryLength = 500;
 
 let last: { query: string; compiled: CompiledQuery } | null = null;
 
-/**
- * Lucene syntax, e.g. `aws AND NOT detector:github`. Bare words match any field; terms without
- * an operator are joined with AND.
- */
 export const compileQuery = (query: string): CompiledQuery => {
   if (last?.query === query) {
     return last.compiled;

@@ -203,7 +203,6 @@ const Verified = ({ row }: { row: ReportRow }) => (
   <Text style={row.totals.verified > 0 ? verifiedStyle : {}}>{number(row.totals.verified)}</Text>
 );
 
-/** A 100% stacked bar with every number printed, so it reads in grayscale too. */
 const StackedBar = ({ totals }: { totals: ReportData["totals"] }) => {
   const total = statuses.reduce((sum, status) => sum + totals[status], 0);
   return (

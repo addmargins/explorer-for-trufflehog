@@ -1,13 +1,11 @@
 export type Json = boolean | number | string | null | Array<Json> | JsonObject;
 export type JsonObject = { [key: string]: Json };
 
-/** As in `--results`; `not_checked` is ours, for files scanned with `--no-verification`. */
 export type VerificationStatus = "verified" | "unknown" | "unverified" | "not_checked";
 
 /** Secrets masked. */
 export interface StoredRecord {
   credentialKey: string;
-  /** No Raw or RawV2: the key falls back to Redacted and may merge distinct secrets. */
   weakCredential: boolean;
   data: JsonObject;
   /** 1-based; the item index for a JSON array. */
@@ -20,14 +18,10 @@ export interface UploadedFile {
   size: number;
   uploadedAt: string;
   records: Array<StoredRecord>;
-  /** Non-blank lines that are not results, such as TruffleHog's log lines. */
   skipped: number;
-  /** Lines that look like results but could not be read; `errors` holds the first few. */
   failed: number;
   errors: Array<string>;
-  /** Scanned with `--no-verification`: results show "Not checked", not "Unverified". */
   notChecked: boolean;
-  /** Made-up demo data, removed when a real file is loaded. */
   sample?: true;
 }
 
@@ -85,10 +79,8 @@ export interface Occurrence {
   weakCredential: boolean;
 }
 
-/** A secret at one location. Repeated lines from rescans fold into one finding. */
 export interface Finding {
   key: string;
-  /** C-001, C-002…: per page load, most urgent first. Shared by the table, CSV and PDF. */
   credentialId: string;
   credentialKey: string;
   weakCredential: boolean;
@@ -105,11 +97,8 @@ export interface Finding {
   link: string;
   redacted: string;
 
-  /** Newest verdict from a scan that verified; `not_checked` only when none did. */
   verification: VerificationStatus;
-  /** Any occurrence was live, even if the newest is not. */
   wasVerified: boolean;
-  /** The path follows a test framework's default layout. A guess from the path only. */
   testFile: boolean;
   users: Array<string>;
   commits: Array<string>;
@@ -145,9 +134,7 @@ export interface Filters {
   dateFrom: string;
   dateTo: string;
   includeUndated: boolean;
-  /** Hide test-file findings unless they were ever verified. */
   hideTestFiles: boolean;
-  /** Only secrets found in two or more repositories or locations. */
   spreadOnly: boolean;
   fields: Array<FieldFilter>;
 }

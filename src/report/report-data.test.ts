@@ -7,7 +7,6 @@ import { buildReportData, describeFilters, printable } from "./report-data.ts";
 
 const sampleUpload = (notChecked = false): UploadedFile => {
   const sample = createSampleFile(120, 3);
-  // A real --no-verification scan reports no live or failed checks.
   const text = notChecked
     ? sample
         .replaceAll('"Verified":true', '"Verified":false')
@@ -131,7 +130,6 @@ describe("printable", () => {
   it("keeps what the PDF fonts can draw and writes other characters as code points", () => {
     const drawable = new Set(Array.from("김철수보안山", (character) => character.codePointAt(0)));
     expect(printable("김철수 · José", drawable)).toBe("김철수 · José");
-    // Decomposed Hangul, as macOS stores file names.
     expect(printable("보안".normalize("NFD"), drawable)).toBe("보안");
     expect(printable("山田 🔑", drawable)).toBe("山[U+7530] [U+1F511]");
   });
