@@ -19,89 +19,101 @@ const presetLabel = (filters: Filters) => {
   return `${filters.dateFrom || "…"} → ${filters.dateTo || "…"}`;
 };
 
-const TimePicker = ({
+/** Mounted with the panel, so each opening starts from the applied range. */
+const DateRange = ({
+  close,
   filters,
   onChange,
 }: {
+  close: () => void;
   filters: Filters;
   onChange: (filters: Partial<Filters>) => void;
 }) => {
   const [from, setFrom] = useState(filters.dateFrom);
   const [to, setTo] = useState(filters.dateTo);
   return (
-    <Popover
-      align="right"
-      button={
-        <>
-          <span className="facet-label">Commit / event time</span>
-          <span className={`facet-value ${filters.datePreset === "all" ? "" : "active"}`}>
-            {presetLabel(filters)}
-          </span>
-          <span aria-hidden="true" className="caret">
-            <span aria-hidden="true">▾</span>
-          </span>
-        </>
-      }
-      className="timepicker"
-    >
-      {(close) => (
-        <div className="timepicker-panel">
-          <p className="hint">Time of the commit, message or object, not of the scan.</p>
-          <div className="preset-grid">
-            {presets.map(([value, label]) => (
-              <button
-                aria-pressed={filters.datePreset === value}
-                className={filters.datePreset === value ? "current" : ""}
-                key={value}
-                onClick={() => {
-                  onChange({ datePreset: value });
-                  close();
-                }}
-                type="button"
-              >
-                {label}
-              </button>
-            ))}
-          </div>
-          <fieldset>
-            <legend>Between dates</legend>
-            <label>
-              From{" "}
-              <input onChange={(event) => setFrom(event.target.value)} type="date" value={from} />
-            </label>
-            <label>
-              To <input onChange={(event) => setTo(event.target.value)} type="date" value={to} />
-            </label>
-            {from !== "" && to !== "" && from > to ? (
-              <p className="search-error" role="status">
-                From is after To.
-              </p>
-            ) : null}
+    <fieldset>
+      <legend>Between dates</legend>
+      <label>
+        From <input onChange={(event) => setFrom(event.target.value)} type="date" value={from} />
+      </label>
+      <label>
+        To <input onChange={(event) => setTo(event.target.value)} type="date" value={to} />
+      </label>
+      {from !== "" && to !== "" && from > to ? (
+        <p className="search-error" role="status">
+          From is after To.
+        </p>
+      ) : null}
+      <button
+        className="primary"
+        disabled={from !== "" && to !== "" && from > to}
+        onClick={() => {
+          onChange({ dateFrom: from, datePreset: "custom", dateTo: to });
+          close();
+        }}
+        type="button"
+      >
+        Apply
+      </button>
+    </fieldset>
+  );
+};
+
+const TimePicker = ({
+  filters,
+  onChange,
+}: {
+  filters: Filters;
+  onChange: (filters: Partial<Filters>) => void;
+}) => (
+  <Popover
+    align="right"
+    button={
+      <>
+        <span className="facet-label">Commit / event time</span>
+        <span className={`facet-value ${filters.datePreset === "all" ? "" : "active"}`}>
+          {presetLabel(filters)}
+        </span>
+        <span aria-hidden="true" className="caret">
+          <span aria-hidden="true">▾</span>
+        </span>
+      </>
+    }
+    className="timepicker"
+  >
+    {(close) => (
+      <div className="timepicker-panel">
+        <p className="hint">Time of the commit, message or object, not of the scan.</p>
+        <div className="preset-grid">
+          {presets.map(([value, label]) => (
             <button
-              className="primary"
-              disabled={from !== "" && to !== "" && from > to}
+              aria-pressed={filters.datePreset === value}
+              className={filters.datePreset === value ? "current" : ""}
+              key={value}
               onClick={() => {
-                onChange({ dateFrom: from, datePreset: "custom", dateTo: to });
+                onChange({ datePreset: value });
                 close();
               }}
               type="button"
             >
-              Apply
+              {label}
             </button>
-          </fieldset>
-          <label className="check">
-            <input
-              checked={filters.includeUndated}
-              onChange={(event) => onChange({ includeUndated: event.target.checked })}
-              type="checkbox"
-            />
-            Keep findings that have no date
-          </label>
+          ))}
         </div>
-      )}
-    </Popover>
-  );
-};
+        <DateRange close={close} filters={filters} onChange={onChange} />
+        <label className="check">
+          <input
+            checked={filters.includeUndated}
+            onChange={(event) => onChange({ includeUndated: event.target.checked })}
+            type="checkbox"
+          />
+          Keep findings that have no date
+        </label>
+      </div>
+    )}
+  </Popover>
+);
 
 const examples = [
   "aws",
@@ -124,7 +136,17 @@ export const SearchBar = ({
   const query = compileQuery(filters.query);
   return (
     <div className="searchbar">
-      <div className="search-input">
+      <div
+        className="search-input"
+        onMouseDown={(event) => {
+          // The prompt and error text look like part of the field, so a press there focuses it.
+          const target = event.target as Element;
+          if (!target.closest("input, button, .popover")) {
+            event.preventDefault();
+            inputRef.current?.focus();
+          }
+        }}
+      >
         <span aria-hidden="true" className="search-prompt">
           search
         </span>
@@ -183,11 +205,7 @@ export const SearchBar = ({
           )}
         </Popover>
       </div>
-      <TimePicker
-        filters={filters}
-        key={`${filters.dateFrom}|${filters.dateTo}`}
-        onChange={onChange}
-      />
+      <TimePicker filters={filters} onChange={onChange} />
     </div>
   );
 };

@@ -1,4 +1,4 @@
-import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 
 export const Popover = ({
   align = "left",
@@ -19,6 +19,12 @@ export const Popover = ({
   const trigger = useRef<HTMLButtonElement>(null);
   const panel = useRef<HTMLDivElement>(null);
   const wasOpen = useRef(false);
+  // False when focus or a click already went elsewhere: pulling it back would undo the user's move.
+  const [restoreFocus, setRestoreFocus] = useState(true);
+  const close = useCallback((restore: boolean) => {
+    setRestoreFocus(restore);
+    setOpen(false);
+  }, []);
 
   // Esc or a choice would otherwise drop focus to the page.
   useEffect(() => {
@@ -26,12 +32,13 @@ export const Popover = ({
     if (
       wasOpen.current &&
       !open &&
+      restoreFocus &&
       (focused === document.body || root.current?.contains(focused))
     ) {
       trigger.current?.focus();
     }
     wasOpen.current = open;
-  }, [open]);
+  }, [open, restoreFocus]);
 
   useLayoutEffect(() => {
     const element = panel.current;
@@ -64,12 +71,12 @@ export const Popover = ({
     }
     const onPointer = (event: MouseEvent) => {
       if (root.current && !root.current.contains(event.target as Node | null)) {
-        setOpen(false);
+        close(false);
       }
     };
     const onKey = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
-        setOpen(false);
+        close(true);
       }
     };
     document.addEventListener("mousedown", onPointer);
@@ -78,15 +85,15 @@ export const Popover = ({
       document.removeEventListener("mousedown", onPointer);
       document.removeEventListener("keydown", onKey);
     };
-  }, [open]);
+  }, [close, open]);
 
   return (
     <div
       className={`popover ${className}`}
       onBlur={(event) => {
-        // relatedTarget is null when text inside the panel is clicked.
+        // relatedTarget is null when focus leaves the window.
         if (open && event.relatedTarget && !root.current?.contains(event.relatedTarget)) {
-          setOpen(false);
+          close(false);
         }
       }}
       ref={root}
@@ -103,8 +110,10 @@ export const Popover = ({
         {button}
       </button>
       {open ? (
-        <div className={`popover-panel align-${align}`} ref={panel}>
-          {children(() => setOpen(false))}
+        // Focusable so a press on its text keeps focus inside instead of moving it to <main>,
+        // whose blur would close the panel before the click lands.
+        <div className={`popover-panel align-${align}`} ref={panel} tabIndex={-1}>
+          {children(() => close(true))}
         </div>
       ) : null}
     </div>
@@ -133,6 +142,7 @@ export const MultiSelect = ({
   onClear: () => void;
 }) => {
   const [search, setSearch] = useState("");
+  const searchInput = useRef<HTMLInputElement>(null);
   const needle = search.trim().toLowerCase();
   const visible = options.filter(
     (option) => needle === "" || option.label.toLowerCase().includes(needle),
@@ -165,13 +175,18 @@ export const MultiSelect = ({
               autoFocus
               onChange={(event) => setSearch(event.target.value)}
               placeholder={`Search ${label.toLowerCase()}…`}
+              ref={searchInput}
               type="search"
               value={search}
             />
             <button
               className="link-button"
               disabled={selected.length === 0}
-              onClick={onClear}
+              onClick={() => {
+                // The button disables itself; keep focus in the open panel.
+                searchInput.current?.focus();
+                onClear();
+              }}
               type="button"
             >
               Clear

@@ -245,28 +245,31 @@ export default function App() {
 
   return (
     <div className={`app ${dragging ? "dragging" : ""}`}>
-      {state.files.length > 0 ? (
-        <a className="skip-link" href="#main">
-          Skip to search and results
-        </a>
-      ) : null}
-      <AppBar
-        files={state.files}
-        onFiles={addFiles}
-        onReport={exportReport}
-        onTab={setTab}
-        tab={tab}
-      >
-        <FilesMenu
+      {/* Behind the open drawer (a modal dialog), like <main>. No box, so the bar stays sticky. */}
+      <div inert={open !== null} style={{ display: "contents" }}>
+        {state.files.length > 0 ? (
+          <a className="skip-link" href="#main">
+            Skip to search and results
+          </a>
+        ) : null}
+        <AppBar
           files={state.files}
-          onClear={() => {
-            dispatch({ type: "clear" });
-            notify("All files cleared from this page.");
-          }}
-          onNotChecked={onNotChecked}
-          onRemove={removeFile}
-        />
-      </AppBar>
+          onFiles={addFiles}
+          onReport={exportReport}
+          onTab={setTab}
+          tab={tab}
+        >
+          <FilesMenu
+            files={state.files}
+            onClear={() => {
+              dispatch({ type: "clear" });
+              notify("All files cleared from this page.");
+            }}
+            onNotChecked={onNotChecked}
+            onRemove={removeFile}
+          />
+        </AppBar>
+      </div>
       {state.files.length === 0 ? (
         <EmptyState onFiles={addFiles} onSample={addSample} />
       ) : (
@@ -303,7 +306,13 @@ export default function App() {
                 );
               }}
               onToggle={(key, value) => dispatch({ key, type: "toggleValue", value })}
-              onViewFindings={() => setTab("findings")}
+              onViewFindings={() => {
+                setTab("findings");
+                // Same as onTile: the button unmounts with the Overview.
+                requestAnimationFrame(() =>
+                  document.querySelector<HTMLElement>(".tabs [aria-current='page']")?.focus(),
+                );
+              }}
               spread={spread}
             />
           ) : (
@@ -357,7 +366,19 @@ export default function App() {
             <button
               aria-label="Dismiss"
               className="toast-close"
-              onClick={() => setToasts((current) => current.filter((item) => item.id !== toast.id))}
+              onClick={(event) => {
+                const toasts = event.currentTarget.closest(".toasts");
+                setToasts((current) => current.filter((item) => item.id !== toast.id));
+                // Only rescue focus the removal dropped; a mouse user's focus elsewhere stays.
+                setTimeout(() => {
+                  if (document.activeElement === document.body) {
+                    (
+                      toasts?.querySelector<HTMLElement>(".toast-close") ??
+                      document.querySelector<HTMLElement>("#main:not([inert]), .empty-state button")
+                    )?.focus({ preventScroll: true });
+                  }
+                }, 0);
+              }}
               type="button"
             >
               ×

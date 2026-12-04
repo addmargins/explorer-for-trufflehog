@@ -233,7 +233,19 @@ export const SampleBanner = ({
 }) => {
   const samples = files.filter((file) => file.sample);
   return samples.length === 0 ? null : (
-    <Banner action="Remove sample" onAction={() => samples.forEach((file) => onRemove(file.id))}>
+    <Banner
+      action="Remove sample"
+      onAction={() => {
+        samples.forEach((file) => onRemove(file.id));
+        // The banner unmounts; offer the next step: another sample, or the user's own scan.
+        requestAnimationFrame(() =>
+          (
+            document.querySelector<HTMLElement>(".empty-actions > button:last-child") ??
+            document.querySelector<HTMLElement>(".appbar button.primary")
+          )?.focus(),
+        );
+      }}
+    >
       <strong>Sample data: made-up findings, not from a real scan.</strong> Uploading a scan removes
       it.
     </Banner>
