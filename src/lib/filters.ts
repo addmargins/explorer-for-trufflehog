@@ -84,7 +84,6 @@ export const applyFilters = (
   }: { skipFacet?: ListFilterKey | null; ignoreScope?: boolean } = {},
 ): Array<Finding> => {
   const query = compileQuery(filters.query);
-  // An invalid query (often one still being typed) filters nothing; the search bar shows why.
   const matchesQuery = "error" in query ? () => true : query.matches;
   const range = dateRange(filters, now);
   const spread = filters.spreadOnly ? credentialSpread(findings) : null;

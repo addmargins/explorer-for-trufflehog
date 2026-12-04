@@ -30,7 +30,7 @@ export const asStringMap = (value: Json | undefined): Record<string, string> => 
   return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, asString(item)]));
 };
 
-/** Ignores case: protojson and encoding/json spell keys differently. */
+// protojson and encoding/json spell keys differently.
 export const getKey = (object: JsonObject, key: string): Json | undefined => {
   if (key in object) {
     return object[key];

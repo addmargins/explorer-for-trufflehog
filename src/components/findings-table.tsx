@@ -229,7 +229,6 @@ export const FindingsTable = ({
           <button
             className="link-button"
             onClick={(event) => {
-              // The bar unmounts with the selection.
               const header = event.currentTarget
                 .closest(".findings-table")
                 ?.querySelector<HTMLInputElement>("thead .col-select input");

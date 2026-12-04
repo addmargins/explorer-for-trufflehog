@@ -15,9 +15,8 @@ import bold from "./fonts/report-sans-bold.woff2?inline";
 import regular from "./fonts/report-sans-regular.woff2?inline";
 import type { ReportCredential, ReportData, ReportRow, ReportSection } from "./report-data.ts";
 
-// SIL OFL 1.1 subsets from scripts/build-pdf-fonts.py: Report Sans (from Pretendard) for Latin,
-// Greek, Cyrillic and common Hangul; Report CJK (from Noto Sans CJK, regular only) for common
-// Han and kana. Data URLs, because the CSP blocks every network request.
+// SIL OFL 1.1 subsets from scripts/build-pdf-fonts.py. Data URLs, because the CSP blocks every
+// network request.
 export const fontFamilies = ["Report Sans", "Report CJK"];
 Font.register({
   family: "Report Sans",
@@ -27,12 +26,13 @@ Font.register({
   ],
 });
 Font.register({ family: "Report CJK", src: cjk });
-// No English hyphenation: it splits detector names oddly. The narrowest column fits about 12
-// characters.
+const narrowestColumnChars = 12;
 Font.registerHyphenationCallback((word) =>
   word
     .split(/(?<=[/@_-])/)
-    .flatMap((part) => (part.length > 12 ? (part.match(/.{1,8}/gsu) ?? []) : [part]))
+    .flatMap((part) =>
+      part.length > narrowestColumnChars ? (part.match(/.{1,8}/gsu) ?? []) : [part],
+    )
     .map((string) => ({ hyphen: null, string })),
 );
 
@@ -58,12 +58,20 @@ const chrome = {
   right: 36,
 } as const;
 
+const a4HeightPt = 842;
+
 const styles = StyleSheet.create({
   bold: { fontWeight: 700 },
   bullet: { marginBottom: 3 },
   cell: { paddingHorizontal: 3, paddingVertical: 3 },
-  // A4 is 842pt tall. `bottom` is not honoured for fixed elements, so place it from the top.
-  footer: { ...chrome, borderTopColor: rule, borderTopWidth: 0.5, paddingTop: 4, top: 812 },
+  // `bottom` is not honoured for fixed elements, so place it from the top.
+  footer: {
+    ...chrome,
+    borderTopColor: rule,
+    borderTopWidth: 0.5,
+    paddingTop: 4,
+    top: a4HeightPt - 30,
+  },
   h1: { fontSize: 20, fontWeight: 700, lineHeight: 1.25, marginBottom: 2 },
   h2: { fontSize: 12, fontWeight: 700, lineHeight: 1.3, marginBottom: 6, marginTop: 14 },
   header: { ...chrome, top: 18 },
@@ -155,7 +163,6 @@ const Table = <T,>({
       ))}
     </View>
     {rows.map((row, index) => (
-      // Rows have no stable id of their own; the order is fixed for one render.
       <View key={index} style={styles.tableRow} wrap={false}>
         {columns.map(([title, width, value, align]) => {
           const content = value(row);

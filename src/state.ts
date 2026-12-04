@@ -33,16 +33,16 @@ type Handlers = {
   [Type in Action["type"]]: (state: State, action: Extract<Action, { type: Type }>) => State;
 };
 
+const isSameOrNegatedTerm = (a: FieldFilter, b: FieldFilter) =>
+  a.path === b.path && a.value === b.value;
+
 const handlers: Handlers = {
-  // `X = a` and `X != a` together match nothing: the newer one replaces the older.
   addFieldFilter: (state, action) => ({
     ...state,
     filters: {
       ...state.filters,
       fields: [
-        ...state.filters.fields.filter(
-          (field) => field.path !== action.filter.path || field.value !== action.filter.value,
-        ),
+        ...state.filters.fields.filter((field) => !isSameOrNegatedTerm(field, action.filter)),
         action.filter,
       ],
     },

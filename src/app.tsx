@@ -72,15 +72,15 @@ const exportCsv = (
   return `Exported ${rows} to ${name}`;
 };
 
-// The empty screen's buttons vanish once data loads; move focus to the results instead of <body>.
 const focusMain = () =>
   requestAnimationFrame(() => document.querySelector<HTMLElement>("#main")?.focus());
 
-// Overview controls unmount on the switch to Findings; focus the tab instead of <body>.
 const focusCurrentTab = () =>
   requestAnimationFrame(() =>
     document.querySelector<HTMLElement>(".tabs [aria-current='page']")?.focus(),
   );
+
+const transparentToLayout = { display: "contents" } as const;
 
 const quote = (value: string) => `"${value.replaceAll(/["\\]/g, String.raw`\$&`)}"`;
 
@@ -142,7 +142,6 @@ export default function App() {
   );
   const addSample = () => {
     const sample = sampleFile();
-    // Each load dates the sample from now, so a second copy would not fold into the first.
     if (state.files.some((file) => file.sample)) {
       notify(`${sample.name} is already loaded.`, "error");
       return;
@@ -247,7 +246,6 @@ export default function App() {
       setFilters({ query: query === "" ? file : `(${query}) AND ${file}` });
       setTab("findings");
     }
-    // The drilled row unmounts and would drop focus to the page.
     requestAnimationFrame(() => {
       if (document.activeElement === document.body) {
         document.querySelector(".scopebar .current")?.closest("button")?.focus();
@@ -269,8 +267,7 @@ export default function App() {
 
   return (
     <div className={`app ${dragging ? "dragging" : ""}`}>
-      {/* display: contents keeps the bar sticky. */}
-      <div inert={open !== null} style={{ display: "contents" }}>
+      <div inert={open !== null} style={transparentToLayout}>
         {state.files.length > 0 ? (
           <a className="skip-link" href="#main">
             Skip to search and results

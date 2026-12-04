@@ -59,7 +59,6 @@ export const FilterBar = ({
   files: ReadonlyArray<UploadedFile>;
   filters: Filters;
 }) => {
-  // Search keystrokes re-render this bar; recount only when the facets change.
   const counts = useMemo(
     () =>
       Object.fromEntries(

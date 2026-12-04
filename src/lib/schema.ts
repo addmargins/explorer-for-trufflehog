@@ -2,7 +2,6 @@ import { z } from "zod";
 
 // Written from observed `--json` output; no TruffleHog code is used or copied.
 
-// Any JSON: one odd-shaped field must not drop the whole result. Sanitizing handles every shape.
 const anyJson = z.json().nullish();
 
 const tlsPrivateKey = z.looseObject({

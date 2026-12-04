@@ -1,7 +1,7 @@
 import { sha256 } from "./hash.ts";
 import { isJsonObject } from "./json.ts";
 import type { TruffleHogFinding } from "./schema.ts";
-import type { Json, JsonObject, StoredRecord } from "./types.ts";
+import type { Json, JsonObject, MaskedRecord } from "./types.ts";
 
 export const maskChar = "•";
 const maskTail = maskChar.repeat(8);
@@ -11,10 +11,6 @@ const isOwnMask = (value: string) =>
   !value.slice(0, -maskTail.length).includes(maskChar) &&
   value.length <= 6 + maskTail.length;
 
-/**
- * Searchable prefix plus a fixed tail. The prefix length comes from three buckets, so the mask
- * hides the secret's length.
- */
 export const maskSecret = (value: string): string => {
   if (value === "") {
     return "";
@@ -26,29 +22,21 @@ export const maskSecret = (value: string): string => {
   return `${value.slice(0, visible)}${maskTail}`;
 };
 
-/**
- * `scheme://user:pass@host`. The password may contain `/`, `@` or `:`, so the userinfo runs
- * lazily to the `@` before a host; `host:8080/path@x` has none.
- */
+// The password may contain `/`, `@` or `:`, so the userinfo runs lazily to the `@` before a
+// host; `host:8080/path@x` has none.
 const urlCredentials =
   /\b([a-z][\w+.-]*:\/\/)(?:[^\s/@:]*:(?!\d+(?:[/?#]|$))\S*?|[^\s/@:]+)@(?=[\w.-]+(?::\d+)?(?:[/?#\s"'),\]>]|$))/gi;
 
-/**
- * `password=…`, `token: …`, `Bearer …` in free text. A separator is required, so
- * `k8s/secret.yaml` is left alone.
- */
 const inlineSecrets =
   /\b((?:(?:[\w-]*(?:pass(?:word|wd)?|pwd|secret|token|api[_-]?key|access[_-]?key|private[_-]?key|auth|sig(?:nature)?)|key)["']?\s*[=:]\s*["']?|(?:bearer|basic)\s+))([^\s"',;&]{4,})/gi;
 
-/** Also masks `password=…` pairs, not only URL userinfo. */
-export const stripUrlCredentials = (value: string): string =>
+export const stripCredentialsFromText = (value: string): string =>
   value
     .replaceAll(urlCredentials, "$1")
     .replaceAll(inlineSecrets, (_match, label: string, secret: string) =>
       secret.includes(maskChar) ? `${label}${secret}` : `${label}${maskSecret(secret)}`,
     );
 
-/** Lower-case: the schema is loose, so `raw` counts as `Raw`. */
 const secretFields = new Set(["raw", "rawv2", "redacted"]);
 
 const sensitiveExtraKey =
@@ -72,6 +60,8 @@ const upper = 2;
 const symbol = 3;
 const other = 4;
 
+const tokenSymbolCodes = new Set(Array.from("_+/=-", (character) => character.charCodeAt(0)));
+
 const classOf = (code: number): number => {
   if (code >= 48 && code <= 57) {
     return digit;
@@ -82,17 +72,22 @@ const classOf = (code: number): number => {
   if (code >= 65 && code <= 90) {
     return upper;
   }
-  // _ + / = -
-  return code === 95 || code === 43 || code === 47 || code === 61 || code === 45 ? symbol : other;
+  return tokenSymbolCodes.has(code) ? symbol : other;
 };
 
-/**
- * Token-like runs only: a window such as `https://` or `.example` would mask ordinary links that
- * merely share a host with a connection-string secret. Mixed case also counts: a quarter of base62
- * windows have no digit.
- */
+type ClassCounts = [
+  digits: number,
+  lowers: number,
+  uppers: number,
+  symbols: number,
+  others: number,
+];
+
+const isTokenLikeWindow = ([digits, lowers, uppers, , others]: ClassCounts) =>
+  others === 0 && (digits > 0 ? lowers + uppers > 0 : lowers > 0 && uppers > 0);
+
 const addTokenPieces = (secret: string, pieces: Set<string>) => {
-  const counts = [0, 0, 0, 0, 0];
+  const counts: ClassCounts = [0, 0, 0, 0, 0];
   for (let end = 0; end < secret.length; end += 1) {
     counts[classOf(secret.charCodeAt(end))] += 1;
     if (end < pieceLength - 1) {
@@ -101,8 +96,7 @@ const addTokenPieces = (secret: string, pieces: Set<string>) => {
     if (end >= pieceLength) {
       counts[classOf(secret.charCodeAt(end - pieceLength))] -= 1;
     }
-    const [digits, lowers, uppers, , others] = counts as [number, number, number, number, number];
-    if (others === 0 && (digits > 0 ? lowers + uppers > 0 : lowers > 0 && uppers > 0)) {
+    if (isTokenLikeWindow(counts)) {
       pieces.add(secret.slice(end - pieceLength + 1, end + 1));
     }
   }
@@ -149,7 +143,7 @@ const maskKnown = (value: string, known: Known): string =>
 
 const stripCredentialsDeep = (value: Json, known: Known): Json => {
   if (typeof value === "string") {
-    return stripUrlCredentials(maskKnown(value, known));
+    return stripCredentialsFromText(maskKnown(value, known));
   }
   if (Array.isArray(value)) {
     return value.map((item) => stripCredentialsDeep(item, known));
@@ -162,7 +156,6 @@ interface CredentialKey {
   weak: boolean;
 }
 
-// Random per page load, so a key cannot confirm a guessed secret.
 const sessionSalt = Array.from(crypto.getRandomValues(new Uint8Array(32)), (byte) =>
   byte.toString(16).padStart(2, "0"),
 ).join("");
@@ -173,8 +166,8 @@ const saltedKey = (...parts: Array<number | string>) =>
 const credentialOf = (finding: TruffleHogFinding, upload: string, line: number): CredentialKey => {
   const detector = finding.DetectorType ?? finding.DetectorName ?? "";
   const secret = finding.RawV2 || finding.Raw || "";
-  // An already-masked file: different secrets share a masked prefix, so never group them.
-  if (secret !== "" && maskSecret(secret) === secret) {
+  const isAlreadyMasked = secret !== "" && maskSecret(secret) === secret;
+  if (isAlreadyMasked) {
     return { key: saltedKey("masked", upload, line), weak: true };
   }
   if (secret !== "") {
@@ -229,13 +222,11 @@ const sanitizeField = (key: string, value: Json, known: Known): Json => {
     return typeof value === "string" ? maskSecret(value) : null;
   }
   if (lower === "secretparts") {
-    // Only the object form is expected; a string or array here would otherwise pass through whole.
     return isJsonObject(value)
       ? mapObject(value, (_key, item) => (typeof item === "string" ? maskSecret(item) : null))
       : null;
   }
   const stripped = stripCredentialsDeep(value, known);
-  // Keyless ExtraData (a bare string or list) gives no hint of what it holds, so mask it all.
   return lower === "extradata" ? maskSensitiveKeys(stripped, !isJsonObject(stripped)) : stripped;
 };
 
@@ -244,10 +235,9 @@ export const sanitizeRecord = (
   finding: TruffleHogFinding,
   upload: string,
   line: number,
-): Omit<StoredRecord, "line"> => {
+): Omit<MaskedRecord, "line"> => {
   const credential = credentialOf(finding, upload, line);
   const known = knownOf(knownSecrets(record));
-  // fromEntries: see mapObject.
   const data: JsonObject = Object.fromEntries(
     Object.entries(record).map(([key, value]) => [key, sanitizeField(key, value, known)]),
   );

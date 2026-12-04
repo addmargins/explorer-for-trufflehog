@@ -43,7 +43,7 @@ export const Popover = ({
       return;
     }
     const keepPanelInViewport = () => {
-      // Move the box itself: a transform would still widen the page by the panel's old position.
+      // Not a transform: it would still widen the page by the panel's old position.
       const side = align === "left" ? "left" : "right";
       element.style[side] = "";
       element.style.width = "";
@@ -52,7 +52,7 @@ export const Popover = ({
       const minPanelHeight = 200;
       element.style.maxHeight = `${Math.max(minPanelHeight, window.innerHeight - top - gutter)}px`;
       const shift = left < gutter ? gutter - left : Math.min(0, window.innerWidth - gutter - right);
-      // Fix the width first: a moved absolute box would otherwise grow into the space it gains.
+      // A moved absolute box would otherwise grow into the space it gains.
       element.style.width = `${width}px`;
       element.style[side] = `${align === "left" ? shift : -shift}px`;
     };
@@ -106,7 +106,7 @@ export const Popover = ({
         {button}
       </button>
       {open ? (
-        // Focusable so pressing its text doesn't blur the popover and close it before the click.
+        // Focusable so pressing its text doesn't blur and close the popover before the click.
         <div className={`popover-panel align-${align}`} ref={panel} tabIndex={-1}>
           {children(() => close(true))}
         </div>

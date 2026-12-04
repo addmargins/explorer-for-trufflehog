@@ -13,8 +13,7 @@ import type {
   VerificationStatus,
 } from "../lib/types.ts";
 
-// A whitelist: the PDF sees only this file's output (detector, location, status, counts), so
-// a layout change cannot leak a secret by accident.
+// A whitelist: the PDF sees only this file's output, so a layout change cannot leak a secret.
 
 export type ReportCredential = ReturnType<typeof credentialsOf>[number];
 export type ReportRow = ReturnType<typeof rowsOf>[number];
@@ -191,7 +190,6 @@ export type DrawableCodePoints = Pick<Set<number>, "has">;
 
 // A character no font has prints as an unrelated Latin glyph, so write its code point.
 export const printable = (text: string, drawable: DrawableCodePoints): string =>
-  // NFC first: macOS file names store Hangul and accents decomposed.
   text.normalize("NFC").replaceAll(/[^\t\n\u0020-\u007E\u00A0-\u00FF]/gu, (character) => {
     const code = character.codePointAt(0) ?? 0;
     return drawable.has(code)

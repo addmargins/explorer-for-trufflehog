@@ -9,7 +9,7 @@ import type {
   Json,
   JsonObject,
   Occurrence,
-  StoredRecord,
+  MaskedRecord,
   UploadedFile,
   VerificationStatus,
 } from "./types.ts";
@@ -73,10 +73,7 @@ const pick = (metadata: JsonObject, keys: ReadonlyArray<string>): string => {
   return "";
 };
 
-/**
- * `SourceMetadata` is `{"Data": {"<Kind>": {...}}}`. Some kinds (Forager, Webhook)
- * wrap one more oneof, such as `{"Forager": {"Metadata": {"Github": {...}}}}`.
- */
+// Some kinds wrap one more oneof: `{"Forager": {"Metadata": {"Github": {...}}}}`.
 export const unwrapSourceMetadata = (value: Json | undefined) => {
   let current = isJsonObject(value) ? getKey(value, "Data") : undefined;
   const kinds: Array<string> = [];
@@ -124,7 +121,6 @@ export const parseTimestamp = (value: Json | undefined): number | null => {
 };
 
 const splitRepoUrl = (value: string): [host: string, path: string] => {
-  // The host needs a dot, so a Docker digest such as `nginx@sha256:…` is not read as one.
   const scp = /^[\w.-]+@([\w-]+\.[\w.-]+):(.+)$/.exec(value);
   if (scp) {
     return [scp[1] ?? "", scp[2] ?? ""];
@@ -158,7 +154,6 @@ const deriveOrg = (metadata: JsonObject, repository: string, fallback: string) =
   const host = hostOf(metadata, repository);
   let name = pick(metadata, orgKeys);
   if (name === "") {
-    // Only the repository URL: links of chat or storage sources have no org in their path.
     const parsed = parseRepoUrl(repository);
     name = parsed && parsed.segments.length >= 2 ? (parsed.segments[0] ?? "") : "";
   }
@@ -179,7 +174,7 @@ export const safeLink = (value: string): string => {
     }
     url.username = "";
     url.password = "";
-    // A Set copy: deleting while iterating the live key list would skip entries.
+    // Deleting while iterating the live key list would skip entries.
     for (const name of new Set(url.searchParams.keys())) {
       if (sensitiveQueryParam.test(name)) {
         url.searchParams.delete(name);
@@ -287,10 +282,6 @@ const locationOf = (metadata: JsonObject, kind: string, sourceLabel: string) => 
 
 type Location = ReturnType<typeof locationOf>;
 
-/**
- * Commit and source kind are left out, so rescans, branches and org-versus-repository scans
- * fold together. Sources without a repository or file add kind and link to stay apart.
- */
 const placeKeyOf = (
   identity: number | string,
   kind: string,
@@ -314,7 +305,7 @@ const detectorOf = (finding: TruffleHogFinding) => ({
 });
 
 export const toOccurrence = (
-  stored: StoredRecord,
+  stored: MaskedRecord,
   file: UploadedFile,
   index: number,
 ): Occurrence => {
@@ -366,7 +357,7 @@ export const toOccurrence = (
   };
 };
 
-export const lacksVerification = (records: ReadonlyArray<StoredRecord>): boolean =>
+export const lacksVerification = (records: ReadonlyArray<MaskedRecord>): boolean =>
   records.length > 0 &&
   records.every(
     ({ data }) =>
@@ -383,20 +374,13 @@ const newestFirst = (a: Occurrence, b: Occurrence) =>
 
 const unique = (values: Iterable<string>) => [...new Set(values)].filter((value) => value !== "");
 
-// Code files only: `config.test.json` or `overlays/test/` usually hold a real test
-// environment's credentials.
 const codeFile = /\.(c|m)?[jt]sx?$|\.(py|rb|go|rs|java|kt|scala|groovy|cs|php|swift|ex|exs)$/i;
 const testOnlyDirectory = /(^|\/)(__tests__|__mocks__|testdata)\//i;
 const testDirectory = /(^|\/)(tests?|spec|fixtures|mocks|[^/]+\.(unit|integration)?tests)\//i;
 const testFileName = /[._](test|spec)\.[^/.]+$|-test\.(c|m)?js$|(^|\/)(test_[^/]*|conftest)\.py$/i;
-// Case-sensitive, so FooTest.java counts and Contest.java does not.
 const testClassName =
   /[a-z0-9]Tests?\.(java|kt|scala|groovy|cs|php|swift)$|[a-z0-9]IT\.(java|kt|scala|groovy)$|[a-z0-9]Spec\.(groovy|scala|kt)$/;
 
-/**
- * Filesystem paths are absolute, so a checkout under `tests/` would match everything: only the
- * file name counts.
- */
 export const isTestPath = (file: string, kind: string): boolean => {
   const path = file.replaceAll("\\", "/");
   const name = kind === "Filesystem" ? path.slice(path.lastIndexOf("/") + 1) : path;
@@ -433,7 +417,6 @@ export const toFinding = (key: string, group: Array<Occurrence>): Finding => {
     sources: unique(occurrences.map((item) => item.sourceType || item.sourceKind)),
     testFile: isTestPath(latest.file, latest.sourceKind),
     users: unique(occurrences.map((item) => item.user)),
-    // A later scan without verification says nothing about whether the secret is live.
     verification: (occurrences.find((item) => item.verification !== "not_checked") ?? latest)
       .verification,
     wasVerified: occurrences.some((item) => item.verification === "verified"),

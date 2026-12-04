@@ -6,6 +6,7 @@ const marker = "<!-- licence-notices -->";
 const root = dirname(new URL(import.meta.url).pathname);
 const licenceFile = /^(licen[cs]e|copying|notice)/i;
 const hyphenationPatterns = /[/\\]node_modules[/\\]hyphen[/\\]patterns[/\\][^/\\]+\.js$/;
+const breaksHtmlCommentOrCspScriptScan = /-->|--!>|<script/i;
 
 const standardTexts = {
   ISC: `Permission to use, copy, modify, and/or distribute this software for any purpose with or
@@ -90,11 +91,6 @@ const patternNotice = async (id: string) => {
 
 const section = (title: string, body: string) => `===== ${title} =====\n\n${body.trim()}`;
 
-/**
- * Puts every third-party notice the single-file build needs into the page as an HTML comment,
- * so each copy carries them: the report fonts (SIL OFL 1.1) and the licence of every npm
- * package and pattern file that ends up in the bundle.
- */
 export const licenceNotices = (): Plugin => ({
   name: "explorer-for-trufflehog:licence-notices",
   async transformIndexHtml(html, context) {
@@ -126,8 +122,7 @@ export const licenceNotices = (): Plugin => ({
       );
     }
     const text = sections.join("\n\n\n");
-    // These would end the comment early, or be read as a script by the CSP plugin.
-    if (/-->|--!>|<script/i.test(text)) {
+    if (breaksHtmlCommentOrCspScriptScan.test(text)) {
       throw new Error("A licence text cannot go in an HTML comment as it is");
     }
     return html.replace(marker, () => `<!--\nThird-party notices\n\n${text}\n-->`);

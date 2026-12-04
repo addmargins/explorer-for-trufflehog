@@ -3,8 +3,7 @@ export type JsonObject = { [key: string]: Json };
 
 export type VerificationStatus = "verified" | "unknown" | "unverified" | "not_checked";
 
-/** Secrets masked. */
-export interface StoredRecord {
+export interface MaskedRecord {
   credentialKey: string;
   weakCredential: boolean;
   data: JsonObject;
@@ -17,7 +16,7 @@ export interface UploadedFile {
   name: string;
   size: number;
   uploadedAt: string;
-  records: Array<StoredRecord>;
+  records: Array<MaskedRecord>;
   skipped: number;
   failed: number;
   errors: Array<string>;

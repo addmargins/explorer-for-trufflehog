@@ -1,10 +1,10 @@
 import { isJsonObject } from "./json.ts";
 import { describeIssue, findingSchema } from "./schema.ts";
 import { sanitizeRecord } from "./sanitize.ts";
-import type { JsonObject, StoredRecord } from "./types.ts";
+import type { JsonObject, MaskedRecord } from "./types.ts";
 
 export interface ParseResult {
-  records: Array<StoredRecord>;
+  records: Array<MaskedRecord>;
   skipped: number;
   failed: number;
   errors: Array<string>;
@@ -36,7 +36,6 @@ const createCollector = () => {
         fail(`${label}: ${describeIssue(checked.error)}`);
       }
     } catch {
-      // Recursion runs out of stack on extreme nesting; lose this line, not the file.
       fail(`${label}: nested too deeply to read`);
     }
   };
@@ -94,7 +93,6 @@ export const parseTruffleHogText = (text: string): ParseResult => {
     } else if (trimmed.startsWith("{")) {
       collector.fail(`Line ${index + 1}: not valid JSON`);
     } else {
-      // TruffleHog's own log lines, when stderr was redirected into the file.
       collector.result.skipped++;
     }
   }

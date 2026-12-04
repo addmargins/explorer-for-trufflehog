@@ -131,7 +131,6 @@ const bucketStart = (time: number, unit: BucketUnit) => {
   return date.getTime();
 };
 
-// Calendar steps, not fixed milliseconds: a daylight saving day is 23 or 25 hours long.
 const nextStart = (start: number, unit: BucketUnit) => {
   const date = new Date(start);
   if (unit === "month") {
