@@ -99,13 +99,13 @@ const section = (title: string, body: string) => `===== ${title} =====\n\n${body
  * package and pattern file that ends up in the bundle.
  */
 export const licenceNotices = (): Plugin => ({
-  name: "trufflehog-explorer:licence-notices",
+  name: "explorer-for-trufflehog:licence-notices",
   async transformIndexHtml(html, context) {
     if (!html.includes(marker)) {
       throw new Error(`index.html is missing ${marker}`);
     }
     const sections = [
-      section("TruffleHog Explorer", await readText("LICENSE")),
+      section("Explorer for TruffleHog", await readText("LICENSE")),
       section(
         "PDF report fonts: SIL Open Font License 1.1, not MIT",
         await readText("src/report/fonts/ofl.txt"),

@@ -137,7 +137,7 @@ export const AppBar = ({
   <header className="appbar">
     <h1 className="brand">
       <Logo />
-      <strong>TruffleHog Explorer</strong>
+      <strong>Explorer for TruffleHog</strong>
     </h1>
     <nav aria-label="Views" className="tabs">
       {(["overview", "findings"] as const).map((name) => (

@@ -1,6 +1,6 @@
 <img src="docs/logo.svg" width="64" height="64" alt="">
 
-# TruffleHog Explorer
+# Explorer for TruffleHog
 
 **Explore [TruffleHog](https://github.com/trufflesecurity/trufflehog) results in one static HTML file. Nothing leaves the browser.**
 

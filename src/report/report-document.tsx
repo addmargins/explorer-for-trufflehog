@@ -117,7 +117,7 @@ const stamp = (time: number) =>
 const ReportPage = ({ data, children }: { data: ReportData; children: ReactNode }) => (
   <Page size="A4" style={styles.page}>
     <View fixed style={styles.header}>
-      <Text>TruffleHog Explorer · TruffleHog results report</Text>
+      <Text>Explorer for TruffleHog · TruffleHog results report</Text>
       <Text>Scope: {data.scope}</Text>
     </View>
     <View fixed style={styles.footer}>
@@ -572,8 +572,8 @@ const DefinitionsPage = ({ data }: { data: ReportData }) => (
 
 export const ReportDocument = ({ data }: { data: ReportData }): ReactElement<DocumentProps> => (
   <Document
-    creator="TruffleHog Explorer"
-    producer="TruffleHog Explorer"
+    creator="Explorer for TruffleHog"
+    producer="Explorer for TruffleHog"
     title={`TruffleHog results report – ${data.scope}`}
   >
     <SummaryPage data={data} />

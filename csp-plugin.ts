@@ -40,5 +40,5 @@ export const contentSecurityPolicy = (): Plugin => ({
       );
     }
   },
-  name: "trufflehog-explorer:csp",
+  name: "explorer-for-trufflehog:csp",
 });
