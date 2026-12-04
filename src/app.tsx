@@ -12,7 +12,7 @@ import { FieldSidebar } from "./components/field-sidebar.tsx";
 import { FilterBar } from "./components/filter-bar.tsx";
 import { FindingDrawer } from "./components/finding-drawer.tsx";
 import { FindingsTable } from "./components/findings-table.tsx";
-import { Overview } from "./components/overview.tsx";
+import { type FacetKey, Overview } from "./components/overview.tsx";
 import { ScopeBar } from "./components/scope-bar.tsx";
 import { SearchBar } from "./components/search-bar.tsx";
 import {
@@ -172,6 +172,17 @@ export default function App() {
       byOccurrence ? applyFilters(groupFindings(occurrences), filters, presetPickedAt) : filtered,
     [byOccurrence, occurrences, filters, presetPickedAt, filtered],
   );
+  const facets = useMemo(() => {
+    const base = byOccurrence ? groupFindings(occurrences) : allFindings;
+    const facet = (skipFacet: FacetKey) =>
+      applyFilters(base, filters, presetPickedAt, { skipFacet });
+    return {
+      detectors: facet("detectors"),
+      sources: facet("sources"),
+      users: facet("users"),
+      verification: facet("verification"),
+    };
+  }, [byOccurrence, occurrences, allFindings, filters, presetPickedAt]);
   const unscoped = useMemo(
     () => applyFilters(allFindings, filters, presetPickedAt, { ignoreScope: true }),
     [allFindings, filters, presetPickedAt],
@@ -292,7 +303,9 @@ export default function App() {
           <ScopeBar findings={unscoped} onScope={setScope} scope={state.filters.scope} />
           {tab === "overview" ? (
             <Overview
+              facets={facets}
               filters={state.filters}
+              onClear={(key) => setFilters({ [key]: [] })}
               findings={findingsForSummary}
               level={levelOf(state.filters.scope)}
               onDrill={drill}

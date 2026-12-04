@@ -173,7 +173,12 @@ const HierarchyTable = ({
 };
 
 const barLists: Array<
-  [string, ListFilterKey, (finding: Finding) => ReadonlyArray<string>, string | undefined]
+  [
+    string,
+    Exclude<FacetKey, "verification">,
+    (finding: Finding) => ReadonlyArray<string>,
+    string | undefined,
+  ]
 > = [
   ["Top detectors", "detectors", (finding) => [finding.detector], undefined],
   [
@@ -185,7 +190,45 @@ const barLists: Array<
   ["Sources", "sources", (finding) => finding.sources, undefined],
 ];
 
+export type FacetKey = Exclude<ListFilterKey, "files">;
+
+const topWithPicked = (
+  counts: ReadonlyArray<[string, number]>,
+  picked: ReadonlyArray<string>,
+  limit: number,
+): Array<[string, number]> => {
+  const top = counts.slice(0, limit);
+  const shown = new Set(top.map(([value]) => value));
+  const countOf = new Map(counts);
+  const missing = picked.filter((value) => !shown.has(value));
+  return [...top, ...missing.map((value): [string, number] => [value, countOf.get(value) ?? 0])];
+};
+
+const PanelFilter = ({
+  title,
+  onClear,
+  values,
+}: {
+  title: string;
+  values: ReadonlyArray<string>;
+  onClear: () => void;
+}) =>
+  values.length === 0 ? (
+    <span className="muted panel-hint">click to filter</span>
+  ) : (
+    <span className="panel-filter">
+      <span className="panel-filter-text" title={values.join(", ")}>
+        Filtered: {values.length === 1 ? values[0] : `${values.length} selected`}
+      </span>
+      <button aria-label={`Clear ${title} filter`} onClick={onClear} type="button">
+        ×
+      </button>
+    </span>
+  );
+
 export const Overview = ({
+  facets,
+  onClear,
   filters,
   findings,
   level,
@@ -197,6 +240,8 @@ export const Overview = ({
   spread,
 }: {
   findings: ReadonlyArray<Finding>;
+  facets: Record<FacetKey, ReadonlyArray<Finding>>;
+  onClear: (key: FacetKey) => void;
   filters: Filters;
   spread: Spread;
   level: HierarchyLevel;
@@ -208,15 +253,16 @@ export const Overview = ({
 }) => {
   const totals = useMemo(() => totalsOf(findings), [findings]);
   const timeline = useMemo(() => timelineOf(findings), [findings]);
+  const verificationTotals = useMemo(() => totalsOf(facets.verification), [facets.verification]);
   const lists = useMemo(
     () =>
       barLists.map(([title, key, values, empty]) => ({
         empty,
-        items: countValues(findings, values).slice(0, 8),
+        items: topWithPicked(countValues(facets[key], values), filters[key], 8),
         key,
         title,
       })),
-    [findings],
+    [facets, filters],
   );
   const spreadVerified = useMemo(() => spreadCount(findings, spread), [findings, spread]);
 
@@ -244,7 +290,16 @@ export const Overview = ({
           unit={timeline.unit}
         />
       </Panel>
-      <Panel title="TruffleHog verification">
+      <Panel
+        actions={
+          <PanelFilter
+            title="TruffleHog verification"
+            onClear={() => onClear("verification")}
+            values={filters.verification.map((value) => verificationLabels[value] ?? value)}
+          />
+        }
+        title="TruffleHog verification"
+      >
         <Donut
           onPick={(key) => onToggle("verification", key)}
           selected={filters.verification}
@@ -252,12 +307,16 @@ export const Overview = ({
             color: statusColors[status],
             key: status,
             label: verificationLabels[status],
-            value: totals[status],
+            value: verificationTotals[status],
           }))}
         />
       </Panel>
       {lists.map(({ empty, items, key, title }) => (
-        <Panel key={key} title={title}>
+        <Panel
+          actions={<PanelFilter onClear={() => onClear(key)} title={title} values={filters[key]} />}
+          key={key}
+          title={title}
+        >
           <BarList
             empty={empty}
             items={items}
