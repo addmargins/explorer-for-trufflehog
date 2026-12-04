@@ -673,6 +673,10 @@ small,
   font-size: 12px;
 }
 
+.kpi:hover .kpi-detail {
+  color: var(--text-2);
+}
+
 .kpi.tone-critical {
   border-top-color: var(--red);
 }
@@ -1300,6 +1304,11 @@ small,
   color: var(--muted);
   flex-wrap: wrap;
   font-size: 12px;
+}
+
+.drawer-crumbs .link-button {
+  overflow-wrap: anywhere;
+  text-align: left;
 }
 
 .drawer-title {
