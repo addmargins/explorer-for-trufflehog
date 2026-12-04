@@ -1625,6 +1625,113 @@ small,
   color: var(--text);
 }
 
+.upload-report {
+  border: 1px solid var(--border);
+  border-left: 4px solid var(--blue);
+  border-radius: 4px;
+  background: rgb(60 155 232 / 8%);
+  color: var(--text-2);
+  font-size: 12px;
+  line-height: 16px;
+}
+
+.upload-report.attention {
+  border-left-color: var(--amber);
+  background: rgb(248 190 52 / 6%);
+}
+
+.upload-report.all-failed {
+  border-left-color: var(--red);
+  background: rgb(220 78 65 / 7%);
+}
+
+.upload-report-head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  align-items: flex-start;
+  padding: 8px 12px;
+}
+
+.upload-report-head > div {
+  flex: 1;
+  min-width: 0;
+}
+
+.upload-report h2 {
+  margin: 0;
+  color: var(--text);
+  font-size: 13px;
+  line-height: 20px;
+}
+
+.upload-report p {
+  margin: 0;
+}
+
+.upload-report-rows {
+  display: grid;
+  grid-template-columns: max-content minmax(0, max-content) minmax(0, 1fr);
+  column-gap: 16px;
+  margin: 0;
+  padding: 0 12px 4px;
+  list-style: none;
+}
+
+.upload-report-rows li {
+  display: contents;
+}
+
+.upload-report-rows li > span {
+  padding: 4px 0;
+  border-top: 1px solid var(--border);
+}
+
+.upload-status {
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.failed > .upload-status {
+  color: var(--red-text);
+}
+
+.partial > .upload-status {
+  color: var(--amber);
+}
+
+.loaded > .upload-status {
+  color: var(--accent);
+}
+
+.upload-name {
+  color: var(--text);
+  font-family: var(--mono);
+  overflow-wrap: anywhere;
+}
+
+.upload-report-foot {
+  padding: 4px 12px 8px;
+  border-top: 1px solid var(--border);
+  color: var(--muted);
+}
+
+.empty-state .upload-report {
+  margin-bottom: 24px;
+}
+
+@media (max-width: 640px) {
+  .upload-report-rows {
+    grid-template-columns: max-content minmax(0, 1fr);
+  }
+
+  .upload-report-rows li > span:last-child {
+    grid-column: 1 / -1;
+    padding-top: 0;
+    border-top: 0;
+  }
+}
+
 .files-menu .check {
   margin-top: 4px;
   font-size: 11px;

@@ -1,5 +1,11 @@
 import { createHash } from "node:crypto";
 import { describe, expect, it } from "vite-plus/test";
+import {
+  buildUploadReport,
+  classifyUpload,
+  describeLoaded,
+  summarizeUploadReport,
+} from "../hooks.ts";
 import { initialState, reducer } from "../state.ts";
 import { bounds } from "./collections.ts";
 import { csvCell, rotationGuide, toCredentialCsvExport, toCsvExport } from "./export.ts";
@@ -116,6 +122,13 @@ describe("parseTruffleHogText", () => {
       [line(gitResult), ...Array.from({ length: 30 }, () => "{broken")].join("\n"),
     );
     expect([result.failed, result.errors.length, result.skipped]).toEqual([30, 20, 0]);
+  });
+
+  it("tells log lines apart from JSON that is not a TruffleHog result", () => {
+    const result = parseTruffleHogText(
+      [line(gitResult), logLine, "plain", line({ a: 1 })].join("\n"),
+    );
+    expect([result.skipped, result.ignored]).toEqual([3, 1]);
   });
 
   it("reads a JSON array", () => {
@@ -826,4 +839,69 @@ it("adds files in pick order, once per name and size, replacing the sample", () 
   );
   expect(loaded.files).toEqual([first, second]);
   expect(loaded.filters.files).toEqual([]);
+});
+
+describe("upload report", () => {
+  const good = upload(line(gitResult), "good.json");
+  const report = buildUploadReport(
+    [
+      good,
+      upload(`${line(gitResult)}\n${line({ a: 1 })}\n${logLine}`, "mixed.json"),
+      upload("", "empty.json"),
+      upload("hello\nworld", "notes.txt"),
+      upload(line({ a: 1 }), "other.json"),
+      upload("{oops", "broken.json"),
+    ],
+    ["again.json"],
+    true,
+  );
+
+  it("names each file's outcome, problems first", () => {
+    expect(report.rows.map(({ name, status, detail }) => [name, status, detail])).toEqual([
+      ["empty.json", "failed", "The file is empty (0 bytes)."],
+      ["notes.txt", "failed", "No TruffleHog results, only 2 log or text lines."],
+      ["other.json", "failed", "Valid JSON, but none of it is a TruffleHog result."],
+      ["broken.json", "failed", "Line 1: not valid JSON."],
+      [
+        "mixed.json",
+        "partial",
+        "1 result. Skipped 1 JSON line that is not a TruffleHog result, 1 log or text line.",
+      ],
+      ["again.json", "duplicate", "Already loaded."],
+      ["good.json", "loaded", "1 result"],
+    ]);
+    expect(report.results).toBe(2);
+  });
+
+  it("summarizes the batch and what the filters hide", () => {
+    expect(summarizeUploadReport(report, 1)).toMatchObject({
+      hidden: 1,
+      notes:
+        "4 files were not loaded. 1 file loaded with skipped lines. 1 file was already loaded. Sample data was removed so it does not mix with your scan. 1 of 2 results match the current scope and filters.",
+      title: "2 of 6 files loaded · 2 results",
+      tone: "attention",
+    });
+  });
+
+  it("says plainly when nothing loaded", () => {
+    const failed = buildUploadReport([upload("", "a.json"), upload("", "b.json")], [], false);
+    expect(summarizeUploadReport(failed, 0)).toMatchObject({
+      notes: "",
+      title: "Could not load 2 files",
+      tone: "all-failed",
+    });
+  });
+
+  it("confirms a clean upload in one line", () => {
+    expect(describeLoaded(buildUploadReport([good], [], true))).toBe(
+      "Loaded good.json: 1 result. Sample data removed.",
+    );
+    expect(describeLoaded(buildUploadReport([good, good], ["again.json"], false))).toBe(
+      "Loaded 2 files: 2 results. Skipped 1 file already loaded.",
+    );
+    expect(describeLoaded(buildUploadReport([], ["again.json"], false))).toBe(
+      "again.json is already loaded; nothing was added.",
+    );
+    expect(classifyUpload(upload(line(gitResult), "log.json")).status).toBe("loaded");
+  });
 });

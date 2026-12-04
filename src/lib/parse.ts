@@ -6,6 +6,7 @@ import type { JsonObject, MaskedRecord } from "./types.ts";
 export interface ParseResult {
   records: Array<MaskedRecord>;
   skipped: number;
+  ignored: number;
   failed: number;
   errors: Array<string>;
   unreadable?: true;
@@ -14,9 +15,10 @@ export interface ParseResult {
 const maxErrors = 20;
 
 const looksLikeFinding = (value: JsonObject) => "DetectorName" in value || "DetectorType" in value;
+const isLogLine = (value: unknown) => isJsonObject(value) && "level" in value && "msg" in value;
 
 const createCollector = () => {
-  const result: ParseResult = { errors: [], failed: 0, records: [], skipped: 0 };
+  const result: ParseResult = { errors: [], failed: 0, ignored: 0, records: [], skipped: 0 };
   const upload = crypto.randomUUID();
   const fail = (message: string) => {
     result.failed++;
@@ -27,6 +29,9 @@ const createCollector = () => {
   const add = (value: unknown, label: string, line: number) => {
     if (!isJsonObject(value) || !looksLikeFinding(value)) {
       result.skipped++;
+      if (!isLogLine(value)) {
+        result.ignored++;
+      }
       return;
     }
     try {

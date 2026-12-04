@@ -19,6 +19,7 @@ export interface UploadedFile {
   uploadedAt: string;
   records: Array<MaskedRecord>;
   skipped: number;
+  ignored: number;
   failed: number;
   errors: Array<string>;
   notChecked: boolean;

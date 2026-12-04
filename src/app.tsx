@@ -23,11 +23,15 @@ import { FindingsTable } from "./components/findings-table.tsx";
 import { type FacetKey, Overview } from "./components/overview.tsx";
 import { ScopeBar } from "./components/scope-bar.tsx";
 import { SearchBar } from "./components/search-bar.tsx";
+import { UploadReport } from "./components/upload-report.tsx";
 import {
-  describeUpload,
+  buildUploadReport,
+  describeLoaded,
+  needsAttention,
   type Notify,
   readResultFiles,
   sampleFile,
+  type UploadReport as Report,
   useLeaveWarning,
 } from "./hooks.ts";
 import {
@@ -37,7 +41,7 @@ import {
   toCredentialCsvExport,
   toCsvExport,
 } from "./lib/export.ts";
-import { applyFilters, listKeys } from "./lib/filters.ts";
+import { activeFilterCount, applyFilters, listKeys } from "./lib/filters.ts";
 import { buildOccurrences, groupFindings } from "./lib/normalize.ts";
 import { credentialSpread, type HierarchyLevel } from "./lib/summary.ts";
 import type { FieldFilter, Filters, Finding, ListFilterKey, Scope } from "./lib/types.ts";
@@ -96,6 +100,7 @@ export default function App() {
   const [openKey, setOpenKey] = useState<string | null>(null);
   const [order, setOrder] = useState<Array<string>>([]);
   const [toasts, setToasts] = useState<Array<Toast>>([]);
+  const [uploadReport, setUploadReport] = useState<Report | null>(null);
   const searchRef = useRef<HTMLInputElement>(null);
 
   const notify: Notify = useCallback((message, tone = "info") => {
@@ -116,9 +121,11 @@ export default function App() {
   }, [hasData]);
 
   const latestFiles = useRef(state.files);
+  const latestFilters = useRef(state.filters);
   useEffect(() => {
     latestFiles.current = state.files;
-  }, [state.files]);
+    latestFilters.current = state.filters;
+  }, [state.files, state.filters]);
   const reading = useRef(new Set<string>());
   const stopReading = useRef(new AbortController());
   const addFiles = useCallback(
@@ -126,10 +133,9 @@ export default function App() {
       const files = picked.filter(
         unseen(new Set([...reading.current, ...latestFiles.current.map(keyOf)])),
       );
-      for (const file of picked.filter((file) => !files.includes(file))) {
-        notify(`${file.name} is already loaded.`, "error");
-      }
+      const duplicates = picked.flatMap((file) => (files.includes(file) ? [] : [file.name]));
       if (files.length === 0) {
+        notify(describeLoaded(buildUploadReport([], duplicates, false)));
         return;
       }
       if (files.some((file) => file.size > 20 * 1024 * 1024)) {
@@ -142,12 +148,16 @@ export default function App() {
           if (batch !== reading.current) {
             return;
           }
-          for (const file of uploaded) {
-            notify(describeUpload(file), file.records.length === 0 ? "error" : "info");
-          }
           const real = uploaded.filter((file) => file.records.length > 0);
-          if (real.length > 0 && latestFiles.current.some((file) => file.sample)) {
-            notify("Sample data removed so it does not mix with your scan.");
+          const sampleRemoved = real.length > 0 && latestFiles.current.some((file) => file.sample);
+          const report = buildUploadReport(uploaded, duplicates, sampleRemoved);
+          const { scope } = latestFilters.current;
+          const filtersActive = activeFilterCount(latestFilters.current) > 0 || scope.org !== null;
+          if (needsAttention(report) || filtersActive) {
+            setUploadReport(report);
+          } else {
+            setUploadReport(null);
+            notify(describeLoaded(report));
           }
           dispatch({ files: real, type: "addFiles" });
           latestFiles.current = [...latestFiles.current, ...real];
@@ -168,7 +178,7 @@ export default function App() {
       return;
     }
     dispatch({ files: [sample], type: "addFiles" });
-    notify(describeUpload(sample));
+    notify(describeLoaded(buildUploadReport([sample], [], false)));
   };
   const dragging = useDropzone(addFiles);
   useGlobalKeys(searchRef);
@@ -273,6 +283,36 @@ export default function App() {
     });
   };
 
+  const shownUploaded = useMemo(() => {
+    if (uploadReport === null) {
+      return 0;
+    }
+    const ids = new Set(uploadReport.fileIds);
+    return findingsForSummary.reduce(
+      (total, finding) =>
+        total + finding.occurrences.filter((occurrence) => ids.has(occurrence.fileId)).length,
+      0,
+    );
+  }, [uploadReport, findingsForSummary]);
+  const uploadNotice = uploadReport ? (
+    <UploadReport
+      onDismiss={() => {
+        setUploadReport(null);
+        requestAnimationFrame(() =>
+          (
+            searchRef.current ?? document.querySelector<HTMLElement>(".empty-actions button")
+          )?.focus(),
+        );
+      }}
+      onShowAll={() => {
+        dispatch({ type: "resetFilters" });
+        setScope({ org: null, repository: null });
+      }}
+      report={uploadReport}
+      shown={shownUploaded}
+    />
+  ) : null;
+
   const open = allFindings.find((finding) => finding.key === openKey) ?? null;
   const related = open
     ? allFindings.filter(
@@ -304,6 +344,7 @@ export default function App() {
             files={state.files}
             onClear={() => {
               dispatch({ type: "clear" });
+              setUploadReport(null);
               reading.current = new Set();
               stopReading.current.abort();
               stopReading.current = new AbortController();
@@ -315,9 +356,10 @@ export default function App() {
         </AppBar>
       </div>
       {state.files.length === 0 ? (
-        <EmptyState onFiles={addFiles} onSample={addSample} />
+        <EmptyState notice={uploadNotice} onFiles={addFiles} onSample={addSample} />
       ) : (
         <main className="main" id="main" inert={open !== null} tabIndex={-1}>
+          {uploadNotice}
           <SampleBanner files={state.files} onRemove={removeFile} />
           <NotCheckedBanner files={state.files} onNotChecked={onNotChecked} />
           <SearchBar filters={state.filters} inputRef={searchRef} onChange={setFilters} />

@@ -166,13 +166,16 @@ export const AppBar = ({
 );
 
 export const EmptyState = ({
+  notice,
   onFiles,
   onSample,
 }: {
+  notice: ReactNode;
   onFiles: (files: Array<File>) => void;
   onSample: () => void;
 }) => (
   <div className="empty-state">
+    {notice}
     <h1>Load TruffleHog JSON. Explore every finding.</h1>
     <p className="tagline">
       Drill down by org and repo, group findings by credential, filter by verified status, detector
