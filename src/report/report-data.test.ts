@@ -181,6 +181,7 @@ describe("PDF report data", () => {
     expect(search(String.raw`commit:"\"\"\"AKIA12••"`)).toEqual(["Search: (hidden term)"]);
     expect(search(String.raw`file:"a\"b"`)).toEqual([String.raw`Search: file:"a\"b"`]);
     expect(search("file:/AKIA.*/")).toEqual(["Search: (hidden term)"]);
+    expect(search("file:.env line:>5")).toEqual(['Search: file:".env" line:>5']);
   });
 });
 

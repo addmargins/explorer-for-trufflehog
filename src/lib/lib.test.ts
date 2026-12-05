@@ -455,6 +455,7 @@ describe("hierarchy", () => {
     expect(parseTimestamp("2024-02-03T04:05:06Z")).toBe(Date.parse("2024-02-03T04:05:06Z"));
     expect(parseTimestamp({ nanos: 0, seconds: 10 })).toBe(10_000);
     expect(parseTimestamp("")).toBeNull();
+    expect(parseTimestamp({ seconds: 1e20 })).toBeNull();
     expect(parseRepoUrl("git@github.com:acme/api.git")).toEqual({
       host: "github.com",
       segments: ["acme", "api"],
