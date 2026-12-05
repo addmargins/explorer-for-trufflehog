@@ -361,7 +361,7 @@ export const toOccurrence = (
     uploadedAt: file.uploadedAt,
     verification:
       file.notChecked && prepared.verification === "unverified"
-        ? "not_checked"
+        ? "verification_skipped"
         : prepared.verification,
   };
 };
@@ -404,6 +404,11 @@ export const toFinding = (key: string, group: Array<Occurrence>): Finding => {
   const occurrences = group.toSorted(newestFirst);
   const [latest] = occurrences as [Occurrence, ...Array<Occurrence>];
   const [firstSeen, lastSeen] = bounds(occurrences.map((item) => item.timestamp));
+  const checked = occurrences.flatMap(({ verification }) =>
+    verification === "verification_skipped" ? [] : [verification],
+  );
+  const verification =
+    checked.length === 0 ? "verification_skipped" : credentialVerification(checked);
   return {
     commits: unique(occurrences.map((item) => item.commit)),
     credentialId: "",
@@ -426,19 +431,28 @@ export const toFinding = (key: string, group: Array<Occurrence>): Finding => {
     sources: unique(occurrences.map((item) => item.sourceType || item.sourceKind)),
     testFile: isTestPath(latest.file, latest.sourceKind),
     users: unique(occurrences.map((item) => item.user)),
-    verification: (occurrences.find((item) => item.verification !== "not_checked") ?? latest)
-      .verification,
-    wasVerified: occurrences.some((item) => item.verification === "verified"),
+    recordedVerification: verification,
+    verification,
     weakCredential: latest.weakCredential,
   };
 };
 
 export const verificationRank: Record<VerificationStatus, number> = {
-  not_checked: 0,
+  verification_skipped: 1,
   unknown: 2,
-  unverified: 1,
+  unverified: 0,
   verified: 3,
 };
+
+export const credentialVerification = (
+  statuses: ReadonlyArray<VerificationStatus>,
+): VerificationStatus =>
+  statuses.reduce((worst, status) =>
+    verificationRank[status] > verificationRank[worst] ? status : worst,
+  );
+
+const idRank = (status: VerificationStatus) =>
+  verificationRank[status === "verification_skipped" ? "unverified" : status];
 
 const credentialIds = (findings: ReadonlyArray<Finding>): Map<string, string> => {
   const ranks = [...Map.groupBy(findings, (finding) => finding.credentialKey)].map(
@@ -449,7 +463,7 @@ const credentialIds = (findings: ReadonlyArray<Finding>): Map<string, string> =>
       key,
       place: group.map((finding) => finding.latest.placeKey).toSorted()[0] ?? "",
       repositories: repositoriesOf(group).size,
-      verification: Math.max(...group.map((finding) => verificationRank[finding.verification])),
+      verification: idRank(credentialVerification(group.map((finding) => finding.verification))),
     }),
   );
   return new Map(
@@ -467,17 +481,26 @@ const credentialIds = (findings: ReadonlyArray<Finding>): Map<string, string> =>
   );
 };
 
-export const groupFindings = (
-  occurrences: ReadonlyArray<Occurrence>,
-  onePerLine = false,
-): Array<Finding> => {
+export const groupFindings = (occurrences: ReadonlyArray<Occurrence>): Array<Finding> => {
   const grouped = [...Map.groupBy(occurrences, (item) => item.groupKey)].map(([key, group]) =>
     toFinding(key, group),
   );
   const ids = credentialIds(grouped);
-  const rows = onePerLine ? occurrences.map((item) => toFinding(item.id, [item])) : grouped;
-  return rows.map((finding) => ({
-    ...finding,
-    credentialId: ids.get(finding.credentialKey) ?? "",
-  }));
+  const strongest = new Map(
+    [...Map.groupBy(grouped, (finding) => finding.credentialKey)].map(([key, group]) => [
+      key,
+      credentialVerification(group.map((finding) => finding.verification)),
+    ]),
+  );
+  return grouped.map((finding) => {
+    const elsewhere = strongest.get(finding.credentialKey) ?? finding.verification;
+    const inherits =
+      finding.verification === "verification_skipped" &&
+      (elsewhere === "verified" || elsewhere === "unknown");
+    return {
+      ...finding,
+      credentialId: ids.get(finding.credentialKey) ?? "",
+      verification: inherits ? elsewhere : finding.verification,
+    };
+  });
 };

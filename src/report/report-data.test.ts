@@ -6,8 +6,8 @@ import { credentialSpread } from "../lib/summary.ts";
 import { emptyFilters, type UploadedFile } from "../lib/types.ts";
 import { buildReportData, describeFilters, printable } from "./report-data.ts";
 
-const sampleUpload = (notChecked = false): UploadedFile => {
-  const sample = createSampleFile(120, 3);
+const sampleUpload = (notChecked = false, seed = 3): UploadedFile => {
+  const sample = createSampleFile(120, seed);
   const text = notChecked
     ? sample
         .replaceAll('"Verified":true', '"Verified":false')
@@ -15,8 +15,8 @@ const sampleUpload = (notChecked = false): UploadedFile => {
     : sample;
   return {
     ...parseTruffleHogText(text),
-    id: "sample",
-    name: "sample.json",
+    id: `sample-${seed}`,
+    name: `sample-${seed}.json`,
     notChecked,
     size: text.length,
     uploadedAt: "2026-01-01T00:00:00.000Z",
@@ -26,15 +26,16 @@ const sampleUpload = (notChecked = false): UploadedFile => {
 const everything = { has: () => true };
 
 const reportOf = (
-  file: UploadedFile,
+  file: UploadedFile | Array<UploadedFile>,
   filters = emptyFilters,
   dateWindow: readonly [number, number] | null = null,
   undatedByDateFilter = 0,
 ) => {
-  const findings = groupFindings(buildOccurrences([file]));
+  const files = [file].flat();
+  const findings = groupFindings(buildOccurrences(files));
   return buildReportData(
     {
-      files: [file],
+      files,
       filters,
       findings,
       dateWindow,
@@ -135,6 +136,16 @@ describe("PDF report data", () => {
     expect(report.takeaways.join(" ")).toContain("earliest timestamp of a Verified credential");
   });
 
+  it("keeps Verification skipped credentials among those to act on next to verified files", () => {
+    const report = reportOf([sampleUpload(), sampleUpload(true, 11)]);
+    expect(report.hasVerification).toBe(true);
+    const statuses = report.sections.flatMap((section) =>
+      section.actions.map((credential) => credential.verification),
+    );
+    expect(statuses).toContain("verification_skipped");
+    expect(statuses).not.toContain("unverified");
+  });
+
   it("says when nothing was verified", () => {
     const report = reportOf(sampleUpload(true));
     expect(report.hasVerification).toBe(false);
@@ -145,10 +156,7 @@ describe("PDF report data", () => {
 
   it("spells out active filters", () => {
     const filters = { ...emptyFilters, detectors: ["AWS"], verification: ["verified" as const] };
-    expect(describeFilters(filters, [])).toEqual([
-      "TruffleHog verification: Verified",
-      "Detector: AWS",
-    ]);
+    expect(describeFilters(filters, [])).toEqual(["Status: Verified", "Detector: AWS"]);
     expect(reportOf(sampleUpload(), filters).filtered).toBe(true);
     const secretFilters = {
       ...emptyFilters,

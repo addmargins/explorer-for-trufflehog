@@ -14,15 +14,8 @@ import {
 } from "../lib/summary.ts";
 import type { Filters, Finding, ListFilterKey } from "../lib/types.ts";
 import { BarList, Donut, Timeline } from "./charts.tsx";
-import {
-  Button,
-  formatDay,
-  formatNumber,
-  Panel,
-  plural,
-  statusColors,
-  verificationOrder,
-} from "./common.tsx";
+import { Button, formatDay, formatNumber, Panel, plural, statusColors } from "./common.tsx";
+import { verificationOrder } from "../lib/enums.ts";
 import { DataTable } from "./data-table.tsx";
 import type { Spread } from "./findings-table.tsx";
 import { features, type Features } from "./table-features.ts";
@@ -127,7 +120,7 @@ const hierarchyColumns = (level: HierarchyLevel) =>
           ))}
         </span>
       ),
-      header: "TruffleHog verification",
+      header: "Status",
       id: "mix",
     }),
     helper.accessor((row) => row.detectors.join(", "), {
@@ -194,7 +187,7 @@ const barLists: Array<
   ["Sources", "sources", (finding) => finding.sources, undefined],
 ];
 
-export type FacetKey = Exclude<ListFilterKey, "files">;
+type FacetKey = Exclude<ListFilterKey, "files">;
 
 const topWithPicked = (
   counts: ReadonlyArray<[string, number]>,
@@ -304,12 +297,12 @@ export const Overview = ({
       <Panel
         actions={
           <PanelFilter
-            title="TruffleHog verification"
+            title="Status"
             onClear={() => onClear("verification")}
             values={filters.verification.map((value) => verificationLabels[value] ?? value)}
           />
         }
-        title="TruffleHog verification"
+        title="Status"
       >
         <Donut
           onPick={(key) => onToggle("verification", key)}

@@ -1,14 +1,14 @@
 import { type Dispatch, useMemo } from "react";
 import type { Action } from "../state.ts";
-import { Button, keepFocus, verificationOrder } from "./common.tsx";
-import { verificationLabels } from "../lib/enums.ts";
+import { Button, keepFocus } from "./common.tsx";
+import { verificationLabels, verificationOrder } from "../lib/enums.ts";
 import { activeFilterCount, listFilterValues } from "../lib/filters.ts";
 import { countValues } from "../lib/summary.ts";
 import type { Filters, Finding, ListFilterKey, UploadedFile } from "../lib/types.ts";
 import { MultiSelect, type Option } from "./dropdown.tsx";
 
 const facets: Array<[ListFilterKey, string]> = [
-  ["verification", "TruffleHog verification"],
+  ["verification", "Status"],
   ["detectors", "Detector"],
   ["users", "User"],
   ["sources", "Source"],
@@ -113,7 +113,7 @@ export const FilterBar = ({
       ))}
       <label
         className="check"
-        title="Guessed from the path: code files in a test framework's default layout. Config and data files never count. Findings that were ever verified stay visible."
+        title="Guessed from the path: code files in a test framework's default layout. Config and data files never count. Verified findings stay visible."
       >
         <input
           checked={filters.hideTestFiles}

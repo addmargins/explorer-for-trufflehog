@@ -8,11 +8,12 @@ import {
 } from "../hooks.ts";
 import { initialState, reducer } from "../state.ts";
 import { bounds } from "./collections.ts";
-import { csvCell, rotationGuide, toCredentialCsvExport, toCsvExport } from "./export.ts";
+import { csvCell, rotationGuide, toCredentialCsvExport } from "./export.ts";
 import { applyFilters, undatedByDateFilter } from "./filters.ts";
 import { sha256 } from "./hash.ts";
 import {
   buildOccurrences,
+  credentialVerification,
   groupFindings,
   isTestPath,
   lacksVerification,
@@ -20,6 +21,7 @@ import {
   parseTimestamp,
   safeLink,
   unwrapSourceMetadata,
+  verificationRank,
 } from "./normalize.ts";
 import { parseTruffleHogText } from "./parse.ts";
 import { compileQuery, quoteUnparsableWords } from "./query.ts";
@@ -249,7 +251,6 @@ describe("secret protection", () => {
 
   it("does not put secrets in exports", () => {
     const findings = findingsOf(upload(text));
-    expect(toCsvExport(findings)).not.toContain(secret);
     expect(toCredentialCsvExport(findings)).not.toContain(secret);
   });
 
@@ -400,7 +401,7 @@ describe("hierarchy", () => {
     expect(repositoriesOf(findings).size).toBe(2);
   });
 
-  it("folds rescans and other commits into one finding; newest upload wins", () => {
+  it("folds rescans and other commits into one finding; the riskiest result wins", () => {
     const rotated = {
       ...gitResult,
       SourceMetadata: {
@@ -413,7 +414,12 @@ describe("hierarchy", () => {
       upload(line(rotated), "new", "2024-02-01T00:00:00Z"),
     );
     expect(findings).toHaveLength(1);
-    expect(findings[0]).toMatchObject({ verification: "unverified", wasVerified: true });
+    expect(findings[0]?.verification).toBe("verified");
+    const swapped = findingsOf(
+      upload(line(rotated), "old", "2024-01-01T00:00:00Z"),
+      upload(line(gitResult), "new", "2024-02-01T00:00:00Z"),
+    );
+    expect(swapped[0]?.verification).toBe("verified");
     expect(findings[0]?.occurrences).toHaveLength(2);
     expect(findings[0]?.commits).toHaveLength(2);
   });
@@ -689,19 +695,14 @@ describe("export", () => {
 
   it("marks CSV as UTF-8 and counts file lines", () => {
     const file = upload(`${logLine}\n${line(gitResult)}\n${line(gitResult)}`);
-    const lines = groupFindings(buildOccurrences([file]), true);
-    expect(toCsvExport(lines).startsWith("\uFEFFcredential_id,")).toBe(true);
-    expect(lines.map((item) => item.latest.fileLine)).toEqual([2, 3]);
+    expect(toCredentialCsvExport(findingsOf(file)).startsWith("\uFEFFcredential_id,")).toBe(true);
+    expect(buildOccurrences([file]).map((item) => item.fileLine)).toEqual([2, 3]);
   });
 
-  it("numbers credentials most urgent first, the same in both row units", () => {
-    const file = upload(createSampleFile(120, 3, Date.parse("2026-01-01")));
-    const findings = findingsOf(file);
-    const lines = groupFindings(buildOccurrences([file]), true);
-    const idsOf = (rows: typeof findings) =>
-      new Map(rows.map((finding) => [finding.credentialKey, finding.credentialId]));
-    expect(idsOf(lines)).toEqual(idsOf(findings));
-    expect(new Set(idsOf(findings).values()).size).toBe(idsOf(findings).size);
+  it("numbers credentials most urgent first", () => {
+    const findings = findingsOf(upload(createSampleFile(120, 3, Date.parse("2026-01-01"))));
+    const ids = new Map(findings.map((finding) => [finding.credentialKey, finding.credentialId]));
+    expect(new Set(ids.values()).size).toBe(ids.size);
     expect(findings.find((finding) => finding.credentialId === "C-0001")?.verification).toBe(
       "verified",
     );
@@ -726,24 +727,35 @@ describe("export", () => {
       ].join("\n"),
     );
     const all = findingsOf(file);
-    expect(toCredentialCsvExport([all[0]], all)).toContain(",1,2,");
-    for (const rows of [all, groupFindings(buildOccurrences([file]), true)]) {
-      const csv = toCredentialCsvExport(rows);
-      expect(csv).not.toContain(secret);
-      const [header, row, extra] = csv.slice(1).split("\r\n");
-      expect(header?.startsWith("credential_id,detector,")).toBe(true);
-      expect(header).toContain(",organizations,");
-      expect(header?.endsWith(",links,rotation_guide")).toBe(true);
-      expect(extra).toBeUndefined();
-      expect(row).toContain("C-0001,AWS,");
-      expect(row).toContain(",1,2,");
-      expect(row).toContain(
-        "payments config/.env:4\ngithub.com/example-org/payments deploy/.env:4",
-      );
-    }
+    const csv = toCredentialCsvExport([all[0]], all);
+    expect(csv).not.toContain(secret);
+    const [header, row, extra] = csv.slice(1).split("\r\n");
+    expect(header).toBe(
+      "credential_id,status,detector,secret_preview,locations,links,rotation_guide",
+    );
+    expect(extra).toBeUndefined();
+    expect(row).toContain("C-0001,verified,AWS,");
+    expect(row).toContain("payments config/.env:4 | github.com/example-org/payments deploy/.env:4");
   });
 
-  it("keeps every record field and the masked value in the findings CSV", () => {
+  it("keeps each link in its location's slot and prints filesystem paths once", () => {
+    const filesystem = {
+      ...gitResult,
+      SourceMetadata: { Data: { Filesystem: { file: "/srv/app/config.yml", line: 3 } } },
+      SourceName: "trufflehog - filesystem",
+      SourceType: 15,
+    };
+    const csv = toCredentialCsvExport(
+      findingsOf(upload(`${line(filesystem)}\n${line(gitResult)}`)),
+    );
+    const row = csv.split("\r\n")[1] ?? "";
+    expect(row).toContain(
+      ",/srv/app/config.yml:3 | github.com/example-org/payments config/.env:4,",
+    );
+    expect(row).toContain(", | https://github.com/Example-Org/Payments/blob/");
+  });
+
+  it("exports the masked value and only trusted rotation guides", () => {
     const pem = {
       ...gitResult,
       DetectorName: "PrivateKey",
@@ -752,13 +764,9 @@ describe("export", () => {
       RawV2: "",
       Redacted: "",
     };
-    const csv = toCsvExport(findingsOf(upload(line(pem))));
-    const header = csv.slice(1).split("\r\n")[0];
-    expect(header).toContain(",SourceMetadata.Data.Git.file,");
-    expect(csv).toContain(",'-----B••••••••,");
-    const short = toCsvExport(findingsOf(upload(line({ ...pem, Raw: "-----BEGIN KEY-----" }))));
-    expect(short).toContain(",'----••••••••,");
-    expect(header).toContain(",result_count,sources,uploaded_files,link,rotation_guide,");
+    const csvOf = (record: typeof pem) => toCredentialCsvExport(findingsOf(upload(line(record))));
+    expect(csvOf(pem)).toContain(",'-----B••••••••,");
+    expect(csvOf({ ...pem, Raw: "-----BEGIN KEY-----" })).toContain(",'----••••••••,");
     const guideOf = (rotation_guide: string) =>
       rotationGuide(findingsOf(upload(line({ ...gitResult, ExtraData: { rotation_guide } })))[0]);
     expect(guideOf("https://evil.example/")).toBe("");
@@ -782,14 +790,32 @@ describe("export", () => {
   });
 });
 
-describe("scans without verification", () => {
-  it("flags files with no verification signal and shows them as Not checked", () => {
+const inRepo = (name: string) => ({
+  ...gitResult,
+  SourceMetadata: {
+    Data: {
+      Git: {
+        ...gitResult.SourceMetadata.Data.Git,
+        repository: `https://github.com/example-org/${name}.git`,
+      },
+    },
+  },
+});
+
+const statusesNextToMarked = (verified: boolean) =>
+  findingsOf(upload(line({ ...inRepo("a"), Verified: verified }), "a.json"), {
+    ...upload(line({ ...inRepo("b"), Verified: false }), "b.json"),
+    notChecked: true,
+  }).map((finding) => [finding.verification, finding.recordedVerification]);
+
+describe("files marked as run with --no-verification", () => {
+  it("flags files with no verification signal and shows them as Verification skipped", () => {
     const plain = parseTruffleHogText(line({ ...gitResult, Verified: false }));
     expect(lacksVerification(plain.records)).toBe(true);
     const checked = parseTruffleHogText(line({ ...gitResult, Verified: true }));
     expect(lacksVerification(checked.records)).toBe(false);
     const file = { ...upload(line({ ...gitResult, Verified: false })), notChecked: true };
-    expect(findingsOf(file)[0]?.verification).toBe("not_checked");
+    expect(findingsOf(file)[0]?.verification).toBe("verification_skipped");
     const live = { ...upload(line(gitResult)), notChecked: true };
     expect(findingsOf(live)[0]?.verification).toBe("verified");
     const later = {
@@ -797,6 +823,49 @@ describe("scans without verification", () => {
       notChecked: true,
     };
     expect(findingsOf(upload(line(gitResult)), later)[0]?.verification).toBe("verified");
+  });
+
+  it("ranks Verification skipped above Unverified, since those secrets may be live", () => {
+    expect(verificationRank.verification_skipped).toBeGreaterThan(verificationRank.unverified);
+    expect(verificationRank.verification_skipped).toBeLessThan(verificationRank.unknown);
+  });
+
+  it("keeps credential IDs when a file is marked", () => {
+    const verified = upload(createSampleFile(80, 3), "a.json");
+    const plain = upload(
+      createSampleFile(80, 11).replaceAll('"Verified":true', '"Verified":false'),
+      "b.json",
+    );
+    const ids = (marked: boolean) =>
+      new Map(
+        findingsOf(verified, { ...plain, notChecked: marked }).map((finding) => [
+          finding.credentialKey,
+          finding.credentialId,
+        ]),
+      );
+    expect(ids(true)).toEqual(ids(false));
+  });
+
+  it("ranks a credential by its riskiest status", () => {
+    expect(credentialVerification(["verification_skipped", "unverified"])).toBe(
+      "verification_skipped",
+    );
+    expect(credentialVerification(["verification_skipped", "unknown"])).toBe("unknown");
+  });
+
+  it("lifts Verification skipped locations to Verified or Unknown found in another file", () => {
+    expect(statusesNextToMarked(true)).toEqual(
+      expect.arrayContaining([
+        ["verified", "verified"],
+        ["verified", "verification_skipped"],
+      ]),
+    );
+    expect(statusesNextToMarked(false)).toEqual(
+      expect.arrayContaining([
+        ["unverified", "unverified"],
+        ["verification_skipped", "verification_skipped"],
+      ]),
+    );
   });
 });
 

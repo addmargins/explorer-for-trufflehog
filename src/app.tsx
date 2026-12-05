@@ -20,7 +20,7 @@ import { FieldSidebar } from "./components/field-sidebar.tsx";
 import { FilterBar } from "./components/filter-bar.tsx";
 import { FindingDrawer } from "./components/finding-drawer.tsx";
 import { FindingsTable } from "./components/findings-table.tsx";
-import { type FacetKey, Overview } from "./components/overview.tsx";
+import { Overview } from "./components/overview.tsx";
 import { ScopeBar } from "./components/scope-bar.tsx";
 import { SearchBar } from "./components/search-bar.tsx";
 import { UploadReport } from "./components/upload-report.tsx";
@@ -39,7 +39,6 @@ import {
   downloadText,
   timestampForFile,
   toCredentialCsvExport,
-  toCsvExport,
 } from "./lib/export.ts";
 import {
   activeFilterCount,
@@ -72,21 +71,10 @@ const toDateInput = (time: number) => {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
 };
 
-const exportCsv = (
-  unit: "credentials" | "findings" | "results",
-  findings: ReadonlyArray<Finding>,
-  all: ReadonlyArray<Finding>,
-): string => {
-  const name = `trufflehog-${unit}-${timestampForFile()}.csv`;
-  downloadText(
-    name,
-    unit === "credentials" ? toCredentialCsvExport(findings, all) : toCsvExport(findings),
-    "text/csv",
-  );
-  const rows =
-    unit === "credentials"
-      ? plural(new Set(findings.map((finding) => finding.credentialKey)).size, "credential")
-      : plural(findings.length, unit === "results" ? "result" : "finding");
+const exportCsv = (findings: ReadonlyArray<Finding>, all: ReadonlyArray<Finding>): string => {
+  const name = `trufflehog-credentials-${timestampForFile()}.csv`;
+  downloadText(name, toCredentialCsvExport(findings, all), "text/csv");
+  const rows = plural(new Set(findings.map((finding) => finding.credentialKey)).size, "credential");
   return `Exported ${rows} to ${name}`;
 };
 
@@ -102,7 +90,6 @@ const quote = (value: string) => `"${value.replaceAll(/["\\]/g, String.raw`\$&`)
 export default function App() {
   const [state, dispatch] = useReducer(reducer, initialState);
   const [tab, setTab] = useState<Tab>("overview");
-  const [byOccurrence, setByOccurrence] = useState(false);
   const [openKey, setOpenKey] = useState<string | null>(null);
   const [order, setOrder] = useState<Array<string>>([]);
   const [toasts, setToasts] = useState<Array<Toast>>([]);
@@ -221,21 +208,12 @@ export default function App() {
   useGlobalKeys(searchRef);
 
   const filters = useDeferredValue(state.filters);
-  const occurrences = useMemo(() => buildOccurrences(state.files), [state.files]);
-  const allFindings = useMemo(
-    () => groupFindings(occurrences, byOccurrence),
-    [occurrences, byOccurrence],
-  );
+  const allFindings = useMemo(() => groupFindings(buildOccurrences(state.files)), [state.files]);
   const spread = useMemo(() => credentialSpread(allFindings), [allFindings]);
   const [presetPickedAt, setPresetPickedAt] = useState(Date.now);
   const filtered = useMemo(
     () => applyFilters(allFindings, filters, presetPickedAt),
     [allFindings, filters, presetPickedAt],
-  );
-  const findingsForSummary = useMemo(
-    () =>
-      byOccurrence ? applyFilters(groupFindings(occurrences), filters, presetPickedAt) : filtered,
-    [byOccurrence, occurrences, filters, presetPickedAt, filtered],
   );
   const facetFindings = useMemo(
     () =>
@@ -247,20 +225,6 @@ export default function App() {
       ) as Record<ListFilterKey, Array<Finding>>,
     [allFindings, filters, presetPickedAt],
   );
-  const facets = useMemo(() => {
-    if (!byOccurrence) {
-      return facetFindings;
-    }
-    const grouped = groupFindings(occurrences);
-    const facet = (skipFacet: FacetKey) =>
-      applyFilters(grouped, filters, presetPickedAt, { skipFacet });
-    return {
-      detectors: facet("detectors"),
-      sources: facet("sources"),
-      users: facet("users"),
-      verification: facet("verification"),
-    };
-  }, [byOccurrence, occurrences, filters, presetPickedAt, facetFindings]);
   const unscoped = useMemo(
     () => applyFilters(allFindings, filters, presetPickedAt, { ignoreScope: true }),
     [allFindings, filters, presetPickedAt],
@@ -290,13 +254,9 @@ export default function App() {
         renderReport({
           files: state.files,
           filters: state.filters,
-          findings: findingsForSummary,
+          findings: filtered,
           dateWindow: dateRange(state.filters, presetPickedAt),
-          undatedByDateFilter: undatedByDateFilter(
-            byOccurrence ? groupFindings(occurrences) : allFindings,
-            state.filters,
-            presetPickedAt,
-          ),
+          undatedByDateFilter: undatedByDateFilter(allFindings, state.filters, presetPickedAt),
           scope: scopeLabel(),
           spread,
         }),
@@ -344,12 +304,12 @@ export default function App() {
       return 0;
     }
     const ids = new Set(uploadReport.fileIds);
-    return findingsForSummary.reduce(
+    return filtered.reduce(
       (total, finding) =>
         total + finding.occurrences.filter((occurrence) => ids.has(occurrence.fileId)).length,
       0,
     );
-  }, [uploadReport, findingsForSummary]);
+  }, [uploadReport, filtered]);
   const uploadNotice = uploadReport ? (
     <UploadReport
       onDismiss={() => {
@@ -437,10 +397,10 @@ export default function App() {
           <ScopeBar findings={unscoped} onScope={setScope} scope={state.filters.scope} />
           {tab === "overview" ? (
             <Overview
-              facets={facets}
+              facets={facetFindings}
               filters={filters}
               onClear={(key) => setFilters({ [key]: [] })}
-              findings={findingsForSummary}
+              findings={filtered}
               level={levelOf(filters.scope)}
               onDrill={drill}
               onRange={(start, end) =>
@@ -467,19 +427,8 @@ export default function App() {
               <FieldSidebar findings={filtered} onFilter={addFieldFilter} />
               <FindingsTable
                 activeKey={openKey}
-                byOccurrence={byOccurrence}
                 findings={filtered}
-                onByOccurrence={setByOccurrence}
-                onExport={(perCredential, rows) =>
-                  notify(
-                    exportCsv(
-                      perCredential ? "credentials" : byOccurrence ? "results" : "findings",
-                      rows,
-                      allFindings,
-                    ),
-                    "info",
-                  )
-                }
+                onExport={(rows) => notify(exportCsv(rows, allFindings), "info")}
                 onOpen={(finding) => setOpenKey(finding.key)}
                 onOrder={setOrder}
                 spread={spread}

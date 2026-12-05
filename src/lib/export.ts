@@ -1,6 +1,4 @@
-import { bounds } from "./collections.ts";
-import { verificationRank } from "./normalize.ts";
-import { orgLabel, repositoriesOf } from "./summary.ts";
+import { credentialVerification } from "./normalize.ts";
 import type { Finding } from "./types.ts";
 
 const formulaStart = /^[\s　]*[=+\-@＝＋－＠]|^[\t\r]/;
@@ -13,8 +11,6 @@ export const csvCell = (value: string): string => {
   const safe = formulaStart.test(guarded) ? `'${guarded}` : guarded;
   return /[",;\t\n\r]/.test(safe) ? `"${safe.replaceAll('"', '""')}"` : safe;
 };
-
-const isoOrEmpty = (time: number | null) => (time === null ? "" : new Date(time).toISOString());
 
 const secretPreview = (finding: Finding) => finding.redacted || finding.latest.raw;
 
@@ -29,92 +25,19 @@ const excelUtf8Bom = "\uFEFF";
 const toCsv = (header: ReadonlyArray<string>, rows: ReadonlyArray<ReadonlyArray<string>>) =>
   `${excelUtf8Bom}${[header, ...rows].map((row) => row.map(csvCell).join(",")).join("\r\n")}`;
 
-type Column<T> = [header: string, value: (row: T) => string];
-
-const findingColumns: Array<Column<Finding>> = [
-  ["credential_id", (finding) => finding.credentialId],
-  ["trufflehog_verification", (finding) => finding.verification],
-  ["was_verified", (finding) => String(finding.wasVerified)],
-  ["detector", (finding) => finding.detector],
-  ["secret_preview", secretPreview],
-  ["organization", orgLabel],
-  ["repository", (finding) => finding.repository],
-  ["file", (finding) => finding.file],
-  ["line", (finding) => (finding.line === null ? "" : String(finding.line))],
-  ["commits", (finding) => finding.commits.join(" ")],
-  ["users", (finding) => finding.users.join(" | ")],
-  ["earliest_timestamp", (finding) => isoOrEmpty(finding.firstSeen)],
-  ["latest_timestamp", (finding) => isoOrEmpty(finding.lastSeen)],
-  ["result_count", (finding) => String(finding.occurrences.length)],
-  ["sources", (finding) => finding.sources.join(" | ")],
-  [
-    "uploaded_files",
-    (finding) => [...new Set(finding.occurrences.map((item) => item.fileName))].join(" | "),
-  ],
-  ["link", (finding) => finding.link],
-  ["rotation_guide", rotationGuide],
-];
-
-export const toCsvExport = (findings: ReadonlyArray<Finding>): string => {
-  const fieldPaths = [
-    ...new Set(findings.flatMap((finding) => Object.keys(finding.latest.fields))),
-  ].toSorted();
-  return toCsv(
-    [...findingColumns.map(([name]) => name), ...fieldPaths],
-    findings.map((finding) => [
-      ...findingColumns.map(([, value]) => value(finding)),
-      ...fieldPaths.map((path) => finding.latest.fields[path] ?? ""),
-    ]),
-  );
-};
-
-const place = (finding: Finding) =>
-  [finding.repository, `${finding.file}${finding.line === null ? "" : `:${finding.line}`}`]
+// A filesystem result's repository is the file's own directory, which the path already shows.
+const place = ({ file, line, repository }: Finding) =>
+  [file.startsWith(repository) ? "" : repository, `${file}${line === null ? "" : `:${line}`}`]
     .filter(Boolean)
     .join(" ");
 
-const eachOccurrence =
-  (value: (item: Finding["latest"]) => string) =>
-  (finding: Finding): Array<string> =>
-    finding.occurrences.map(value);
-
-const list = (values: ReadonlyArray<string>) => [...new Set(values.filter(Boolean))].join("\n");
-
-const credentialColumns: Array<Column<Array<Finding>>> = [
+const credentialColumns: Array<[header: string, value: (group: Array<Finding>) => string]> = [
   ["credential_id", ([first]) => first?.credentialId ?? ""],
+  ["status", (group) => credentialVerification(group.map((finding) => finding.verification))],
   ["detector", ([first]) => first?.detector ?? ""],
   ["secret_preview", ([first]) => (first ? secretPreview(first) : "")],
-  [
-    "trufflehog_verification",
-    (group) =>
-      group
-        .map((finding) => finding.verification)
-        .reduce((worst, status) =>
-          verificationRank[status] > verificationRank[worst] ? status : worst,
-        ),
-  ],
-  ["was_verified", (group) => String(group.some((finding) => finding.wasVerified))],
-  ["organizations", (group) => list(group.map(orgLabel))],
-  ["repository_count", (group) => String(repositoriesOf(group).size)],
-  [
-    "location_count",
-    (group) => String(new Set(group.map((finding) => finding.latest.placeKey)).size),
-  ],
-  ["locations", (group) => list(group.map(place))],
-  ["users", (group) => list(group.flatMap((finding) => finding.users))],
-  ["commits", (group) => list(group.flatMap((finding) => finding.commits))],
-  ["sources", (group) => list(group.flatMap((finding) => finding.sources))],
-  ["decoders", (group) => list(group.flatMap(eachOccurrence((item) => item.decoder)))],
-  [
-    "verification_errors",
-    (group) => list(group.flatMap(eachOccurrence((item) => item.verificationError))),
-  ],
-  [
-    "earliest_timestamp",
-    (group) => isoOrEmpty(bounds(group.map((finding) => finding.firstSeen))[0]),
-  ],
-  ["latest_timestamp", (group) => isoOrEmpty(bounds(group.map((finding) => finding.lastSeen))[1])],
-  ["links", (group) => list(group.map((finding) => finding.link))],
+  ["locations", (group) => group.map(place).join(" | ")],
+  ["links", (group) => group.map((finding) => finding.link).join(" | ")],
   ["rotation_guide", ([first]) => (first ? rotationGuide(first) : "")],
 ];
 

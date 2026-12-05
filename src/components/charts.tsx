@@ -1,13 +1,7 @@
 import { useState } from "react";
 import type { TimelineBucket } from "../lib/summary.ts";
-import { verificationLabels } from "../lib/enums.ts";
-import {
-  formatDay,
-  formatDayRange,
-  formatNumber,
-  statusColors,
-  verificationOrder,
-} from "./common.tsx";
+import { verificationLabels, verificationOrder } from "../lib/enums.ts";
+import { formatDay, formatDayRange, formatNumber, statusColors } from "./common.tsx";
 
 export interface Slice {
   key: string;

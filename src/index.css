@@ -1143,7 +1143,7 @@ small,
   color: var(--text-2);
 }
 
-.check-not_checked {
+.check-verification_skipped {
   background: transparent;
   border-color: #4a5561;
   border-style: dashed;
@@ -1261,29 +1261,6 @@ small,
   gap: 8px;
   margin-bottom: 8px;
   flex-wrap: wrap;
-}
-
-.segmented {
-  display: inline-flex;
-}
-
-.segmented button {
-  border-radius: 0;
-}
-
-.segmented button:first-child {
-  border-radius: 4px 0 0 4px;
-}
-
-.segmented button:last-child {
-  border-radius: 0 4px 4px 0;
-  margin-left: -1px;
-}
-
-.segmented button.current {
-  background: var(--accent-strong);
-  border-color: var(--accent-strong);
-  color: var(--bg);
 }
 
 .bulkbar {
@@ -1765,6 +1742,15 @@ small,
 .files-menu .check {
   margin-top: 4px;
   font-size: 11px;
+  align-items: flex-start;
+}
+
+.files-menu .check small {
+  display: block;
+}
+
+.files-menu .check code {
+  font-size: inherit;
 }
 
 .empty-state .tagline {

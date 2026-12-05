@@ -8,13 +8,13 @@ export interface Totals {
   verified: number;
   unknown: number;
   unverified: number;
-  not_checked: number;
+  verification_skipped: number;
 }
 
 export const totalsOf = (findings: ReadonlyArray<Finding>): Totals => {
   const totals: Totals = {
     credentials: new Set(findings.map((finding) => finding.credentialKey)).size,
-    not_checked: 0,
+    verification_skipped: 0,
     unknown: 0,
     verified: 0,
     occurrences: 0,
@@ -151,7 +151,7 @@ export const timelineOf = (findings: ReadonlyArray<Finding>) => {
   const index = new Map<number, TimelineBucket>();
   for (let start = bucketStart(min, unit); start <= max; start = nextStart(start, unit)) {
     const bucket = {
-      counts: { not_checked: 0, unknown: 0, unverified: 0, verified: 0 },
+      counts: { verification_skipped: 0, unknown: 0, unverified: 0, verified: 0 },
       end: nextStart(start, unit) - 1,
       start,
     };

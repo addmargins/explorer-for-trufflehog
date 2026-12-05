@@ -21,15 +21,14 @@ Drop the files on the page. To try it first, click **Load sample data** on the f
   - A bare credential ID (`C-0001`) matches only that credential. Quote it (`"C-0001"`) to search the text instead.
   - Quote values with spaces. Paths and URLs work as typed: `file:src/app.ts`, `github.com/org/repo`.
   - **Not supported:** `field:(a OR b)`, `[10 TO *]`, `&&` `||` `!` `+`, date ranges (use the Timestamp filter).
-- **Test files:** code in a test layout (`*.test.ts`, `_test.go`, `test_*.py`, `FooTest.java`, `tests/`, `spec/`, `fixtures/`) and anything under `__tests__/`, `__mocks__/`, `testdata/`. Config such as `config.test.json` does not count. **Hide test files** keeps anything ever verified.
+- **Test files:** code in a test layout (`*.test.ts`, `_test.go`, `test_*.py`, `FooTest.java`, `tests/`, `spec/`, `fixtures/`) and anything under `__tests__/`, `__mocks__/`, `testdata/`. Config such as `config.test.json` does not count. **Hide test files** keeps Verified findings.
 - **Nothing is saved.** Reload clears the page.
 
 ## Share
 
-- **Credentials CSV:** one row per credential with every location it appears in, its organizations, users, commits, sources and TruffleHog's `rotation_guide` when given.
-- **Findings CSV:** one row per finding, or per TruffleHog result (one JSON line), with every field of the record (masked).
-- Both follow the current filters, or only the selected rows. The Credentials CSV still lists every location of each picked credential.
-- **Credential IDs** (`C-0001`: Verified first, then Unknown, then by repository count) match across the table, CSV and PDF exported from one set of loaded files. Search with `credential:C-0001`. They are valid only within that set: another scan or file set numbers them again.
+- **Credentials CSV:** one row per credential, for handing to the teams that revoke them: `credential_id`, `status`, `detector`, `secret_preview` (masked), `locations` (`repo file:line`), `links` and TruffleHog's `rotation_guide` when given. Several values in a cell are separated by `|`.
+- It follows the current filters, or only the selected rows, and still lists every location of each picked credential.
+- **Credential IDs** (`C-0001`: Verified first, then Unknown, then by repository count; marking a file as run with `--no-verification` does not change them) match across the table, CSV and PDF exported from one set of loaded files. Search with `credential:C-0001`. They are valid only within that set: another scan or file set numbers them again.
 - **PDF report:** a one-page summary, then appendices: findings, patterns, each organization and definitions. **No secrets, links or commit hashes.** Search terms on non-built-in fields print as "(hidden term)".
 - **PDF fonts:** Latin, Vietnamese, Greek, Cyrillic, common Hangul, Han and kana. Anything else prints as `[U+XXXX]`.
 
@@ -37,8 +36,9 @@ Drop the files on the page. To try it first, click **Load sample data** on the f
 
 - **Finding:** one secret at one location (repository, file, line). Rescans count once.
 - **Credential:** one secret per detector, wherever it appears.
-- **Verified / Unknown / Unverified:** TruffleHog's verification outcome. Unknown means `VerificationError` is set.
-- **Not checked:** a file you mark as scanned with `--no-verification` (in **Files**, or from the banner shown when no result in a file is Verified or has a `VerificationError`). TruffleHog writes `Verified: false` either way, so the page cannot tell on its own. It never hides an earlier result.
+- **Verified / Unknown / Unverified:** TruffleHog's verification outcome. Unknown means `VerificationError` is set. Unverified means the secret did not work when TruffleHog checked it, or its detector cannot verify it (e.g. custom regex detectors without a verification server); it does not mean safe.
+- **Several files at one location:** the location shows its riskiest result (Verified, then Unknown, then Unverified), whatever order the files were loaded in. To see only the current state, load only the latest scan.
+- **Verification skipped:** a file you mark as run with `--no-verification` (in **Files**, or from the banner shown when no result in a file is Verified or has a `VerificationError`). TruffleHog writes `Verified: false` either way, so the page cannot tell on its own. If the same credential is Verified or Unknown at another location, its Verification skipped locations show that status; the finding's details say where it came from. Unverified elsewhere does not change them. The CSV `status` column and the `status:` search use the same values: `verified`, `unknown`, `verification_skipped`, `unverified`.
 
 ## Secret handling
 

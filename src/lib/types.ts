@@ -1,7 +1,7 @@
 export type Json = boolean | number | string | null | Array<Json> | JsonObject;
 export type JsonObject = { [key: string]: Json };
 
-export type VerificationStatus = "verified" | "unknown" | "unverified" | "not_checked";
+export type VerificationStatus = "verified" | "unknown" | "unverified" | "verification_skipped";
 
 export interface MaskedRecord {
   credentialKey: string;
@@ -105,7 +105,7 @@ export interface Finding {
   redacted: string;
 
   verification: VerificationStatus;
-  wasVerified: boolean;
+  recordedVerification: VerificationStatus;
   testFile: boolean;
   users: Array<string>;
   commits: Array<string>;
