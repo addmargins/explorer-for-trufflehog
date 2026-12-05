@@ -11,16 +11,18 @@ const badges: Record<UploadStatus, { icon: string; label: string }> = {
 export const UploadReport = ({
   onDismiss,
   onShowAll,
+  of,
   report,
   shown,
 }: {
   onDismiss: () => void;
   onShowAll: () => void;
+  of: number;
   report: Report;
   shown: number;
 }) => {
   const titleId = useId();
-  const { failed, hidden, notes, showRows, title, tone } = summarizeUploadReport(report, shown);
+  const { failed, hidden, notes, showRows, title, tone } = summarizeUploadReport(report, shown, of);
   return (
     <section aria-labelledby={titleId} className={`upload-report ${tone}`}>
       <div className="upload-report-head">
@@ -30,7 +32,7 @@ export const UploadReport = ({
         </div>
         {hidden > 0 ? (
           <button className="link-button" onClick={onShowAll} type="button">
-            Show all results
+            Show all findings
           </button>
         ) : null}
         <button onClick={onDismiss} type="button">

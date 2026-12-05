@@ -388,6 +388,18 @@ export const lacksVerification = (records: ReadonlyArray<MaskedRecord>): boolean
 export const buildOccurrences = (files: ReadonlyArray<UploadedFile>): Array<Occurrence> =>
   files.flatMap((file) => file.records.map((record, index) => toOccurrence(record, file, index)));
 
+export const findingCounts = (
+  existing: ReadonlyArray<UploadedFile>,
+  added: ReadonlyArray<UploadedFile>,
+) => {
+  const keys = new Set(buildOccurrences(existing).map((item) => item.groupKey));
+  const before = keys.size;
+  for (const item of buildOccurrences(added)) {
+    keys.add(item.groupKey);
+  }
+  return { added: keys.size - before, total: keys.size };
+};
+
 const newestFirst = (a: Occurrence, b: Occurrence) =>
   b.uploadedAt.localeCompare(a.uploadedAt) || b.index - a.index;
 
