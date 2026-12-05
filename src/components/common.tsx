@@ -1,26 +1,39 @@
 import type { ComponentProps, MouseEvent, ReactNode } from "react";
 import { verificationHelp, verificationLabels } from "../lib/enums.ts";
+import { dayParts, formatRange } from "../lib/dates.ts";
 import type { VerificationStatus } from "../lib/types.ts";
 
 export const formatDate = (time: number | null): string =>
   time === null
     ? "—"
-    : new Date(time).toLocaleString(undefined, {
-        day: "2-digit",
-        hour: "2-digit",
-        minute: "2-digit",
-        month: "short",
-        year: "numeric",
-      });
+    : new Date(time).toLocaleString(undefined, { ...dayParts, hour: "numeric", minute: "2-digit" });
 
 export const formatDay = (time: number | null): string =>
-  time === null
-    ? "—"
-    : new Date(time).toLocaleDateString(undefined, {
-        day: "2-digit",
-        month: "short",
-        year: "numeric",
-      });
+  time === null ? "—" : new Date(time).toLocaleDateString(undefined, dayParts);
+
+const yearOf = (time: number) => new Date(time).getFullYear();
+
+/** "May 3 – 9" in the current year, "Dec 28, 2025 – Jan 3, 2026" otherwise. */
+export const formatDayRange = (start: number, end: number): string => {
+  const thisYear = yearOf(start) === yearOf(end) && yearOf(end) === new Date().getFullYear();
+  return formatRange(
+    undefined,
+    thisYear ? { day: "numeric", month: "short" } : dayParts,
+    start,
+    end,
+  );
+};
+
+const utcIso = (time: number) => new Date(time).toISOString().replace(/\.\d{3}Z$/, "Z");
+
+export const DateTime = ({ time }: { time: number | null }) =>
+  time === null ? (
+    <span className="muted">—</span>
+  ) : (
+    <time dateTime={utcIso(time)} title={`${utcIso(time)} (UTC)`}>
+      {formatDate(time)}
+    </time>
+  );
 
 export const formatNumber = (value: number): string => value.toLocaleString();
 

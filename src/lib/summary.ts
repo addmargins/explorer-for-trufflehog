@@ -144,7 +144,7 @@ const nextStart = (start: number, unit: BucketUnit) => {
 export const timelineOf = (findings: ReadonlyArray<Finding>) => {
   const [min, max] = bounds(findings.map((finding) => finding.lastSeen));
   if (min === null || max === null) {
-    return { buckets: [], undated: findings.length, unit: "day" as const };
+    return { buckets: [], span: null, undated: findings.length, unit: "day" as const };
   }
   const unit = bucketUnit(max - min);
   const buckets: Array<TimelineBucket> = [];
@@ -169,7 +169,7 @@ export const timelineOf = (findings: ReadonlyArray<Finding>) => {
       }
     }
   }
-  return { buckets, undated, unit };
+  return { buckets, span: [min, max] as const, undated, unit };
 };
 
 export const countValues = (

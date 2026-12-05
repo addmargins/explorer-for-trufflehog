@@ -292,10 +292,11 @@ export const Overview = ({
           </Button>
         ))}
       </div>
-      <Panel className="span-all" title="Findings by commit / event time">
+      <Panel className="span-all" title="Findings by timestamp">
         <Timeline
           buckets={timeline.buckets}
           onRange={onRange}
+          span={timeline.span}
           undated={timeline.undated}
           unit={timeline.unit}
         />

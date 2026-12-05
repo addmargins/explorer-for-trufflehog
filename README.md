@@ -15,12 +15,12 @@ trufflehog filesystem ./path --json > fs.json
 Drop the files on the page. To try it first, click **Load sample data** on the first screen; uploading a scan removes the sample.
 
 - **Input:** `--json` output or a JSON array. Log lines are skipped. **Max 512 MB per file.**
-- **Explore:** Organization › Repository › Finding. Filter by verification, detector, user, source, uploaded file, date, any field, or **in 2+ repositories**.
+- **Explore:** Organization › Repository › Finding. Filter by verification, detector, user, source, uploaded file, timestamp, any field, or **in 2+ repositories**.
 - **Search:** [Lucene syntax](https://lucene.apache.org/core/9_12_0/queryparser/org/apache/lucene/queryparser/classic/package-summary.html#package.description). `field:value`, `AND` / `OR` / `NOT` / `-`, `"phrase"`, `wild*`, `/regex/`, `line:[10 TO 20]`, `line:>10`, `field:*`.
   - Fields: `credential` `status` `verified` `detector` `repo` `file` `line` `user` `org` `source` `upload` `commit` `test`, or a record path like `Git.commit`.
   - A bare credential ID (`C-0001`) matches only that credential. Quote it (`"C-0001"`) to search the text instead.
   - Quote values with spaces. Paths and URLs work as typed: `file:src/app.ts`, `github.com/org/repo`.
-  - **Not supported:** `field:(a OR b)`, `[10 TO *]`, `&&` `||` `!` `+`, date ranges (use the time picker).
+  - **Not supported:** `field:(a OR b)`, `[10 TO *]`, `&&` `||` `!` `+`, date ranges (use the Timestamp filter).
 - **Test files:** code in a test layout (`*.test.ts`, `_test.go`, `test_*.py`, `FooTest.java`, `tests/`, `spec/`, `fixtures/`) and anything under `__tests__/`, `__mocks__/`, `testdata/`. Config such as `config.test.json` does not count. **Hide test files** keeps anything ever verified.
 - **Nothing is saved.** Reload clears the page.
 

@@ -6,7 +6,7 @@ import {
 } from "@tanstack/react-table";
 import { useEffect, useMemo, useState } from "react";
 import type { Finding } from "../lib/types.ts";
-import { Button, formatDate, formatNumber, plural, VerificationBadge } from "./common.tsx";
+import { Button, DateTime, formatNumber, plural, VerificationBadge } from "./common.tsx";
 import { DataTable, Pagination } from "./data-table.tsx";
 import { features, type Features } from "./table-features.ts";
 
@@ -126,7 +126,11 @@ const buildColumns = (spread: Spread) =>
       id: "results",
     }),
     helper.accessor("lastSeen", {
-      cell: (info) => <span className="nowrap">{formatDate(info.getValue())}</span>,
+      cell: (info) => (
+        <span className="nowrap">
+          <DateTime time={info.getValue()} />
+        </span>
+      ),
       header: "Latest timestamp",
       sortUndefined: "last",
     }),

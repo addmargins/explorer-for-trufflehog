@@ -1,7 +1,13 @@
 import { useState } from "react";
 import type { TimelineBucket } from "../lib/summary.ts";
 import { verificationLabels } from "../lib/enums.ts";
-import { formatDay, formatNumber, statusColors, verificationOrder } from "./common.tsx";
+import {
+  formatDay,
+  formatDayRange,
+  formatNumber,
+  statusColors,
+  verificationOrder,
+} from "./common.tsx";
 
 export interface Slice {
   key: string;
@@ -145,17 +151,17 @@ const total = (bucket: TimelineBucket) =>
   order.reduce((sum, status) => sum + bucket.counts[status], 0);
 
 const bucketLabel = (bucket: TimelineBucket, unit: string) =>
-  unit === "day"
-    ? formatDay(bucket.start)
-    : `${formatDay(bucket.start)} – ${formatDay(bucket.end)}`;
+  unit === "day" ? formatDay(bucket.start) : formatDayRange(bucket.start, bucket.end);
 
 export const Timeline = ({
   buckets,
   onRange,
+  span,
   undated,
   unit,
 }: {
   buckets: ReadonlyArray<TimelineBucket>;
+  span: readonly [number, number] | null;
   unit: string;
   undated: number;
   onRange: (start: number, end: number) => void;
@@ -170,16 +176,16 @@ export const Timeline = ({
     <div className="timeline">
       <div className="timeline-meta">
         <span>
-          {buckets.length === 0
-            ? "No dated findings"
-            : `${formatDay(buckets[0]?.start ?? null)} – ${formatDay(buckets.at(-1)?.end ?? null)} · 1 column = 1 ${unit}`}
-          {undated > 0 ? ` · ${formatNumber(undated)} without a date` : ""}
+          {span === null
+            ? "No findings with a timestamp"
+            : `${formatDayRange(span[0], span[1])} · 1 column = 1 ${unit}`}
+          {undated > 0 ? ` · ${formatNumber(undated)} without a timestamp` : ""}
         </span>
-        {buckets.length === 0 ? null : (
+        {span === null ? null : (
           <span className="timeline-hover">
             {hover
               ? `${bucketLabel(hover, unit)}: ${order.map((status) => `${hover.counts[status]} ${verificationLabels[status]}`).join(", ")}`
-              : "Click a column, or use Commit / event time, to filter to its dates"}
+              : "Click a column to filter to its dates, or use the Timestamp filter"}
           </span>
         )}
       </div>
