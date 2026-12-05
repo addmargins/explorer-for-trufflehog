@@ -1,7 +1,7 @@
 import { lacksVerification } from "../lib/normalize.ts";
 import { type ReactNode, useRef } from "react";
 import type { UploadedFile } from "../lib/types.ts";
-import { keepFocus, plural } from "./common.tsx";
+import { Button, keepFocus, plural } from "./common.tsx";
 import { Popover } from "./dropdown.tsx";
 import { Logo } from "./logo.tsx";
 
@@ -58,7 +58,6 @@ export const FilesMenu = ({
   >
     {(close) => (
       <div className="menu files-menu" onClick={keepFocus}>
-        {files.length === 0 ? <p className="muted">No files loaded.</p> : null}
         <ul>
           {files.map((file) => (
             <li key={file.id}>
@@ -104,7 +103,6 @@ export const FilesMenu = ({
         <p className="hint">Nothing is saved: closing or reloading this page drops every file.</p>
         <button
           className="danger"
-          disabled={files.length === 0}
           onClick={() => {
             onClear();
             close();
@@ -158,15 +156,16 @@ export const AppBar = ({
       </nav>
       <span className="spacer" />
       <FilePicker label="Upload JSON" onFiles={onFiles} />
-      <button
+      <Button
         aria-busy={buildingReport}
-        disabled={!hasFiles || buildingReport}
+        disabledReason={
+          (!hasFiles && "Load results first") || (buildingReport && "Building the report")
+        }
         onClick={onReport}
         title="Summary of the current scope and filters, no secret values"
-        type="button"
       >
         {buildingReport ? "Building…" : "PDF report"}
-      </button>
+      </Button>
       {children}
     </header>
   );
@@ -176,8 +175,10 @@ export const EmptyState = ({
   notice,
   onFiles,
   onSample,
+  reading,
 }: {
   notice: ReactNode;
+  reading: boolean;
   onFiles: (files: Array<File>) => void;
   onSample: () => void;
 }) => (
@@ -194,9 +195,12 @@ export const EmptyState = ({
     </p>
     <div className="empty-actions">
       <FilePicker label="Choose JSON files" onFiles={onFiles} />
-      <button onClick={onSample} type="button">
+      <Button
+        disabledReason={reading && "Wait for your files to finish loading"}
+        onClick={onSample}
+      >
         Load sample data
-      </button>
+      </Button>
     </div>
     <pre className="command">
       trufflehog git https://github.com/your-org/your-repo --json &gt; results.json{"\n"}

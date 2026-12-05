@@ -1,6 +1,6 @@
 import { type Dispatch, useMemo } from "react";
 import type { Action } from "../state.ts";
-import { keepFocus, verificationOrder } from "./common.tsx";
+import { Button, keepFocus, verificationOrder } from "./common.tsx";
 import { verificationLabels } from "../lib/enums.ts";
 import { activeFilterCount, listFilterValues } from "../lib/filters.ts";
 import { countValues } from "../lib/summary.ts";
@@ -122,14 +122,13 @@ export const FilterBar = ({
         />
         Hide test files (keeps verified)
       </label>
-      <button
+      <Button
         className="link-button reset"
-        disabled={active === 0}
+        disabledReason={active === 0 && "No filters to reset"}
         onClick={() => dispatch({ type: "resetFilters" })}
-        type="button"
       >
         Reset filters{active > 0 ? ` (${active})` : ""}
-      </button>
+      </Button>
     </div>
   );
 };

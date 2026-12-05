@@ -1,7 +1,7 @@
 import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import { flattenRecord } from "../lib/normalize.ts";
 import type { FieldFilter, Finding, Json, Scope } from "../lib/types.ts";
-import { ExternalLink, formatDate, VerificationBadge } from "./common.tsx";
+import { Button, ExternalLink, formatDate, VerificationBadge } from "./common.tsx";
 
 type AddFilter = (filter: FieldFilter) => void;
 
@@ -51,6 +51,8 @@ const flatRows = (value: Json | undefined, prefix: string): Array<RowSpec> => {
   }
   return entries.map(([path, text]) => [path.slice(prefix.length + 1) || path, text, path]);
 };
+
+const notInTable = "This finding is not in the current table";
 
 const secret = (value: string) => <code className="secret">{value}</code>;
 
@@ -163,7 +165,7 @@ export const FindingDrawer = ({
   const step = useCallback(
     (delta: number) => {
       const next = order[index + delta];
-      if (next !== undefined) {
+      if (index !== -1 && next !== undefined) {
         onOpen(next);
       }
     },
@@ -315,24 +317,24 @@ export const FindingDrawer = ({
           </span>
           <span className="spacer" />
           <span className="muted">{index === -1 ? "" : `${index + 1} / ${order.length}`}</span>
-          <button
-            aria-disabled={index <= 0}
+          <Button
             aria-label="Previous finding (k)"
+            disabledReason={(index === -1 && notInTable) || (index === 0 && "First finding")}
             onClick={() => step(-1)}
             title="Previous (k)"
-            type="button"
           >
             ‹
-          </button>
-          <button
-            aria-disabled={index >= order.length - 1}
+          </Button>
+          <Button
             aria-label="Next finding (j)"
+            disabledReason={
+              (index === -1 && notInTable) || (index === order.length - 1 && "Last finding")
+            }
             onClick={() => step(1)}
             title="Next (j)"
-            type="button"
           >
             ›
-          </button>
+          </Button>
           <button aria-label="Close (Esc)" onClick={onClose} title="Close (Esc)" type="button">
             ✕
           </button>

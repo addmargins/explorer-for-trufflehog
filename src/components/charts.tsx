@@ -160,7 +160,8 @@ export const Timeline = ({
   undated: number;
   onRange: (start: number, end: number) => void;
 }) => {
-  const [hover, setHover] = useState<TimelineBucket | null>(null);
+  const [hoverStart, setHoverStart] = useState<number | null>(null);
+  const hover = buckets.find((bucket) => bucket.start === hoverStart);
   const max = Math.max(1, ...buckets.map(total));
   const width = 1000;
   const height = 120;
@@ -174,11 +175,13 @@ export const Timeline = ({
             : `${formatDay(buckets[0]?.start ?? null)} – ${formatDay(buckets.at(-1)?.end ?? null)} · 1 column = 1 ${unit}`}
           {undated > 0 ? ` · ${formatNumber(undated)} without a date` : ""}
         </span>
-        <span className="timeline-hover">
-          {hover
-            ? `${bucketLabel(hover, unit)}: ${order.map((status) => `${hover.counts[status]} ${verificationLabels[status]}`).join(", ")}`
-            : "Click a column, or use Commit / event time, to filter to its dates"}
-        </span>
+        {buckets.length === 0 ? null : (
+          <span className="timeline-hover">
+            {hover
+              ? `${bucketLabel(hover, unit)}: ${order.map((status) => `${hover.counts[status]} ${verificationLabels[status]}`).join(", ")}`
+              : "Click a column, or use Commit / event time, to filter to its dates"}
+          </span>
+        )}
       </div>
       <svg
         aria-label={`Findings over time: ${buckets
@@ -191,13 +194,14 @@ export const Timeline = ({
       >
         {buckets.map((bucket, index) => {
           let y = height;
+          const empty = total(bucket) === 0;
           return (
             <g
-              className="timeline-column"
+              className={`timeline-column ${empty ? "empty" : ""}`}
               key={bucket.start}
-              onClick={() => onRange(bucket.start, bucket.end)}
-              onMouseEnter={() => setHover(bucket)}
-              onMouseLeave={() => setHover(null)}
+              onClick={empty ? undefined : () => onRange(bucket.start, bucket.end)}
+              onMouseEnter={() => setHoverStart(bucket.start)}
+              onMouseLeave={() => setHoverStart(null)}
             >
               <rect
                 className="timeline-hit"

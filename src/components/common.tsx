@@ -1,4 +1,4 @@
-import type { MouseEvent, ReactNode } from "react";
+import type { ComponentProps, MouseEvent, ReactNode } from "react";
 import { verificationHelp, verificationLabels } from "../lib/enums.ts";
 import type { VerificationStatus } from "../lib/types.ts";
 
@@ -112,3 +112,19 @@ export const keepFocus = (event: MouseEvent<HTMLElement>) => {
     (nearestEnabled[0] ?? popoverTrigger)?.focus();
   }, 0);
 };
+
+// aria-disabled, not disabled: the button keeps focus and screen readers still read the reason.
+export const Button = ({
+  disabledReason,
+  onClick,
+  title,
+  ...props
+}: ComponentProps<"button"> & { disabledReason?: string | false }) => (
+  <button
+    {...props}
+    aria-disabled={disabledReason ? true : undefined}
+    onClick={disabledReason ? undefined : onClick}
+    title={disabledReason || title}
+    type="button"
+  />
+);
