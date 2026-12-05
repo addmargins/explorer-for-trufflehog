@@ -1,5 +1,5 @@
 import { createColumnHelper, useTable } from "@tanstack/react-table";
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { verificationLabels } from "../lib/enums.ts";
 import {
   type BucketCounts,
@@ -249,7 +249,8 @@ export const Overview = ({
   onDrill: (key: string) => void;
   onViewFindings: () => void;
 }) => {
-  const timeline = useMemo(() => timelineOf(findings), [findings]);
+  const [fullRange, setFullRange] = useState(false);
+  const timeline = useMemo(() => timelineOf(findings, fullRange), [findings, fullRange]);
   const verificationTotals = useMemo(() => totalsOf(facets.verification), [facets.verification]);
   const lists = useMemo(
     () =>
@@ -289,6 +290,10 @@ export const Overview = ({
       <Panel className="span-all" title="Findings by timestamp">
         <Timeline
           buckets={timeline.buckets}
+          earlier={timeline.earlier}
+          fullRange={fullRange}
+          later={timeline.later}
+          onFullRange={setFullRange}
           onRange={onRange}
           span={timeline.span}
           undated={timeline.undated}
