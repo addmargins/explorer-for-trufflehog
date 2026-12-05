@@ -5,6 +5,7 @@ import {
   useTable,
 } from "@tanstack/react-table";
 import { useEffect, useMemo, useState } from "react";
+import { verificationRank } from "../lib/normalize.ts";
 import type { Finding } from "../lib/types.ts";
 import { Button, DateTime, formatNumber, plural, VerificationBadge } from "./common.tsx";
 import { DataTable, Pagination } from "./data-table.tsx";
@@ -19,8 +20,6 @@ const CellPath = ({ value }: { value: string }) => (
     <bdi>{value || "—"}</bdi>
   </span>
 );
-
-const verificationRank = { not_checked: 0, unknown: 2, unverified: 1, verified: 3 };
 
 const buildColumns = (spread: Spread) =>
   helper.columns([
@@ -52,10 +51,8 @@ const buildColumns = (spread: Spread) =>
       id: "select",
     }),
     helper.accessor("verification", {
-      cell: (info) => (
-        <VerificationBadge status={info.getValue()} wasVerified={info.row.original.wasVerified} />
-      ),
-      header: "TruffleHog verification",
+      cell: (info) => <VerificationBadge status={info.getValue()} />,
+      header: "Status",
       sortFn: (a, b) =>
         verificationRank[a.original.verification] - verificationRank[b.original.verification],
     }),
@@ -138,9 +135,7 @@ const buildColumns = (spread: Spread) =>
 
 export const FindingsTable = ({
   activeKey,
-  byOccurrence,
   findings,
-  onByOccurrence,
   onExport,
   onOpen,
   onOrder,
@@ -149,11 +144,9 @@ export const FindingsTable = ({
   findings: ReadonlyArray<Finding>;
   spread: Spread;
   activeKey: string | null;
-  byOccurrence: boolean;
-  onByOccurrence: (value: boolean) => void;
   onOpen: (finding: Finding) => void;
   onOrder: (keys: Array<string>) => void;
-  onExport: (perCredential: boolean, findings: ReadonlyArray<Finding>) => void;
+  onExport: (findings: ReadonlyArray<Finding>) => void;
 }) => {
   const [sorting, setSorting] = useState<SortingState>([
     { desc: true, id: "verification" },
@@ -186,19 +179,6 @@ export const FindingsTable = ({
   return (
     <div className="findings-table">
       <div className="table-toolbar">
-        <div className="segmented" role="group" aria-label="Row unit">
-          {[false, true].map((value) => (
-            <button
-              aria-pressed={byOccurrence === value}
-              className={byOccurrence === value ? "current" : ""}
-              key={String(value)}
-              onClick={() => onByOccurrence(value)}
-              type="button"
-            >
-              {value ? "Every result" : "Findings"}
-            </button>
-          ))}
-        </div>
         <span className="muted" role="status">
           {plural(findings.length, "row")}
         </span>
@@ -208,17 +188,10 @@ export const FindingsTable = ({
         </span>
         <Button
           disabledReason={noRows}
-          onClick={() => onExport(true, exportSet)}
+          onClick={() => onExport(exportSet)}
           title="One row per credential, with every location it appears in"
         >
           Credentials CSV
-        </Button>
-        <Button
-          disabledReason={noRows}
-          onClick={() => onExport(false, exportSet)}
-          title={`One row per ${byOccurrence ? "TruffleHog result" : "finding"}`}
-        >
-          {byOccurrence ? "Results CSV" : "Findings CSV"}
         </Button>
       </div>
       {selected.length > 0 ? (

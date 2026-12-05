@@ -43,23 +43,9 @@ export const plural = (count: number, one: string, many = `${one}s`): string =>
 export const percent = (part: number, total: number): string =>
   total === 0 ? "0%" : `${Math.round((part / total) * 100)}%`;
 
-export const VerificationBadge = ({
-  status,
-  wasVerified = false,
-}: {
-  status: VerificationStatus;
-  wasVerified?: boolean;
-}) => (
-  <span
-    className={`badge check-${status}`}
-    title={
-      wasVerified && status !== "verified"
-        ? `${verificationHelp[status]} Verified in an older upload.`
-        : verificationHelp[status]
-    }
-  >
+export const VerificationBadge = ({ status }: { status: VerificationStatus }) => (
+  <span className={`badge check-${status}`} title={verificationHelp[status]}>
     {verificationLabels[status]}
-    {wasVerified && status !== "verified" ? " · was verified" : ""}
   </span>
 );
 
@@ -92,10 +78,8 @@ export const ExternalLink = ({ children, href }: { href: string; children: React
     </a>
   );
 
-export const verificationOrder = ["verified", "unknown", "unverified", "not_checked"] as const;
-
 export const statusColors: Record<VerificationStatus, string> = {
-  not_checked: "#4a5561",
+  verification_skipped: "#4a5561",
   unknown: "var(--amber)",
   verified: "var(--red)",
   unverified: "var(--slate)",

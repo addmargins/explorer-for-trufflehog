@@ -92,7 +92,7 @@ export const applyFilters = (
       (ignoreScope || matchesScope(finding, filters.scope)) &&
       matchesLists(finding, filters, skipFacet) &&
       matchesDate(finding, range, filters.includeUndated) &&
-      (!filters.hideTestFiles || !finding.testFile || finding.wasVerified) &&
+      (!filters.hideTestFiles || !finding.testFile || finding.verification === "verified") &&
       (spread === null || (spread.get(finding.credentialKey)?.repositories.size ?? 0) > 1) &&
       matchesFields(finding, filters) &&
       matchesQuery(finding),

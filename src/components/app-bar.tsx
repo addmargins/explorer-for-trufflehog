@@ -86,7 +86,10 @@ export const FilesMenu = ({
                     onChange={(event) => onNotChecked(file.id, event.target.checked)}
                     type="checkbox"
                   />
-                  Scan ran without verification (show &quot;Not checked&quot;)
+                  <span>
+                    TruffleHog ran with <code>--no-verification</code>
+                    <small>This file&apos;s Unverified results show as Verification skipped.</small>
+                  </span>
                 </label>
               </div>
               <button
@@ -212,10 +215,7 @@ export const EmptyState = ({
       <li>
         No backend, no analytics, no network requests. The page&apos;s security policy blocks them.
       </li>
-      <li>
-        Nothing is stored. Reloading clears everything; export a Credentials CSV, Findings CSV or
-        PDF report first.
-      </li>
+      <li>Nothing is stored. Reloading clears everything; export the CSV or PDF report first.</li>
     </ul>
   </div>
 );
@@ -274,7 +274,7 @@ export const NotCheckedBanner = ({
   const unsure = files.filter((file) => !file.notChecked && lacksVerification(file.records));
   return unsure.length === 0 ? null : (
     <Banner
-      action="Mark as scanned with --no-verification"
+      action="Mark as run with --no-verification"
       onAction={() => unsure.forEach((file) => onNotChecked(file.id, true))}
     >
       <strong>
@@ -282,9 +282,10 @@ export const NotCheckedBanner = ({
           ? `No result in ${unsure[0]?.name ?? "this file"} is Verified or has a VerificationError.`
           : `No result in ${unsure.length} files is Verified or has a VerificationError.`}
       </strong>{" "}
-      So <em>Verified 0</em> here does not mean no live secrets. If the scan ran with{" "}
-      <code>--no-verification</code>, mark it so its results show as <em>Not checked</em> instead of
-      Unverified.
+      So <em>Verified 0</em> here does not mean no live secrets. If you ran TruffleHog with{" "}
+      <code>--no-verification</code>,{" "}
+      {unsure.length === 1 ? "mark it so its" : "mark them so their"} Unverified results show as{" "}
+      <em>Verification skipped</em>.
     </Banner>
   );
 };

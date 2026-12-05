@@ -1,9 +1,9 @@
 import type { ParserAst, TagToken } from "liqe";
-import { verificationHelp, verificationLabels } from "../lib/enums.ts";
+import { verificationHelp, verificationLabels, verificationOrder } from "../lib/enums.ts";
 import { bounds } from "../lib/collections.ts";
 import { dayParts, formatRange } from "../lib/dates.ts";
 import { activeFilterCount, dateRange } from "../lib/filters.ts";
-import { verificationRank } from "../lib/normalize.ts";
+import { credentialVerification, verificationRank } from "../lib/normalize.ts";
 import { compileQuery, expressionText, fieldAliases } from "../lib/query.ts";
 import {
   type BucketCounts,
@@ -47,11 +47,7 @@ const credentialsOf = (findings: ReadonlyArray<Finding>, spread: RepositorySprea
       repositories:
         spread.get(latest.credentialKey)?.repositories.size ?? repositoriesOf(group).size,
       repository: latest.repository,
-      verification: group
-        .map((finding) => finding.verification)
-        .reduce((worst, status) =>
-          verificationRank[status] > verificationRank[worst] ? status : worst,
-        ),
+      verification: credentialVerification(group.map((finding) => finding.verification)),
     };
   });
 
@@ -63,9 +59,7 @@ const byUrgency = (a: ReportCredential, b: ReportCredential) =>
 
 const urgentOf = (credentials: Array<ReportCredential>, hasVerification: boolean) =>
   (hasVerification
-    ? credentials.filter(
-        ({ verification }) => verification === "verified" || verification === "unknown",
-      )
+    ? credentials.filter(({ verification }) => verification !== "unverified")
     : credentials
   ).toSorted(byUrgency);
 
@@ -162,6 +156,7 @@ const printQuery = (ast: ParserAst, query: string): string => {
 };
 
 const dateFilterLabel = "Timestamp";
+const statusFilterLabel = "Status";
 
 export const describeFilters = (
   filters: Filters,
@@ -182,7 +177,7 @@ export const describeFilters = (
       : [
           `${dateFilterLabel}: ${dates}${filters.includeUndated ? " (findings with no timestamp kept)" : ""}`,
         ]),
-    ...listText("TruffleHog verification", filters.verification, (value) =>
+    ...listText(statusFilterLabel, filters.verification, (value) =>
       value in verificationLabels ? verificationLabels[value as VerificationStatus] : value,
     ),
     ...listText("Detector", filters.detectors),
@@ -199,7 +194,7 @@ export const describeFilters = (
     ),
     ...(filters.spreadOnly ? ["Only secrets in 2 or more repositories"] : []),
     ...(filters.hideTestFiles
-      ? ["Test files hidden (judged by path; findings ever verified are kept)"]
+      ? ["Test files hidden (judged by path; Verified findings are kept)"]
       : []),
     ...("error" in compiled ? [] : [`Search: ${printQuery(compiled.ast, query)}`]),
   ];
@@ -301,7 +296,7 @@ const periodOf = (
 const coversOf = (input: ReportInput): Array<string> => {
   const others = describeFilters(input.filters, input.files, input.dateWindow)
     .filter((line) => !line.startsWith(dateFilterLabel))
-    .map((line) => line.replace(/^TruffleHog verification: (.*)$/, "$1 secrets only"));
+    .map((line) => line.replace(new RegExp(`^${statusFilterLabel}: (.*)$`), "$1 secrets only"));
   const dated = input.dateWindow !== null;
   const lines = [
     others.length > 0
@@ -374,9 +369,9 @@ export const buildReportData = (input: ReportInput, drawable: DrawableCodePoints
         `Verified credentials in 2 or more repositories: ${number(counts.spreadVerified.credentials)} (${plural(counts.spreadVerified.findings, "finding")}).`,
       );
     }
-    if (totals.not_checked > 0) {
+    if (totals.verification_skipped > 0) {
       takeaways.push(
-        `${plural(totals.not_checked, "finding")} come from files marked as scanned with --no-verification.`,
+        `${plural(totals.verification_skipped, "finding")} come from files marked as run with --no-verification.`,
       );
     }
   } else {
@@ -390,10 +385,11 @@ export const buildReportData = (input: ReportInput, drawable: DrawableCodePoints
     {
       counts,
       hasVerification,
-      notCheckedFindings: totals.not_checked,
-      definitions: (["verified", "unknown", "unverified", "not_checked"] as const).map(
-        (status): [string, string] => [verificationLabels[status], verificationHelp[status]],
-      ),
+      skippedFindings: totals.verification_skipped,
+      definitions: verificationOrder.map((status): [string, string] => [
+        verificationLabels[status],
+        verificationHelp[status],
+      ]),
       detectors: detectorCounts.slice(0, 8),
       files: input.files.map((file) => ({
         name: file.name,

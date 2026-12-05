@@ -86,18 +86,24 @@ export const metadataEnumLabel = (key: string, value: number): string | null => 
   return null;
 };
 
+export const verificationOrder = [
+  "verified",
+  "unknown",
+  "verification_skipped",
+  "unverified",
+] as const;
+
 export const verificationLabels = {
-  not_checked: "Not checked",
+  verification_skipped: "Verification skipped",
   unknown: "Unknown",
   unverified: "Unverified",
   verified: "Verified",
 } as const;
 
 export const verificationHelp = {
-  not_checked:
-    "Scanned without verification (--no-verification): TruffleHog did not check this secret.",
+  verification_skipped: "TruffleHog ran with --no-verification, so it did not check this secret.",
   unknown: "TruffleHog tried to verify the secret, but verification failed with an error.",
   unverified:
-    "Detected, not confirmed valid. It may be invalid or expired, or verification was off.",
+    "TruffleHog checked this secret and it did not work, or its detector cannot verify it. This does not mean it is safe: review it and remove it from the code.",
   verified: "Confirmed valid by the provider's API.",
 } as const;

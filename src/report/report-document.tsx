@@ -8,7 +8,7 @@ import {
   View,
 } from "@react-pdf/renderer";
 import type { ReactElement, ReactNode } from "react";
-import { verificationLabels } from "../lib/enums.ts";
+import { verificationLabels, verificationOrder } from "../lib/enums.ts";
 import type { BucketCounts } from "../lib/summary.ts";
 import type { VerificationStatus } from "../lib/types.ts";
 import cjk from "./fonts/report-cjk.woff2?inline";
@@ -48,13 +48,11 @@ const muted = "#5b6570";
 const rule = "#d8dde3";
 
 const printColors: Record<VerificationStatus, string> = {
-  not_checked: "#e3e7ec",
+  verification_skipped: "#4a5561",
   unknown: "#c98a00",
   unverified: "#9aa3ad",
   verified: "#b3261e",
 };
-
-const statuses = ["verified", "unknown", "unverified", "not_checked"] as const;
 
 const chrome = {
   color: muted,
@@ -211,11 +209,11 @@ const Verified = ({ row }: { row: ReportRow }) => (
 );
 
 const StackedBar = ({ totals }: { totals: ReportData["totals"] }) => {
-  const total = statuses.reduce((sum, status) => sum + totals[status], 0);
+  const total = verificationOrder.reduce((sum, status) => sum + totals[status], 0);
   return (
     <View>
       <View style={{ flexDirection: "row", height: 12 }}>
-        {statuses.map((status) =>
+        {verificationOrder.map((status) =>
           totals[status] > 0 ? (
             <View
               key={status}
@@ -226,7 +224,7 @@ const StackedBar = ({ totals }: { totals: ReportData["totals"] }) => {
         {total === 0 ? <View style={{ backgroundColor: "#eef1f4", flexGrow: 1 }} /> : null}
       </View>
       <View style={{ flexDirection: "row", flexWrap: "wrap", marginTop: 4 }}>
-        {statuses.map((status) => (
+        {verificationOrder.map((status) => (
           <View key={status} style={[styles.row, { marginRight: 12 }]}>
             <Swatch color={printColors[status]} />
             <Text>
@@ -313,11 +311,11 @@ const Notices = ({ data }: { data: ReportData }) => {
     <View style={[styles.notice, { backgroundColor: "#f3f5f7", borderLeftColor: "#9aa3ad" }]}>
       <Text>
         <Text style={styles.bold}>
-          {unchecked.length === 1 ? "1 file is" : `${unchecked.length} files are`} marked as scanned
+          {unchecked.length === 1 ? "1 file is" : `${unchecked.length} files are`} marked as run
           with --no-verification
         </Text>{" "}
-        ({unchecked.map((file) => file.name).join(", ")}). Their unverified findings show as Not
-        checked.
+        ({unchecked.map((file) => file.name).join(", ")}). Their Unverified results show as
+        Verification skipped, unless the same credential is Verified or Unknown at another location.
       </Text>
     </View>
   );
@@ -326,7 +324,9 @@ const Notices = ({ data }: { data: ReportData }) => {
 const CredentialsHeading = ({ data }: { data: ReportData }) => (
   <Text style={styles.h2}>
     {data.hasVerification
-      ? "Verified and Unknown credentials"
+      ? data.skippedFindings > 0
+        ? "Credentials that are Verified, Unknown or Verification skipped"
+        : "Verified and Unknown credentials"
       : "Credentials (no verification results)"}
   </Text>
 );
@@ -386,12 +386,13 @@ const SummaryPage = ({ data }: { data: ReportData }) => (
 );
 
 const riskColumns = (first: string): Array<Column<ReportRow>> => [
-  [first, "30%", (row) => <Label bold row={row} />],
-  ["Verified findings", "10%", (row) => <Verified row={row} />, "right"],
-  ["Unknown findings", "10%", (row) => number(row.totals.unknown), "right"],
-  ["Unverified", "10%", (row) => number(row.totals.unverified), "right"],
-  ["Findings", "10%", (row) => number(row.totals.total), "right"],
-  ["Top detectors", "18%", (row) => row.detectors.join(", ")],
+  [first, "26%", (row) => <Label bold row={row} />],
+  ["Verified findings", "9%", (row) => <Verified row={row} />, "right"],
+  ["Unknown findings", "9%", (row) => number(row.totals.unknown), "right"],
+  ["Verification skipped", "9%", (row) => number(row.totals.verification_skipped), "right"],
+  ["Unverified findings", "9%", (row) => number(row.totals.unverified), "right"],
+  ["Findings", "9%", (row) => number(row.totals.total), "right"],
+  ["Top detectors", "17%", (row) => row.detectors.join(", ")],
   ["Latest timestamp", "12%", (row) => day(row.lastSeen), "right"],
 ];
 
@@ -426,7 +427,7 @@ const RiskPage = ({ data }: { data: ReportData }) => (
       Dates are when a secret was committed or posted, not when it was found. KPIs count credentials
       (one secret wherever it appears); the bar below counts findings.
     </Text>
-    <Text style={styles.h2}>TruffleHog verification (findings)</Text>
+    <Text style={styles.h2}>Status (findings)</Text>
     <StackedBar totals={data.totals} />
     <Text style={note}>
       Unverified: {data.definitions.find(([term]) => term === "Unverified")?.[1]}
@@ -520,7 +521,11 @@ const OrgSection = ({ data, section }: { data: ReportData; section: ReportSectio
     <Text style={styles.h1}>{section.org}</Text>
     <Text style={styles.muted}>
       {number(section.totals.total)} findings · {number(section.totals.verified)} verified ·{" "}
-      {number(section.totals.unknown)} unknown · {number(section.totals.credentials)} credentials
+      {number(section.totals.unknown)} unknown ·{" "}
+      {section.totals.verification_skipped > 0
+        ? `${number(section.totals.verification_skipped)} verification skipped · `
+        : ""}
+      {number(section.totals.credentials)} credentials
     </Text>
     <Text style={styles.h2}>Repositories and locations</Text>
     <Table
@@ -562,7 +567,7 @@ const DefinitionsPage = ({ data }: { data: ReportData }) => (
         "Finding: one secret at one location (repository, file and line). Rescans of the same location count once.",
         "Credential: one secret wherever it appears, so counts of credentials can be lower than counts of findings.",
         "Credential IDs (C-0001) are valid only within this report. Another scan or set of files numbers them again.",
-        "TruffleHog's verification is shown as of the newest uploaded scan. Verified means the provider accepted the secret at scan time, not necessarily today.",
+        "Each location shows its riskiest result across the uploaded files. Verified means the provider accepted the secret at scan time, not necessarily today.",
         "Secrets are masked when a file is loaded. This report contains no secret values or parts of them.",
       ]}
     />

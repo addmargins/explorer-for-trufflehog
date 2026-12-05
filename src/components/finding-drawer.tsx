@@ -1,4 +1,5 @@
 import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
+import { verificationLabels } from "../lib/enums.ts";
 import { flattenRecord } from "../lib/normalize.ts";
 import type { FieldFilter, Finding, Json, Scope } from "../lib/types.ts";
 import { Button, DateTime, ExternalLink, VerificationBadge } from "./common.tsx";
@@ -56,9 +57,7 @@ const notInTable = "This finding is not in the current table";
 
 const secret = (value: string) => <code className="secret">{value}</code>;
 
-const badge = (finding: Finding) => (
-  <VerificationBadge status={finding.verification} wasVerified={finding.wasVerified} />
-);
+const badge = (finding: Finding) => <VerificationBadge status={finding.verification} />;
 
 const credential = (finding: Finding) => (
   <span
@@ -77,7 +76,15 @@ const sectionsOf = (finding: Finding): Array<[string, Array<RowSpec>]> => {
     [
       "TruffleHog verification",
       [
-        ["Result", badge(finding)],
+        ["Status", badge(finding)],
+        ...(finding.recordedVerification === finding.verification
+          ? []
+          : [
+              [
+                "Note",
+                `This location's files are marked as run with --no-verification, so TruffleHog did not check the secret here. The same secret (${finding.credentialId}) is ${verificationLabels[finding.verification]} at another location, so it shows as ${verificationLabels[finding.verification]} here too.`,
+              ] satisfies RowSpec,
+            ]),
         ["Verified", String(latest.verification === "verified"), "Verified"],
         ["VerificationError", latest.verificationError, "VerificationError"],
         ["VerificationFromCache", String(latest.verificationFromCache), "VerificationFromCache"],
