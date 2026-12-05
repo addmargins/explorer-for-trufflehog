@@ -46,10 +46,9 @@ import {
 } from "./lib/filters.ts";
 import { buildOccurrences, groupFindings } from "./lib/normalize.ts";
 import { compileQuery } from "./lib/query.ts";
-import { revealBidiControls } from "./lib/sanitize.ts";
 import { credentialSpread, type HierarchyLevel } from "./lib/summary.ts";
 import type { FieldFilter, Filters, Finding, ListFilterKey, Scope } from "./lib/types.ts";
-import { initialState, keyOf, reducer, unseen } from "./state.ts";
+import { initialState, keyOf, reducer, shownName, unseen } from "./state.ts";
 
 interface Toast {
   id: number;
@@ -136,12 +135,10 @@ export default function App() {
       const files = picked.filter(
         unseen(new Set([...reading.current, ...latestFiles.current.map(keyOf)])),
       );
-      const duplicates = picked.flatMap((file) =>
-        files.includes(file) ? [] : [revealBidiControls(file.name)],
-      );
+      const duplicates = picked.flatMap((file) => (files.includes(file) ? [] : [shownName(file)]));
       if (files.length === 0) {
         const loading = picked.flatMap((file) =>
-          reading.current.has(keyOf(file)) ? [revealBidiControls(file.name)] : [],
+          reading.current.has(keyOf(file)) ? [shownName(file)] : [],
         );
         const loaded = duplicates.filter((name) => !loading.includes(name));
         const message = [
@@ -157,7 +154,7 @@ export default function App() {
         return;
       }
       if (files.some((file) => file.size > 20 * 1024 * 1024)) {
-        notify(`Reading ${files.map((file) => revealBidiControls(file.name)).join(", ")}…`);
+        notify(`Reading ${files.map(shownName).join(", ")}…`);
       }
       const batch = reading.current;
       files.forEach((file) => batch.add(keyOf(file)));
