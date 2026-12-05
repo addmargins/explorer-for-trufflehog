@@ -8,6 +8,29 @@ const scriptPattern = /<script\b[^>]*>([\s\S]*?)<\/script>/g;
 const hashOf = (source: string) =>
   `'sha256-${createHash("sha256").update(source, "utf8").digest("base64")}'`;
 
+export const withContentSecurityPolicy = (html: string) => {
+  const hashes = [...html.matchAll(scriptPattern)].map(([, source]) => hashOf(source ?? ""));
+  const policy = [
+    "default-src 'none'",
+    // The PDF engine compiles WebAssembly; JavaScript eval() and new Function() stay blocked.
+    `script-src ${hashes.join(" ")} 'wasm-unsafe-eval'`,
+    // The parse worker is inlined and started from a blob: URL.
+    "worker-src blob:",
+    "style-src 'unsafe-inline'",
+    "img-src data:",
+    // data: only: the PDF engine fetches its inlined WebAssembly. It reaches no server.
+    "connect-src data:",
+    "font-src 'none'",
+    "object-src 'none'",
+    "base-uri 'none'",
+    "form-action 'none'",
+  ].join("; ");
+  return html.replace(
+    "<head>",
+    `<head>\n    <meta http-equiv="Content-Security-Policy" content="${policy}" />\n    <meta name="referrer" content="no-referrer" />`,
+  );
+};
+
 export const contentSecurityPolicy = (): Plugin => ({
   apply: "build",
   enforce: "post",
@@ -15,30 +38,7 @@ export const contentSecurityPolicy = (): Plugin => ({
   async writeBundle(options, bundle) {
     for (const fileName of Object.keys(bundle).filter((name) => name.endsWith(".html"))) {
       const path = join(options.dir ?? "dist", fileName);
-      const html = await readFile(path, "utf8");
-      const hashes = [...html.matchAll(scriptPattern)].map(([, source]) => hashOf(source ?? ""));
-      const policy = [
-        "default-src 'none'",
-        // The PDF engine compiles WebAssembly; JavaScript eval() and new Function() stay blocked.
-        `script-src ${hashes.join(" ")} 'wasm-unsafe-eval'`,
-        // The parse worker is inlined and started from a blob: URL.
-        "worker-src blob:",
-        "style-src 'unsafe-inline'",
-        "img-src data:",
-        // data: only: the PDF engine fetches its inlined WebAssembly. It reaches no server.
-        "connect-src data:",
-        "font-src 'none'",
-        "object-src 'none'",
-        "base-uri 'none'",
-        "form-action 'none'",
-      ].join("; ");
-      await writeFile(
-        path,
-        html.replace(
-          "<head>",
-          `<head>\n    <meta http-equiv="Content-Security-Policy" content="${policy}" />\n    <meta name="referrer" content="no-referrer" />`,
-        ),
-      );
+      await writeFile(path, withContentSecurityPolicy(await readFile(path, "utf8")));
     }
   },
   name: "explorer-for-trufflehog:csp",

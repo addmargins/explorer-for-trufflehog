@@ -95,7 +95,9 @@ export const unwrapSourceMetadata = (value: Json | undefined) => {
 const timeZonePattern =
   /^(\d{4}-\d{2}-\d{2})[ T](\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?)\s*(Z|[+-]\d{2}:?\d{2})?/;
 
-export const parseTimestamp = (value: Json | undefined): number | null => {
+const maxTimeValue = 8.64e15;
+
+const parseTime = (value: Json | undefined): number | null => {
   if (isJsonObject(value)) {
     const seconds = asNumber(value.seconds);
     return seconds === null ? null : seconds * 1000;
@@ -119,6 +121,11 @@ export const parseTimestamp = (value: Json | undefined): number | null => {
   }
   const parsed = Date.parse(text);
   return Number.isNaN(parsed) ? null : parsed;
+};
+
+export const parseTimestamp = (value: Json | undefined): number | null => {
+  const time = parseTime(value);
+  return time !== null && Math.abs(time) <= maxTimeValue ? time : null;
 };
 
 const splitRepoUrl = (value: string): [host: string, path: string] => {

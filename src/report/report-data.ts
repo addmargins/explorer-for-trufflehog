@@ -196,7 +196,7 @@ export const describeFilters = (
     ...(filters.hideTestFiles
       ? ["Test files hidden (judged by path; Verified findings are kept)"]
       : []),
-    ...("error" in compiled ? [] : [`Search: ${printQuery(compiled.ast, query)}`]),
+    ...("error" in compiled ? [] : [`Search: ${printQuery(compiled.ast, compiled.text)}`]),
   ];
 };
 

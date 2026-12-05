@@ -219,7 +219,9 @@ const findingTest = (ast: ParserAst, query: string): FindingTest => {
   }
 };
 
-export type CompiledQuery = { ast: ParserAst; matches: FindingTest } | { error: string };
+export type CompiledQuery =
+  | { ast: ParserAst; matches: FindingTest; text: string }
+  | { error: string };
 
 const liqeIncompleteQueryMessage = "Found no parsings.";
 
@@ -237,7 +239,7 @@ const errorText = (error: unknown): string => {
 
 const compileParsed = (query: string): CompiledQuery => {
   const ast = parse(query);
-  return { ast, matches: findingTest(ast, query) };
+  return { ast, matches: findingTest(ast, query), text: query };
 };
 
 const tryCompile = (query: string): CompiledQuery | null => {
