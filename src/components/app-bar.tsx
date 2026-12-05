@@ -134,11 +134,13 @@ export const AppBar = ({
   files,
   onFiles,
   onReport,
+  noFindings,
   onTab,
   queryInvalid,
   tab,
 }: {
   tab: Tab;
+  noFindings: boolean;
   queryInvalid: boolean;
   onTab: (tab: Tab) => void;
   files: ReadonlyArray<UploadedFile>;
@@ -175,7 +177,8 @@ export const AppBar = ({
         disabledReason={
           (!hasFiles && "Load results first") ||
           (buildingReport && "Building the report") ||
-          (queryInvalid && invalidQueryReason)
+          (queryInvalid && invalidQueryReason) ||
+          (noFindings && "No findings match the current scope and filters")
         }
         onClick={onReport}
         title="Summary of the current scope and filters, no secret values"

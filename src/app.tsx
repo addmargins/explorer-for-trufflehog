@@ -352,6 +352,7 @@ export default function App() {
           onFiles={addFiles}
           buildingReport={buildingReport}
           onReport={exportReport}
+          noFindings={filtered.length === 0}
           queryInvalid={queryInvalid}
           onTab={setTab}
           tab={tab}
