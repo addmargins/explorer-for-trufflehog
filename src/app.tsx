@@ -41,7 +41,13 @@ import {
   toCredentialCsvExport,
   toCsvExport,
 } from "./lib/export.ts";
-import { activeFilterCount, applyFilters, listKeys } from "./lib/filters.ts";
+import {
+  activeFilterCount,
+  applyFilters,
+  dateRange,
+  listKeys,
+  undatedByDateFilter,
+} from "./lib/filters.ts";
 import { buildOccurrences, groupFindings } from "./lib/normalize.ts";
 import { credentialSpread, type HierarchyLevel } from "./lib/summary.ts";
 import type { FieldFilter, Filters, Finding, ListFilterKey, Scope } from "./lib/types.ts";
@@ -285,7 +291,12 @@ export default function App() {
           files: state.files,
           filters: state.filters,
           findings: findingsForSummary,
-          now: Date.now(),
+          dateWindow: dateRange(state.filters, presetPickedAt),
+          undatedByDateFilter: undatedByDateFilter(
+            byOccurrence ? groupFindings(occurrences) : allFindings,
+            state.filters,
+            presetPickedAt,
+          ),
           scope: scopeLabel(),
           spread,
         }),

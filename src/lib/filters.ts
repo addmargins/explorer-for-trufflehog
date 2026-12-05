@@ -106,3 +106,15 @@ export const activeFilterCount = (filters: Filters): number =>
   (filters.hideTestFiles ? 1 : 0) +
   (filters.spreadOnly ? 1 : 0) +
   (filters.datePreset === "all" ? 0 : 1);
+
+/** Findings with no timestamp that the date filter leaves out, or keeps when asked to. */
+export const undatedByDateFilter = (
+  findings: ReadonlyArray<Finding>,
+  filters: Filters,
+  now: number,
+): number =>
+  dateRange(filters, now) === null
+    ? 0
+    : applyFilters(findings, { ...filters, datePreset: "all" }, now).filter(
+        (finding) => finding.lastSeen === null,
+      ).length;

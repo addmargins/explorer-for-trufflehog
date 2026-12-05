@@ -1,7 +1,7 @@
 import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import { flattenRecord } from "../lib/normalize.ts";
 import type { FieldFilter, Finding, Json, Scope } from "../lib/types.ts";
-import { Button, ExternalLink, formatDate, VerificationBadge } from "./common.tsx";
+import { Button, DateTime, ExternalLink, VerificationBadge } from "./common.tsx";
 
 type AddFilter = (filter: FieldFilter) => void;
 
@@ -93,8 +93,8 @@ const sectionsOf = (finding: Finding): Array<[string, Array<RowSpec>]> => {
         ["Line", finding.line ?? ""],
         ["Commits", finding.commits.join(", ")],
         ["Users", finding.users.join(", ")],
-        ["Earliest timestamp", formatDate(finding.firstSeen)],
-        ["Latest timestamp", formatDate(finding.lastSeen)],
+        ["Earliest timestamp", <DateTime key="earliest" time={finding.firstSeen} />],
+        ["Latest timestamp", <DateTime key="latest" time={finding.lastSeen} />],
       ],
     ],
     [
@@ -381,9 +381,11 @@ export const FindingDrawer = ({
           <table className="mini-table">
             <thead>
               <tr>
-                {["Uploaded file", "Line in file", "Commit", "Time", "Verification"].map((name) => (
-                  <th key={name}>{name}</th>
-                ))}
+                {["Uploaded file", "Line in file", "Commit", "Timestamp", "Verification"].map(
+                  (name) => (
+                    <th key={name}>{name}</th>
+                  ),
+                )}
               </tr>
             </thead>
             <tbody>
@@ -392,7 +394,9 @@ export const FindingDrawer = ({
                   <td>{item.fileName}</td>
                   <td className="num">{item.fileLine}</td>
                   <td className="mono">{item.commit.slice(0, 12) || "—"}</td>
-                  <td>{formatDate(item.timestamp)}</td>
+                  <td>
+                    <DateTime time={item.timestamp} />
+                  </td>
                   <td>
                     <VerificationBadge status={item.verification} />
                   </td>

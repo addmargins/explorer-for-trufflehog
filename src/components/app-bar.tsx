@@ -1,7 +1,7 @@
 import { lacksVerification } from "../lib/normalize.ts";
 import { type ReactNode, useRef } from "react";
 import type { UploadedFile } from "../lib/types.ts";
-import { Button, keepFocus, plural } from "./common.tsx";
+import { Button, formatDate, keepFocus, plural } from "./common.tsx";
 import { Popover } from "./dropdown.tsx";
 import { Logo } from "./logo.tsx";
 
@@ -65,7 +65,7 @@ export const FilesMenu = ({
                 <strong>{file.name}</strong>
                 <small>
                   {plural(file.records.length, "result")} · {plural(file.skipped, "other line")} ·{" "}
-                  {new Date(file.uploadedAt).toLocaleString()}
+                  {formatDate(Date.parse(file.uploadedAt))}
                 </small>
                 {file.errors.length > 0 ? (
                   <details>

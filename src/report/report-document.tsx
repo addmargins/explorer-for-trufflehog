@@ -20,6 +20,7 @@ import {
   type ReportData,
   type ReportRow,
   type ReportSection,
+  reportDay,
 } from "./report-data.ts";
 
 // SIL OFL 1.1 subsets from scripts/build-pdf-fonts.py. Data URLs, because the CSP blocks every
@@ -117,27 +118,18 @@ const verifiedStyle = { color: printColors.verified, fontWeight: 700 };
 
 const number = (value: number) => value.toLocaleString("en-US");
 
-const dateParts = { day: "2-digit", month: "short", year: "numeric" } as const;
-
-const day = (time: number | null) =>
-  time === null ? "—" : new Date(time).toLocaleDateString("en-US", dateParts);
-
-const stamp = (time: number) =>
-  new Date(time).toLocaleString("en-US", {
-    ...dateParts,
-    hour: "2-digit",
-    minute: "2-digit",
-    timeZoneName: "short",
-  });
+const day = (time: number | null) => (time === null ? "—" : reportDay(time));
 
 const ReportPage = ({ data, children }: { data: ReportData; children: ReactNode }) => (
   <Page size="A4" style={styles.page}>
     <View fixed style={styles.header}>
       <Text>Explorer for TruffleHog · TruffleHog results report</Text>
-      <Text>Scope: {data.scope}</Text>
+      <Text>
+        Scope: {data.scope} · {data.timeZone}
+      </Text>
     </View>
     <View fixed style={styles.footer}>
-      <Text>Contains no secret values · generated {stamp(data.generatedAt)}</Text>
+      <Text>Contains no secret values</Text>
       <Text render={({ pageNumber, totalPages }) => `Page ${pageNumber} of ${totalPages}`} />
     </View>
     {children}
@@ -317,34 +309,17 @@ const MetaItem = ({ label, children }: { label: string; children: ReactNode }) =
 
 const Notices = ({ data }: { data: ReportData }) => {
   const unchecked = data.files.filter((file) => file.notChecked);
-  return (
-    <>
-      {data.filtered ? (
-        <View
-          style={[
-            styles.notice,
-            { backgroundColor: "#fdf0ef", borderLeftColor: printColors.verified },
-          ]}
-        >
-          <Text style={styles.bold}>Filtered view: these totals are not the full scan.</Text>
-          {data.filters.map((filter) => (
-            <Text key={filter}>• {filter}</Text>
-          ))}
-        </View>
-      ) : null}
-      {unchecked.length > 0 ? (
-        <View style={[styles.notice, { backgroundColor: "#f3f5f7", borderLeftColor: "#9aa3ad" }]}>
-          <Text>
-            <Text style={styles.bold}>
-              {unchecked.length === 1 ? "1 file is" : `${unchecked.length} files are`} marked as
-              scanned with --no-verification
-            </Text>{" "}
-            ({unchecked.map((file) => file.name).join(", ")}). Their unverified findings show as Not
-            checked.
-          </Text>
-        </View>
-      ) : null}
-    </>
+  return unchecked.length === 0 ? null : (
+    <View style={[styles.notice, { backgroundColor: "#f3f5f7", borderLeftColor: "#9aa3ad" }]}>
+      <Text>
+        <Text style={styles.bold}>
+          {unchecked.length === 1 ? "1 file is" : `${unchecked.length} files are`} marked as scanned
+          with --no-verification
+        </Text>{" "}
+        ({unchecked.map((file) => file.name).join(", ")}). Their unverified findings show as Not
+        checked.
+      </Text>
+    </View>
   );
 };
 
@@ -377,9 +352,16 @@ const orgSummaryColumns: Array<Column<ReportRow>> = [
 const SummaryPage = ({ data }: { data: ReportData }) => (
   <ReportPage data={data}>
     <Text style={styles.h1}>TruffleHog results: summary</Text>
-    <Text style={[styles.muted, { fontSize: 11 }]}>
-      {data.scope} · {stamp(data.generatedAt)}
-    </Text>
+    <View style={{ fontSize: 10.5, marginTop: 4 }}>
+      <Text>
+        <Text style={styles.bold}>Period: </Text>
+        {data.period}
+      </Text>
+      <Text>
+        <Text style={styles.bold}>Covers: </Text>
+        {data.covers.join(" ")}
+      </Text>
+    </View>
     <Notices data={data} />
     <Kpis data={data} />
     <Text style={styles.h2}>Summary</Text>
@@ -420,12 +402,15 @@ const RiskPage = ({ data }: { data: ReportData }) => (
   <ReportPage data={data}>
     <Text style={styles.h1}>Appendix A: Scan and findings</Text>
     <View style={{ flexDirection: "row", flexWrap: "wrap", marginTop: 10 }}>
-      <MetaItem label="Commit / event time of findings">
+      <MetaItem label="Timestamps of findings">
         {data.span[0] === null
-          ? "No dated findings"
+          ? "No findings with a timestamp"
           : `${day(data.span[0])} – ${day(data.span[1])}`}
-        {data.undated > 0 ? ` · ${number(data.undated)} undated` : ""}
+        {data.undated > 0 ? ` · ${number(data.undated)} with no timestamp` : ""}
       </MetaItem>
+      {data.filtered ? (
+        <MetaItem label="Filters used for this report">{data.filters.join("; ")}</MetaItem>
+      ) : null}
       <MetaItem label="Scan files">
         {data.files.length === 0
           ? "—"

@@ -1,7 +1,8 @@
 import type { ParserAst, TagToken } from "liqe";
 import { verificationHelp, verificationLabels } from "../lib/enums.ts";
 import { bounds } from "../lib/collections.ts";
-import { activeFilterCount } from "../lib/filters.ts";
+import { dayParts, formatRange } from "../lib/dates.ts";
+import { activeFilterCount, dateRange } from "../lib/filters.ts";
 import { verificationRank } from "../lib/normalize.ts";
 import { compileQuery, expressionText, fieldAliases } from "../lib/query.ts";
 import {
@@ -78,6 +79,42 @@ const presetText: Record<DatePreset, string> = {
   custom: "custom range",
 };
 
+export const reportDay = (time: number) => new Date(time).toLocaleDateString("en-US", dayParts);
+
+const windowText = ([from, to]: readonly [number, number]) => {
+  if (Number.isFinite(from) && Number.isFinite(to)) {
+    return formatRange("en-US", dayParts, from, to);
+  }
+  if (Number.isFinite(from)) {
+    return `From ${reportDay(from)}`;
+  }
+  return Number.isFinite(to) ? `Up to ${reportDay(to)}` : "Any time";
+};
+
+const utcOffset = (time: number) => {
+  const minutes = -new Date(time).getTimezoneOffset();
+  const size = Math.abs(minutes);
+  const rest = size % 60;
+  return minutes === 0
+    ? "UTC"
+    : `UTC${minutes > 0 ? "+" : "-"}${Math.trunc(size / 60)}${rest === 0 ? "" : `:${String(rest).padStart(2, "0")}`}`;
+};
+
+/** "Seoul time UTC+9": the exporting browser's zone, which every date in the report uses. */
+export const timeZoneLabel = (time = Date.now()) => {
+  const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  const city = zone.includes("/") && !zone.startsWith("Etc/") ? zone.split("/").at(-1) : undefined;
+  if (city === undefined) {
+    return utcOffset(time);
+  }
+  const name = `${city.replaceAll("_", " ")} time`;
+  const year = new Date(time).getFullYear();
+  // A zone with daylight saving time has two offsets, so the city alone is the exact label.
+  return utcOffset(new Date(year, 0, 1).getTime()) !== utcOffset(new Date(year, 6, 1).getTime())
+    ? name
+    : `${name} ${utcOffset(time)}`;
+};
+
 const listText = (label: string, values: ReadonlyArray<string>, name = (value: string) => value) =>
   values.length === 0 ? [] : [`${label}: ${values.map(name).join(", ")}`];
 
@@ -124,21 +161,26 @@ const printQuery = (ast: ParserAst, query: string): string => {
   }
 };
 
+const dateFilterLabel = "Timestamp";
+
 export const describeFilters = (
   filters: Filters,
   files: ReadonlyArray<UploadedFile>,
+  window: readonly [number, number] | null = dateRange(filters, Date.now()),
 ): Array<string> => {
   const dates =
-    filters.datePreset === "custom"
-      ? `${filters.dateFrom || "…"} to ${filters.dateTo || "…"}`
-      : presetText[filters.datePreset];
+    window === null
+      ? ""
+      : filters.datePreset === "custom"
+        ? windowText(window)
+        : `${presetText[filters.datePreset]} (${windowText(window)})`;
   const query = filters.query.trim();
   const compiled = query === "" ? { error: "" } : compileQuery(query);
   return [
     ...(filters.datePreset === "all"
       ? []
       : [
-          `Commit / event time: ${dates}${filters.includeUndated ? " (undated findings kept)" : ""}`,
+          `${dateFilterLabel}: ${dates}${filters.includeUndated ? " (findings with no timestamp kept)" : ""}`,
         ]),
     ...listText("TruffleHog verification", filters.verification, (value) =>
       value in verificationLabels ? verificationLabels[value as VerificationStatus] : value,
@@ -238,8 +280,46 @@ export interface ReportInput {
   filters: Filters;
   scope: string;
   spread: RepositorySpread;
-  now: number;
+  /** The timestamp window the date filter applied, or null without one. */
+  dateWindow: readonly [number, number] | null;
+  /** Findings with no timestamp that the date filter leaves out, or keeps when asked to. */
+  undatedByDateFilter: number;
 }
+
+const periodOf = (
+  window: readonly [number, number] | null,
+  [first, last]: [number | null, number | null],
+) => {
+  if (window !== null) {
+    return windowText(window);
+  }
+  return first === null || last === null
+    ? "no findings with a timestamp"
+    : windowText([first, last]);
+};
+
+const coversOf = (input: ReportInput): Array<string> => {
+  const others = describeFilters(input.filters, input.files, input.dateWindow)
+    .filter((line) => !line.startsWith(dateFilterLabel))
+    .map((line) => line.replace(/^TruffleHog verification: (.*)$/, "$1 secrets only"));
+  const dated = input.dateWindow !== null;
+  const lines = [
+    others.length > 0
+      ? `${others.join("; ")}.`
+      : dated
+        ? "All findings with a timestamp in this period."
+        : "Everything in the uploaded scan files.",
+  ];
+  const undated = input.undatedByDateFilter;
+  if (dated && undated > 0) {
+    lines.push(
+      input.filters.includeUndated
+        ? `Also ${plural(undated, "finding")} with no timestamp.`
+        : `${plural(undated, "finding")} with no timestamp ${undated === 1 ? "is" : "are"} not included.`,
+    );
+  }
+  return lines;
+};
 
 export const buildReportData = (input: ReportInput, drawable: DrawableCodePoints) => {
   const { findings } = input;
@@ -260,6 +340,8 @@ export const buildReportData = (input: ReportInput, drawable: DrawableCodePoints
   const [repositories, moreRepositories] = top(rowsOf(findings, "repository"), 12);
   const [topRisks, moreRisks] = top(urgentOf(credentials, hasVerification), 5);
   const takeaways: Array<string> = [];
+  const span = bounds(findings.flatMap((finding) => [finding.firstSeen, finding.lastSeen]));
+  const timeZone = timeZoneLabel();
   if (hasVerification) {
     const hotspots = orgGroups
       .map(({ findings: group, label }): [string, number] => [
@@ -278,9 +360,8 @@ export const buildReportData = (input: ReportInput, drawable: DrawableCodePoints
       findings.filter((finding) => finding.verification === "verified").map((f) => f.firstSeen),
     );
     if (oldestVerified !== null) {
-      const days = Math.max(0, Math.floor((input.now - oldestVerified) / 86_400_000));
       takeaways.push(
-        `The earliest timestamp of a Verified credential is ${new Date(oldestVerified).toISOString().slice(0, 10)}, ${plural(days, "day")} ago.`,
+        `The earliest timestamp of a Verified credential is ${reportDay(oldestVerified)}.`,
       );
     }
     if (counts.unknown.credentials > 0) {
@@ -321,8 +402,8 @@ export const buildReportData = (input: ReportInput, drawable: DrawableCodePoints
         uploadedAt: file.uploadedAt,
       })),
       filtered: activeFilterCount(input.filters) > 0,
-      filters: describeFilters(input.filters, input.files),
-      generatedAt: input.now,
+      covers: coversOf(input),
+      filters: describeFilters(input.filters, input.files, input.dateWindow),
       moreOrgs,
       moreRepositories,
       moreRisks,
@@ -334,9 +415,11 @@ export const buildReportData = (input: ReportInput, drawable: DrawableCodePoints
         .slice(0, 10)
         .map((group) => sectionOf(group.findings, group.label, hasVerification, input.spread)),
       sources: countValues(findings, (finding) => finding.sources).slice(0, 6),
-      span: bounds(findings.flatMap((finding) => [finding.firstSeen, finding.lastSeen])),
+      period: `${periodOf(input.dateWindow, span)} (timestamps in ${timeZone})`,
+      span,
       spread: spread.slice(0, 12),
       takeaways,
+      timeZone,
       topRisks,
       totals,
       undated: findings.filter((finding) => finding.lastSeen === null).length,

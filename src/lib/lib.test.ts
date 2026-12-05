@@ -9,7 +9,7 @@ import {
 import { initialState, reducer } from "../state.ts";
 import { bounds } from "./collections.ts";
 import { csvCell, rotationGuide, toCredentialCsvExport, toCsvExport } from "./export.ts";
-import { applyFilters } from "./filters.ts";
+import { applyFilters, undatedByDateFilter } from "./filters.ts";
 import { sha256 } from "./hash.ts";
 import {
   buildOccurrences,
@@ -980,5 +980,34 @@ describe("upload report", () => {
       "again.json is already loaded; nothing was added.",
     );
     expect(classifyUpload(upload(line(gitResult), "log.json")).status).toBe("loaded");
+  });
+});
+
+describe("undatedByDateFilter", () => {
+  const findings = findingsOf(upload(createSampleFile(120, 3, Date.parse("2026-01-01"))));
+  const undated = findings.filter((finding) => finding.lastSeen === null);
+  const window: Filters = {
+    ...emptyFilters,
+    dateFrom: "2000-01-01",
+    datePreset: "custom",
+    dateTo: "2000-01-02",
+  };
+
+  it("counts findings with no time that a date filter leaves out or keeps", () => {
+    expect(undated.length).toBeGreaterThan(0);
+    expect(undatedByDateFilter(findings, emptyFilters, 0)).toBe(0);
+    expect(undatedByDateFilter(findings, window, 0)).toBe(undated.length);
+    const kept = { ...window, includeUndated: true };
+    expect(undatedByDateFilter(findings, kept, 0)).toBe(undated.length);
+    expect(applyFilters(findings, kept, 0).filter((f) => f.lastSeen === null)).toHaveLength(
+      undated.length,
+    );
+  });
+
+  it("applies the other filters to that count", () => {
+    const verified = { ...window, verification: ["verified" as const] };
+    expect(undatedByDateFilter(findings, verified, 0)).toBe(
+      undated.filter((finding) => finding.verification === "verified").length,
+    );
   });
 });

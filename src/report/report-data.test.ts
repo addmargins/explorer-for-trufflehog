@@ -25,14 +25,20 @@ const sampleUpload = (notChecked = false): UploadedFile => {
 
 const everything = { has: () => true };
 
-const reportOf = (file: UploadedFile, filters = emptyFilters) => {
+const reportOf = (
+  file: UploadedFile,
+  filters = emptyFilters,
+  dateWindow: readonly [number, number] | null = null,
+  undatedByDateFilter = 0,
+) => {
   const findings = groupFindings(buildOccurrences([file]));
   return buildReportData(
     {
       files: [file],
       filters,
       findings,
-      now: Date.parse("2026-02-01T00:00:00.000Z"),
+      dateWindow,
+      undatedByDateFilter,
       scope: "All organizations",
       spread: credentialSpread(findings),
     },
@@ -81,7 +87,8 @@ describe("PDF report data", () => {
         files: [],
         filters: emptyFilters,
         findings: inRepository,
-        now: 0,
+        dateWindow: null,
+        undatedByDateFilter: 0,
         scope: "One repository",
         spread,
       },
@@ -166,6 +173,46 @@ describe("PDF report data", () => {
     expect(search(String.raw`commit:"\"\"\"AKIA12••"`)).toEqual(["Search: (hidden term)"]);
     expect(search(String.raw`file:"a\"b"`)).toEqual([String.raw`Search: file:"a\"b"`]);
     expect(search("file:/AKIA.*/")).toEqual(["Search: (hidden term)"]);
+  });
+});
+
+const local = (date: string) => new Date(`${date}T00:00`).getTime();
+
+describe("PDF period and coverage", () => {
+  it("covers everything and spans the findings' dates without filters", () => {
+    const report = reportOf(sampleUpload());
+    expect(report.covers).toEqual(["Everything in the uploaded scan files."]);
+    expect(report.period).toMatch(/ – .+, \d{4} \(timestamps in .*UTC/);
+    expect(report.timeZone).toMatch(/UTC/);
+    expect(report.takeaways.join(" ")).not.toMatch(/days? ago/);
+  });
+
+  it("states the chosen window and what was left out", () => {
+    const filters = {
+      ...emptyFilters,
+      dateFrom: "2026-01-01",
+      datePreset: "custom" as const,
+      dateTo: "2026-11-30",
+      verification: ["verified" as const],
+    };
+    const window = [local("2026-01-01"), local("2026-11-30") + 86_399_999] as const;
+    const report = reportOf(sampleUpload(), filters, window, 3);
+    expect(report.period).toMatch(/^Jan 1 – Nov 30, 2026 \(timestamps in /);
+    expect(report.covers).toEqual([
+      "Verified secrets only.",
+      "3 findings with no timestamp are not included.",
+    ]);
+    expect(report.filters[0]).toBe("Timestamp: Jan 1 – Nov 30, 2026");
+    const kept = reportOf(
+      sampleUpload(),
+      { ...filters, includeUndated: true, verification: [] },
+      window,
+      1,
+    );
+    expect(kept.covers).toEqual([
+      "All findings with a timestamp in this period.",
+      "Also 1 finding with no timestamp.",
+    ]);
   });
 });
 

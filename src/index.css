@@ -408,7 +408,7 @@ small,
   background: var(--panel);
   border-color: var(--border);
   padding: 4px 12px;
-  max-width: 260px;
+  max-width: 340px;
 }
 
 .timepicker .popover-button {

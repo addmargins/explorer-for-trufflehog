@@ -147,4 +147,4 @@ export const downloadBlob = (name: string, blob: Blob) => {
 };
 
 export const timestampForFile = (date = new Date()) =>
-  date.toISOString().replaceAll(/[:.]/g, "-").slice(0, 19);
+  `${date.toISOString().replaceAll(/[:.]/g, "-").slice(0, 19)}Z`;

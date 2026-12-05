@@ -1,7 +1,7 @@
 import { type RefObject, useState } from "react";
 import { compileQuery } from "../lib/query.ts";
 import type { DatePreset, Filters } from "../lib/types.ts";
-import { Button } from "./common.tsx";
+import { Button, formatDay, formatDayRange } from "./common.tsx";
 import { Popover } from "./dropdown.tsx";
 
 const presets: Array<[DatePreset, string]> = [
@@ -13,11 +13,19 @@ const presets: Array<[DatePreset, string]> = [
   ["365d", "Last year"],
 ];
 
+const day = (value: string) => new Date(`${value}T00:00`).getTime();
+
 const presetLabel = (filters: Filters) => {
   if (filters.datePreset !== "custom") {
     return presets.find(([value]) => value === filters.datePreset)?.[1] ?? "All time";
   }
-  return `${filters.dateFrom || "…"} → ${filters.dateTo || "…"}`;
+  if (filters.dateFrom && filters.dateTo) {
+    return formatDayRange(day(filters.dateFrom), day(filters.dateTo));
+  }
+  if (filters.dateFrom) {
+    return `From ${formatDay(day(filters.dateFrom))}`;
+  }
+  return `Until ${formatDay(day(filters.dateTo))}`;
 };
 
 const DateRange = ({
@@ -68,61 +76,69 @@ const TimePicker = ({
 }: {
   filters: Filters;
   onChange: (filters: Partial<Filters>) => void;
-}) => (
-  <Popover
-    align="right"
-    button={
-      <>
-        <span className="facet-label">Commit / event time</span>
-        <span className={`facet-value ${filters.datePreset === "all" ? "" : "active"}`}>
-          {presetLabel(filters)}
-        </span>
-        <span aria-hidden="true" className="caret">
-          <span aria-hidden="true">▾</span>
-        </span>
-      </>
-    }
-    className="timepicker"
-  >
-    {(close) => (
-      <div className="timepicker-panel">
-        <p className="hint">Time of the commit, message or object, not of the scan.</p>
-        <div className="preset-grid">
-          {presets.map(([value, label]) => (
-            <button
-              aria-pressed={filters.datePreset === value}
-              className={filters.datePreset === value ? "current" : ""}
-              key={value}
-              onClick={() => {
-                onChange({ datePreset: value });
-                close();
-              }}
-              type="button"
-            >
-              {label}
-            </button>
-          ))}
-        </div>
-        <DateRange close={close} filters={filters} onChange={onChange} />
-        <label className="check">
-          <input
-            aria-describedby="undated-hint"
-            checked={filters.includeUndated}
-            disabled={filters.datePreset === "all"}
-            onChange={(event) => onChange({ includeUndated: event.target.checked })}
-            type="checkbox"
-          />
-          Keep findings that have no date
-        </label>
-        {filters.datePreset === "all" ? (
-          <p className="hint" id="undated-hint">
-            Applies when a date range is set.
+}) => {
+  const label = presetLabel(filters);
+  return (
+    <Popover
+      align="right"
+      button={
+        <>
+          <span className="facet-label">Timestamp</span>
+          <span
+            className={`facet-value ${filters.datePreset === "all" ? "" : "active"}`}
+            title={label}
+          >
+            {label}
+          </span>
+          <span aria-hidden="true" className="caret">
+            <span aria-hidden="true">▾</span>
+          </span>
+        </>
+      }
+      className="timepicker"
+    >
+      {(close) => (
+        <div className="timepicker-panel">
+          <p className="hint">
+            When the commit, message or file holding the secret was made, not when it was scanned.
           </p>
-        ) : null}
-      </div>
-    )}
-  </Popover>
-);
+          <div className="preset-grid">
+            {presets.map(([value, label]) => (
+              <button
+                aria-pressed={filters.datePreset === value}
+                className={filters.datePreset === value ? "current" : ""}
+                key={value}
+                onClick={() => {
+                  onChange({ datePreset: value });
+                  close();
+                }}
+                type="button"
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+          <DateRange close={close} filters={filters} onChange={onChange} />
+          <label className="check">
+            <input
+              aria-describedby="undated-hint"
+              checked={filters.includeUndated}
+              disabled={filters.datePreset === "all"}
+              onChange={(event) => onChange({ includeUndated: event.target.checked })}
+              type="checkbox"
+            />
+            Keep findings that have no timestamp
+          </label>
+          {filters.datePreset === "all" ? (
+            <p className="hint" id="undated-hint">
+              Applies when a time range is set.
+            </p>
+          ) : null}
+        </div>
+      )}
+    </Popover>
+  );
+};
 
 const examples = [
   "aws",
@@ -196,7 +212,8 @@ export const SearchBar = ({
               <p>
                 Not supported: <code>field:(a OR b)</code>, write <code>(field:a OR field:b)</code>;{" "}
                 <code>[10 TO *]</code>, write <code>&gt;=10</code>; <code>&amp;&amp; || ! +</code>,
-                write <code>AND OR NOT</code> and <code>-</code>. Use the time picker for dates.
+                write <code>AND OR NOT</code> and <code>-</code>. Use the Timestamp filter for
+                dates.
               </p>
               <ul>
                 {examples.map((example) => (
