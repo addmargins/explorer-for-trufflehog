@@ -93,18 +93,38 @@ export default function App() {
   const [uploadReport, setUploadReport] = useState<Report | null>(null);
   const searchRef = useRef<HTMLInputElement>(null);
 
+  const toastTimers = useRef(new Map<number, ReturnType<typeof setTimeout>>());
+  const holdToast = useCallback((id: number) => {
+    clearTimeout(toastTimers.current.get(id));
+    toastTimers.current.delete(id);
+  }, []);
   const dismissToast = useCallback(
-    (id: number) => setToasts((current) => current.filter((toast) => toast.id !== id)),
-    [],
+    (id: number) => {
+      holdToast(id);
+      setToasts((current) => current.filter((toast) => toast.id !== id));
+    },
+    [holdToast],
+  );
+  const releaseToast = useCallback(
+    (toast: Toast) => {
+      holdToast(toast.id);
+      const minimum = toast.tone === "error" ? 9000 : 6000;
+      const readingTime = 60 * toast.message.length;
+      toastTimers.current.set(
+        toast.id,
+        setTimeout(() => dismissToast(toast.id), Math.max(minimum, readingTime)),
+      );
+    },
+    [dismissToast, holdToast],
   );
   const notify: Notify = useCallback(
     (message, tone = "info") => {
-      const id = Date.now() + Math.random();
-      setToasts((current) => [...current.slice(-3), { id, message, tone }]);
-      setTimeout(() => dismissToast(id), tone === "error" ? 9000 : 5000);
-      return id;
+      const toast = { id: Date.now() + Math.random(), message, tone };
+      setToasts((current) => [...current.slice(-3), toast]);
+      releaseToast(toast);
+      return toast.id;
     },
-    [dismissToast],
+    [releaseToast],
   );
   const [buildingReport, setBuildingReport] = useState(false);
   const buildingReportRef = useRef(false);
@@ -166,7 +186,8 @@ export default function App() {
           }
           const real = uploaded.filter((file) => file.records.length > 0);
           const sampleRemoved = real.length > 0 && latestFiles.current.some((file) => file.sample);
-          const report = buildUploadReport(uploaded, duplicates, sampleRemoved);
+          const existing = latestFiles.current.filter((file) => !sampleRemoved || !file.sample);
+          const report = buildUploadReport(uploaded, duplicates, sampleRemoved, existing);
           const { scope } = latestFilters.current;
           const filtersActive = activeFilterCount(latestFilters.current) > 0 || scope.org !== null;
           if (needsAttention(report) || filtersActive) {
@@ -459,6 +480,10 @@ export default function App() {
           <div
             className={`toast ${toast.tone}`}
             key={toast.id}
+            onBlur={() => releaseToast(toast)}
+            onFocus={() => holdToast(toast.id)}
+            onMouseEnter={() => holdToast(toast.id)}
+            onMouseLeave={() => releaseToast(toast)}
             role={toast.tone === "error" ? "alert" : undefined}
           >
             <span>{toast.message}</span>
