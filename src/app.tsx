@@ -93,15 +93,18 @@ export default function App() {
   const [uploadReport, setUploadReport] = useState<Report | null>(null);
   const searchRef = useRef<HTMLInputElement>(null);
 
-  const dismissToast = useCallback(
-    (id: number) => setToasts((current) => current.filter((toast) => toast.id !== id)),
-    [],
-  );
   const toastTimers = useRef(new Map<number, ReturnType<typeof setTimeout>>());
   const holdToast = useCallback((id: number) => {
     clearTimeout(toastTimers.current.get(id));
     toastTimers.current.delete(id);
   }, []);
+  const dismissToast = useCallback(
+    (id: number) => {
+      holdToast(id);
+      setToasts((current) => current.filter((toast) => toast.id !== id));
+    },
+    [holdToast],
+  );
   const releaseToast = useCallback(
     (toast: Toast) => {
       holdToast(toast.id);
