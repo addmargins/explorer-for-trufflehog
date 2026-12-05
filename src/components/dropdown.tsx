@@ -193,7 +193,7 @@ export const MultiSelect = ({
           <ul className="multiselect-list">
             {visible.slice(0, maxShown).map((option) => (
               <li key={option.value}>
-                <label title="Alt-click to select only this value">
+                <label className="row" title="Alt-click to select only this value">
                   <input
                     checked={selected.includes(option.value)}
                     onChange={(event) =>

@@ -8,8 +8,7 @@ import { useEffect, useMemo, useState } from "react";
 import { verificationRank } from "../lib/normalize.ts";
 import type { Finding } from "../lib/types.ts";
 import { Button, DateTime, formatNumber, plural, VerificationBadge } from "./common.tsx";
-import { DataTable, Pagination } from "./data-table.tsx";
-import { features, type Features } from "./table-features.ts";
+import { DataTable, features, type Features, Pagination } from "./data-table.tsx";
 
 export type Spread = Map<string, { findings: number; repositories: Set<string> }>;
 
@@ -79,7 +78,7 @@ const buildColumns = (spread: Spread) =>
       (finding) => `${finding.file}${finding.line === null ? "" : `:${finding.line}`}`,
       {
         cell: (info) => (
-          <span className="cell-file">
+          <span className="cell-file row">
             <CellPath value={info.getValue()} />
             {info.row.original.testFile && (
               <span
@@ -178,7 +177,7 @@ export const FindingsTable = ({
 
   return (
     <div className="findings-table">
-      <div className="table-toolbar">
+      <div className="table-toolbar row">
         <span className="muted" role="status">
           {plural(findings.length, "row")}
         </span>
@@ -195,7 +194,7 @@ export const FindingsTable = ({
         </Button>
       </div>
       {selected.length > 0 ? (
-        <div className="bulkbar">
+        <div className="bulkbar row">
           <strong>{formatNumber(selected.length)} selected</strong>
           <span className="muted">for export</span>
           <button

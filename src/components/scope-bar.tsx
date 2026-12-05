@@ -59,13 +59,13 @@ const ChoiceList = ({
           <li key={choice.key}>
             <button
               aria-current={choice.key === current ? "true" : undefined}
-              className={`choice ${choice.key === current ? "current" : ""}`}
+              className={`choice row ${choice.key === current ? "current" : ""}`}
               onClick={() => onPick(choice.key)}
               type="button"
             >
               <span className="option-label">
                 {choice.label || `(no ${noun})`}
-                {choice.detail ? <small> {choice.detail}</small> : null}
+                {choice.detail ? <small className="muted"> {choice.detail}</small> : null}
               </span>
               <span className="option-count">{choice.count.toLocaleString()}</span>
             </button>
@@ -106,7 +106,7 @@ export const ScopeBar = ({
   const orgLabel = orgs.find((org) => org.key === scope.org)?.label ?? scope.org;
 
   return (
-    <nav aria-label="Scope" className="scopebar">
+    <nav aria-label="Scope" className="scopebar row">
       <button
         aria-current={scope.org === null ? "page" : undefined}
         className={`crumb ${scope.org === null ? "current" : ""}`}
@@ -115,7 +115,7 @@ export const ScopeBar = ({
       >
         All organizations
       </button>
-      <span aria-hidden="true" className="crumb-sep">
+      <span aria-hidden="true" className="muted">
         ›
       </span>
       <Popover
@@ -141,7 +141,7 @@ export const ScopeBar = ({
           />
         )}
       </Popover>
-      <span aria-hidden="true" className="crumb-sep">
+      <span aria-hidden="true" className="muted">
         ›
       </span>
       <Popover

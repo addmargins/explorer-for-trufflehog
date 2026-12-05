@@ -19,7 +19,7 @@ const pickProps = (
   const picked = selected.includes(key);
   const dimmed = !picked && selected.length > 0;
   const blocked = !picked && count === 0;
-  const classes = [picked && "current", dimmed && "dim", count === 0 && "zero"];
+  const classes = ["row", picked && "current", dimmed && "dim", count === 0 && "zero"];
   let title = "Click to add to the filter";
   if (picked) {
     title = "Click to remove this filter";
@@ -85,7 +85,7 @@ export const Donut = ({
           {picking ? "selected" : "findings"}
         </text>
       </svg>
-      <ul className="legend">
+      <ul className="picks">
         {slices.map((slice) => (
           <li key={slice.key}>
             <button {...pickProps(selected, slice.key, slice.value, onPick)} type="button">
@@ -94,7 +94,7 @@ export const Donut = ({
               </span>
               <span className="swatch" style={{ background: slice.color }} />
               <span className="legend-label">{slice.label}</span>
-              <span className="legend-value">{formatNumber(slice.value)}</span>
+              <span className="pick-value">{formatNumber(slice.value)}</span>
             </button>
           </li>
         ))}
@@ -119,7 +119,7 @@ export const BarList = ({
     return <p className="empty">{empty}</p>;
   }
   return (
-    <ul className="barlist">
+    <ul className="picks">
       {items.map(([value, count]) => (
         <li key={value}>
           <button {...pickProps(selected, value, count, onPick)} type="button">
@@ -132,7 +132,7 @@ export const BarList = ({
             <span className="bar-track">
               <span className="bar-fill" style={{ width: `${(count / max) * 100}%` }} />
             </span>
-            <span className="bar-value">{formatNumber(count)}</span>
+            <span className="pick-value">{formatNumber(count)}</span>
           </button>
         </li>
       ))}

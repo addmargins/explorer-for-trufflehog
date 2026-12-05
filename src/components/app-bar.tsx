@@ -57,13 +57,13 @@ export const FilesMenu = ({
     }
   >
     {(close) => (
-      <div className="menu files-menu" onClick={keepFocus}>
+      <div className="menu files-menu col" onClick={keepFocus}>
         <ul>
           {files.map((file) => (
             <li key={file.id}>
-              <div>
+              <div className="col">
                 <strong>{file.name}</strong>
-                <small>
+                <small className="muted">
                   {plural(file.records.length, "result")} · {plural(file.skipped, "other line")} ·{" "}
                   {formatDate(Date.parse(file.uploadedAt))}
                 </small>
@@ -88,7 +88,9 @@ export const FilesMenu = ({
                   />
                   <span>
                     TruffleHog ran with <code>--no-verification</code>
-                    <small>This file&apos;s Unverified results show as Verification skipped.</small>
+                    <small className="muted">
+                      This file&apos;s Unverified results show as Verification skipped.
+                    </small>
                   </span>
                 </label>
               </div>
@@ -138,8 +140,8 @@ export const AppBar = ({
 }) => {
   const hasFiles = files.length > 0;
   return (
-    <header className="appbar">
-      <h1 className="brand">
+    <header className="appbar row">
+      <h1 className="brand row">
         <Logo />
         <strong>Explorer for TruffleHog</strong>
       </h1>

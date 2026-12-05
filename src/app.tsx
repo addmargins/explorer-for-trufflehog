@@ -32,14 +32,11 @@ import {
   readResultFiles,
   sampleFile,
   type UploadReport as Report,
+  useDropzone,
+  useGlobalKeys,
   useLeaveWarning,
 } from "./hooks.ts";
-import {
-  downloadBlob,
-  downloadText,
-  timestampForFile,
-  toCredentialCsvExport,
-} from "./lib/export.ts";
+import { downloadBlob, timestampForFile, toCredentialCsvExport } from "./lib/export.ts";
 import {
   activeFilterCount,
   applyFilters,
@@ -51,7 +48,6 @@ import { buildOccurrences, groupFindings } from "./lib/normalize.ts";
 import { credentialSpread, type HierarchyLevel } from "./lib/summary.ts";
 import type { FieldFilter, Filters, Finding, ListFilterKey, Scope } from "./lib/types.ts";
 import { initialState, keyOf, reducer, unseen } from "./state.ts";
-import { useDropzone, useGlobalKeys } from "./ui-hooks.ts";
 
 interface Toast {
   id: number;
@@ -73,7 +69,7 @@ const toDateInput = (time: number) => {
 
 const exportCsv = (findings: ReadonlyArray<Finding>, all: ReadonlyArray<Finding>): string => {
   const name = `trufflehog-credentials-${timestampForFile()}.csv`;
-  downloadText(name, toCredentialCsvExport(findings, all), "text/csv");
+  downloadBlob(name, new Blob([toCredentialCsvExport(findings, all)], { type: "text/csv" }));
   const rows = plural(new Set(findings.map((finding) => finding.credentialKey)).size, "credential");
   return `Exported ${rows} to ${name}`;
 };
@@ -383,7 +379,7 @@ export default function App() {
           reading={isReading}
         />
       ) : (
-        <main className="main" id="main" inert={open !== null} tabIndex={-1}>
+        <main className="main col" id="main" inert={open !== null} tabIndex={-1}>
           {uploadNotice}
           <SampleBanner files={state.files} onRemove={removeFile} />
           <NotCheckedBanner files={state.files} onNotChecked={onNotChecked} />
@@ -451,7 +447,7 @@ export default function App() {
       {dragging ? (
         <div className="drop-overlay">Drop TruffleHog JSON files to load them</div>
       ) : null}
-      <div aria-live="polite" className="toasts">
+      <div aria-live="polite" className="toasts col">
         {toasts.map((toast) => (
           <div
             className={`toast ${toast.tone}`}

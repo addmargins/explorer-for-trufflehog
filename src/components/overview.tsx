@@ -16,9 +16,8 @@ import type { Filters, Finding, ListFilterKey } from "../lib/types.ts";
 import { BarList, Donut, Timeline } from "./charts.tsx";
 import { Button, formatDay, formatNumber, Panel, plural, statusColors } from "./common.tsx";
 import { verificationOrder } from "../lib/enums.ts";
-import { DataTable } from "./data-table.tsx";
+import { DataTable, features, type Features } from "./data-table.tsx";
 import type { Spread } from "./findings-table.tsx";
-import { features, type Features } from "./table-features.ts";
 
 const verdictTile = (hasVerification: boolean, count: number, tone: string) =>
   hasVerification
@@ -89,9 +88,11 @@ const hierarchyColumns = (level: HierarchyLevel) =>
   helper.columns([
     helper.accessor("label", {
       cell: (info) => (
-        <span className="name-cell">
+        <span className="name-cell col">
           <strong title={info.getValue()}>{info.getValue()}</strong>
-          {info.row.original.detail ? <small>{info.row.original.detail}</small> : null}
+          {info.row.original.detail ? (
+            <small className="muted">{info.row.original.detail}</small>
+          ) : null}
         </span>
       ),
       header: levels[level][0],
@@ -274,7 +275,7 @@ export const Overview = ({
       <div className="kpis">
         {tilesOf(counts, reachable, hasVerification).map((tile) => (
           <Button
-            className={`kpi tone-${tile.tone}`}
+            className={`kpi col tone-${tile.tone}`}
             disabledReason={tile.disabledReason}
             key={tile.label}
             onClick={() => onTile(tile.filters)}

@@ -57,9 +57,6 @@ export const toCredentialCsvExport = (
   );
 };
 
-export const downloadText = (name: string, text: string, type: string) =>
-  downloadBlob(name, new Blob([text], { type }));
-
 export const downloadBlob = (name: string, blob: Blob) => {
   const url = URL.createObjectURL(blob);
   const anchor = document.createElement("a");

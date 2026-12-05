@@ -21,7 +21,9 @@ const Rows = ({
     const text = path === undefined ? undefined : fields[path];
     return (
       <div className="kv" key={path ?? label}>
-        <dt title={path ?? label}>{label}</dt>
+        <dt className="muted" title={path ?? label}>
+          {label}
+        </dt>
         <dd>
           <span className="kv-value">
             {value === "" || value === null ? <span className="muted">—</span> : value}
@@ -264,7 +266,7 @@ export const FindingDrawer = ({
     <aside
       aria-labelledby="drawer-title"
       aria-modal="true"
-      className="drawer"
+      className="drawer col"
       ref={drawer}
       onKeyDown={(event) => {
         if (event.key !== "Tab") {
@@ -292,7 +294,7 @@ export const FindingDrawer = ({
       role="dialog"
     >
       <header className="drawer-header">
-        <nav aria-label="Finding location" className="drawer-crumbs">
+        <nav aria-label="Finding location" className="drawer-crumbs row">
           <button
             className="link-button"
             onClick={() => onScope({ org: finding.org, repository: null })}
@@ -311,7 +313,7 @@ export const FindingDrawer = ({
           <span>›</span>
           <span className="path">{location(finding)}</span>
         </nav>
-        <div className="drawer-title">
+        <div className="drawer-title row">
           <h2 id="drawer-title" ref={heading} tabIndex={-1}>
             {finding.detector}
           </h2>
