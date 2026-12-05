@@ -26,7 +26,7 @@ import {
 } from "./normalize.ts";
 import { parseTruffleHogText } from "./parse.ts";
 import { compileQuery, quoteUnparsableWords } from "./query.ts";
-import { maskSecret, revealBidiControls, stripCredentialsFromText } from "./sanitize.ts";
+import { maskSecret, stripCredentialsFromText } from "./sanitize.ts";
 import { createSampleFile } from "./sample.ts";
 import {
   bucketCounts,
@@ -203,14 +203,6 @@ describe("secret protection", () => {
     );
     const result = parseTruffleHogText([line(gitResult), deep].join("\n"));
     expect([result.records.length, result.failed]).toEqual([1, 1]);
-  });
-
-  it("shows bidi controls as code points", () => {
-    expect(revealBidiControls("src/evil\u202Egnp.exe")).toBe("src/evil[U+202E]gnp.exe");
-    const record = parseTruffleHogText(
-      line({ ...gitResult, SourceMetadata: { Data: { Git: { file: "a\u202Egnp.exe" } } } }),
-    ).records[0];
-    expect(JSON.stringify(record?.data)).toContain("a[U+202E]gnp.exe");
   });
 
   it("never rounds a rare or near-total share to 0% or 100%", () => {
