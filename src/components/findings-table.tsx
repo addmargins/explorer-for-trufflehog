@@ -195,8 +195,12 @@ export const FindingsTable = ({
   return (
     <div className="findings-table">
       <div className="table-toolbar row">
-        <span className="muted" role="status">
-          {plural(findings.length, "row")}
+        <span
+          className="muted"
+          role="status"
+          title="One finding per secret per location. Rescans of the same location count once."
+        >
+          {plural(findings.length, "finding")}
           {queryInvalid ? " · search not applied" : ""}
         </span>
         <span className="spacer" />

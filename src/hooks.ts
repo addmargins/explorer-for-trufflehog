@@ -1,7 +1,8 @@
 import { type RefObject, useEffect, useState } from "react";
-import { plural } from "./components/common.tsx";
+import { formatNumber, plural } from "./components/common.tsx";
 import { type ParseResult, parseTruffleHogText } from "./lib/parse.ts";
 import { parseFile, unreadable } from "./lib/parse-file.ts";
+import { newFindingCount } from "./lib/normalize.ts";
 import { createSampleFile } from "./lib/sample.ts";
 import type { UploadedFile } from "./lib/types.ts";
 
@@ -59,6 +60,8 @@ export interface UploadReport {
   rows: Array<UploadRow>;
   fileIds: Array<string>;
   results: number;
+  findings: number;
+  addedToExisting: boolean;
   sampleRemoved: boolean;
 }
 
@@ -110,8 +113,10 @@ export const buildUploadReport = (
   uploaded: ReadonlyArray<UploadedFile>,
   duplicates: ReadonlyArray<string>,
   sampleRemoved: boolean,
+  existing: ReadonlyArray<UploadedFile> = [],
 ): UploadReport => {
   const loaded = uploaded.filter((file) => file.records.length > 0);
+  const addedToExisting = existing.some((file) => file.records.length > 0);
   const rows = [
     ...uploaded.map(classifyUpload),
     ...duplicates.map((name): UploadRow => ({
@@ -121,7 +126,9 @@ export const buildUploadReport = (
     })),
   ];
   return {
+    addedToExisting,
     fileIds: loaded.map((file) => file.id),
+    findings: newFindingCount(existing, loaded),
     results: loaded.reduce((total, file) => total + file.records.length, 0),
     rows: rows.toSorted((a, b) => statusOrder.indexOf(a.status) - statusOrder.indexOf(b.status)),
     sampleRemoved,
@@ -136,15 +143,32 @@ const were = (count: number) => (count === 1 ? "was" : "were");
 const countOf = (report: UploadReport, status: UploadStatus) =>
   report.rows.filter((row) => row.status === status).length;
 
+const findingsOf = (report: UploadReport) =>
+  report.findings === 0 && report.addedToExisting
+    ? "no new findings"
+    : plural(report.findings, report.addedToExisting ? "new finding" : "finding");
+
+const repeatsOf = (report: UploadReport) => {
+  const repeats = report.results - report.findings;
+  if (repeats === 0) {
+    return "";
+  }
+  if (report.results === 1) {
+    return "The 1 result was a repeat of the same secret in the same place.";
+  }
+  return repeats === report.results
+    ? `All ${plural(report.results, "result")} were repeats of the same secret in the same place.`
+    : `${formatNumber(repeats)} of ${plural(report.results, "result")} were repeats of the same secret in the same place.`;
+};
+
 const titleOf = (report: UploadReport, files: number, loaded: number) => {
-  const results = plural(report.results, "result");
   const first = report.rows[0]?.name ?? "the file";
   if (files === 1) {
-    return loaded === 1 ? `Loaded ${first}: ${results}` : `Could not load ${first}`;
+    return loaded === 1 ? `Loaded ${first}: ${findingsOf(report)}` : `Could not load ${first}`;
   }
   return loaded === 0
     ? `Could not load ${plural(files, "file")}`
-    : `${loaded} of ${plural(files, "file")} loaded · ${results}`;
+    : `${loaded} of ${plural(files, "file")} loaded, ${findingsOf(report)}`;
 };
 
 export const summarizeUploadReport = (report: UploadReport, shown: number) => {
@@ -158,6 +182,7 @@ export const summarizeUploadReport = (report: UploadReport, shown: number) => {
     failed,
     hidden,
     notes: [
+      loaded > 0 ? repeatsOf(report) : "",
       failed > 0 && loaded > 0 ? `${plural(failed, "file")} ${were(failed)} not loaded.` : "",
       partial > 0 ? `${plural(partial, "file")} loaded with skipped lines.` : "",
       duplicates > 0 ? `${plural(duplicates, "file")} ${were(duplicates)} already loaded.` : "",
@@ -177,15 +202,15 @@ export const summarizeUploadReport = (report: UploadReport, shown: number) => {
 export const describeLoaded = (report: UploadReport): string => {
   const loaded = report.rows.filter((row) => row.status === "loaded");
   const duplicates = report.rows.length - loaded.length;
-  const results = plural(report.results, "result");
   return [
     loaded.length === 0
       ? duplicates === 1
         ? `${report.rows[0]?.name ?? "This file"} is already loaded; nothing was added.`
         : `These ${duplicates} files are already loaded; nothing was added.`
       : loaded.length === 1
-        ? `Loaded ${loaded[0]?.name ?? "1 file"}: ${results}.`
-        : `Loaded ${loaded.length} files: ${results}.`,
+        ? `Loaded ${loaded[0]?.name ?? "1 file"}: ${findingsOf(report)}.`
+        : `Loaded ${loaded.length} files: ${findingsOf(report)}.`,
+    loaded.length > 0 ? repeatsOf(report) : "",
     loaded.length > 0 && duplicates > 0
       ? `Skipped ${plural(duplicates, "file")} already loaded.`
       : "",
