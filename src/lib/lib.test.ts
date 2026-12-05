@@ -35,6 +35,7 @@ import {
   orgLabel,
   repositoriesOf,
   timelineOf,
+  typicalRange,
 } from "./summary.ts";
 import { emptyFilters, type Filters, type UploadedFile } from "./types.ts";
 
@@ -952,6 +953,29 @@ describe("timeline", () => {
     );
     process.env.TZ = zone;
     expect(counted).toBe(2);
+  });
+});
+
+describe("typicalRange", () => {
+  const day = 86_400_000;
+  const start = Date.parse("2026-01-01");
+  const year = Array.from({ length: 50 }, (_, index) => start + index * 7 * day);
+
+  it("leaves out a lone date far from the rest", () => {
+    expect(typicalRange([1000, ...year])).toEqual([year[0], year.at(-1)]);
+    expect(typicalRange([...year, Date.parse("2099-01-01")])).toEqual([year[0], year.at(-1)]);
+  });
+
+  it("keeps every date when none is far off", () => {
+    expect(typicalRange(year)).toEqual([year[0], year.at(-1)]);
+    expect(typicalRange([start, start])).toEqual([start, start]);
+    expect(typicalRange([])).toBeNull();
+  });
+
+  it("keeps the sample's spread of about 13 months", () => {
+    const findings = findingsOf(upload(createSampleFile(240, 7, Date.parse("2026-12-05"))));
+    const { earlier, later } = timelineOf(findings);
+    expect([earlier, later]).toEqual([0, 0]);
   });
 });
 

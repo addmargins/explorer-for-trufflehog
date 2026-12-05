@@ -149,6 +149,10 @@ const bucketLabel = (bucket: TimelineBucket, unit: string) =>
 
 export const Timeline = ({
   buckets,
+  earlier,
+  fullRange,
+  later,
+  onFullRange,
   onRange,
   span,
   undated,
@@ -158,8 +162,16 @@ export const Timeline = ({
   span: readonly [number, number] | null;
   unit: string;
   undated: number;
+  earlier: number;
+  later: number;
+  fullRange: boolean;
+  onFullRange: (fullRange: boolean) => void;
   onRange: (start: number, end: number) => void;
 }) => {
+  const outside = [
+    earlier > 0 ? `${formatNumber(earlier)} earlier` : "",
+    later > 0 ? `${formatNumber(later)} later` : "",
+  ].filter((part) => part !== "");
   const [hoverStart, setHoverStart] = useState<number | null>(null);
   const hover = buckets.find((bucket) => bucket.start === hoverStart);
   const max = Math.max(1, ...buckets.map(total));
@@ -174,6 +186,17 @@ export const Timeline = ({
             ? "No findings with a timestamp"
             : `${formatDayRange(span[0], span[1])} · 1 column = 1 ${unit}`}
           {undated > 0 ? ` · ${formatNumber(undated)} without a timestamp` : ""}
+          {outside.length > 0
+            ? ` · ${outside.join(" and ")} ${earlier + later === 1 ? "finding" : "findings"} not shown`
+            : ""}
+          {fullRange || outside.length > 0 ? (
+            <>
+              {" · "}
+              <button className="link-button" onClick={() => onFullRange(!fullRange)} type="button">
+                {fullRange ? "Hide outliers" : "Show full range"}
+              </button>
+            </>
+          ) : null}
         </span>
         {span === null ? null : (
           <span className="timeline-hover">
