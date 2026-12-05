@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from "vite-plus/test";
-import { describeUpload } from "../hooks.ts";
+import { classifyUpload } from "../hooks.ts";
 import { buildOccurrences, prepareOccurrence } from "./normalize.ts";
 import { parseTruffleHogText } from "./parse.ts";
 import { adoptSessionSalt } from "./sanitize.ts";
@@ -76,7 +76,8 @@ const upload = (records: Array<MaskedRecord>, notChecked: boolean): UploadedFile
   size: 1,
   uploadedAt: "",
 });
-const describe = (result: ParseResult) => describeUpload({ ...upload([], false), ...result });
+const describe = (result: ParseResult) =>
+  classifyUpload({ ...upload([], false), ...result }).detail;
 const silent: Script = () => undefined;
 
 beforeEach(() => {
@@ -115,9 +116,7 @@ it("fails only the file a started worker could not read, reads unusable replies 
   ];
   for (const script of failures) {
     worker.script = script;
-    expect(describe(await parseFile(named("scan.json")))).toBe(
-      "scan.json: Could not read the file.",
-    );
+    expect(describe(await parseFile(named("scan.json")))).toBe("Could not read the file.");
   }
 
   worker.script = (post) => post({ type: "ready" });
@@ -128,9 +127,7 @@ it("fails only the file a started worker could not read, reads unusable replies 
   await vi.advanceTimersByTimeAsync(55_000);
   expect(vi.getTimerCount()).toBe(1);
   await vi.advanceTimersByTimeAsync(5000);
-  expect(describe(await stalled)).toBe(
-    "scan.json: A line took over a minute to read, so reading stopped.",
-  );
+  expect(describe(await stalled)).toBe("A line took over a minute to read, so reading stopped.");
 
   worker.script = async (post, job) => {
     post({ type: "ready" });

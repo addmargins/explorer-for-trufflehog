@@ -36,6 +36,7 @@ const internShort = (
 export const unreadable = (error: string): ParseResult => ({
   errors: [error],
   failed: 1,
+  ignored: 0,
   records: [],
   skipped: 0,
   unreadable: true,
@@ -91,8 +92,8 @@ const parseInWorker = (file: File, signal?: AbortSignal) =>
           }
           records.push(...data.records);
         } else if (data.type === "done") {
-          const { errors, failed, skipped } = data;
-          finish({ errors, failed, records, skipped });
+          const { errors, failed, ignored, skipped } = data;
+          finish({ errors, failed, ignored, records, skipped });
         } else if (data.type === "failed") {
           finish(unreadable(unreadableError));
         }
