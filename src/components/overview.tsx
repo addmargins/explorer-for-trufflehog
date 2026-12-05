@@ -15,6 +15,7 @@ import {
 import type { Filters, Finding, ListFilterKey } from "../lib/types.ts";
 import { BarList, Donut, Timeline } from "./charts.tsx";
 import {
+  Button,
   formatDay,
   formatNumber,
   Panel,
@@ -40,32 +41,38 @@ interface Tile {
   detail: string;
   tone: string;
   filters: Partial<Filters>;
+  disabledReason?: string | false;
 }
 
-const tilesOf = (counts: KpiCounts, hasVerification: boolean): Array<Tile> => {
+const tilesOf = (
+  counts: KpiCounts,
+  reachable: KpiCounts,
+  hasVerification: boolean,
+): Array<Tile> => {
   const noData =
     counts.total.findings === 0
       ? "no findings in this view"
       : "no verification results in these files";
-  const verdict = (bucket: BucketCounts, tone: string) => ({
+  const verdict = (bucket: BucketCounts, target: BucketCounts, tone: string) => ({
     detail: hasVerification ? countsDetail(bucket) : noData,
+    disabledReason: target.credentials === 0 && "No credentials to show",
     ...verdictTile(hasVerification, bucket.credentials, tone),
   });
   return [
     {
       filters: { verification: ["verified"] },
       label: "Verified",
-      ...verdict(counts.verified, "critical"),
+      ...verdict(counts.verified, reachable.verified, "critical"),
     },
     {
       filters: { verification: ["unknown"] },
       label: "Unknown",
-      ...verdict(counts.unknown, "warning"),
+      ...verdict(counts.unknown, reachable.unknown, "warning"),
     },
     {
       filters: { spreadOnly: true, verification: ["verified"] },
       label: "Verified in 2+ repositories",
-      ...verdict(counts.spreadVerified, "high"),
+      ...verdict(counts.spreadVerified, reachable.spreadVerified, "high"),
     },
     {
       detail: `in ${plural(counts.total.findings, "finding")}`,
@@ -248,7 +255,6 @@ export const Overview = ({
   onDrill: (key: string) => void;
   onViewFindings: () => void;
 }) => {
-  const totals = useMemo(() => totalsOf(findings), [findings]);
   const timeline = useMemo(() => timelineOf(findings), [findings]);
   const verificationTotals = useMemo(() => totalsOf(facets.verification), [facets.verification]);
   const lists = useMemo(
@@ -262,22 +268,28 @@ export const Overview = ({
     [facets, filters],
   );
   const counts = useMemo(() => kpiCounts(findings, spread), [findings, spread]);
-  const hasVerification = totals.verified + totals.unknown + totals.unverified > 0;
+  // A tile replaces the verification filter, so what it can reach ignores that filter.
+  const reachable = useMemo(
+    () => kpiCounts(facets.verification, spread),
+    [facets.verification, spread],
+  );
+  const hasVerification =
+    verificationTotals.verified + verificationTotals.unknown + verificationTotals.unverified > 0;
 
   return (
     <div className="dashboard">
       <div className="kpis">
-        {tilesOf(counts, hasVerification).map((tile) => (
-          <button
+        {tilesOf(counts, reachable, hasVerification).map((tile) => (
+          <Button
             className={`kpi tone-${tile.tone}`}
+            disabledReason={tile.disabledReason}
             key={tile.label}
             onClick={() => onTile(tile.filters)}
-            type="button"
           >
             <span className="kpi-label">{tile.label}</span>
             <span className="kpi-value">{tile.value}</span>
             <span className="kpi-detail">{tile.detail}</span>
-          </button>
+          </Button>
         ))}
       </div>
       <Panel className="span-all" title="Findings by commit / event time">

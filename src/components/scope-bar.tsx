@@ -119,6 +119,7 @@ export const ScopeBar = ({
         ›
       </span>
       <Popover
+        disabledReason={orgs.length === 0 && "No organizations in this view"}
         button={
           <span
             className={`crumb ${scope.org !== null && scope.repository === null ? "current" : ""}`}
@@ -144,6 +145,7 @@ export const ScopeBar = ({
         ›
       </span>
       <Popover
+        disabledReason={repositories.length === 0 && "No repositories in this view"}
         button={
           <span className={`crumb ${scope.repository === null ? "" : "current"}`}>
             {scope.repository === null

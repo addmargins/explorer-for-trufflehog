@@ -121,10 +121,14 @@ export default function App() {
 
   const hasData = state.files.length > 0;
   useLeaveWarning(hasData);
+  const hadData = useRef(hasData);
   useEffect(() => {
     if (hasData) {
       document.querySelector<HTMLElement>("#main")?.focus();
+    } else if (hadData.current && document.activeElement === document.body) {
+      document.querySelector<HTMLElement>(".empty-actions button.primary")?.focus();
     }
+    hadData.current = hasData;
   }, [hasData]);
 
   const latestFiles = useRef(state.files);
@@ -134,6 +138,7 @@ export default function App() {
     latestFilters.current = state.filters;
   }, [state.files, state.filters]);
   const reading = useRef(new Set<string>());
+  const [isReading, setIsReading] = useState(false);
   const stopReading = useRef(new AbortController());
   const addFiles = useCallback(
     (picked: Array<File>) => {
@@ -142,7 +147,20 @@ export default function App() {
       );
       const duplicates = picked.flatMap((file) => (files.includes(file) ? [] : [file.name]));
       if (files.length === 0) {
-        notify(describeLoaded(buildUploadReport([], duplicates, false)));
+        const loading = picked.flatMap((file) =>
+          reading.current.has(keyOf(file)) ? [file.name] : [],
+        );
+        const loaded = duplicates.filter((name) => !loading.includes(name));
+        const message = [
+          loading.length > 0 &&
+            `${loading.join(", ")} ${loading.length === 1 ? "is" : "are"} still loading.`,
+          loaded.length > 0 && describeLoaded(buildUploadReport([], loaded, false)),
+        ]
+          .filter(Boolean)
+          .join(" ");
+        if (message) {
+          notify(message);
+        }
         return;
       }
       if (files.some((file) => file.size > 20 * 1024 * 1024)) {
@@ -150,6 +168,7 @@ export default function App() {
       }
       const batch = reading.current;
       files.forEach((file) => batch.add(keyOf(file)));
+      setIsReading(true);
       readResultFiles(files, stopReading.current.signal)
         .then((uploaded) => {
           if (batch !== reading.current) {
@@ -174,7 +193,12 @@ export default function App() {
             notify("Could not read the file.", "error");
           }
         })
-        .finally(() => files.forEach((file) => batch.delete(keyOf(file))));
+        .finally(() => {
+          files.forEach((file) => batch.delete(keyOf(file)));
+          if (batch === reading.current) {
+            setIsReading(batch.size > 0);
+          }
+        });
     },
     [notify],
   );
@@ -362,23 +386,31 @@ export default function App() {
           onTab={setTab}
           tab={tab}
         >
-          <FilesMenu
-            files={state.files}
-            onClear={() => {
-              dispatch({ type: "clear" });
-              setUploadReport(null);
-              reading.current = new Set();
-              stopReading.current.abort();
-              stopReading.current = new AbortController();
-              notify("All files cleared from this page.");
-            }}
-            onNotChecked={onNotChecked}
-            onRemove={removeFile}
-          />
+          {hasData ? (
+            <FilesMenu
+              files={state.files}
+              onClear={() => {
+                dispatch({ type: "clear" });
+                setUploadReport(null);
+                reading.current = new Set();
+                setIsReading(false);
+                stopReading.current.abort();
+                stopReading.current = new AbortController();
+                notify("All files cleared from this page.");
+              }}
+              onNotChecked={onNotChecked}
+              onRemove={removeFile}
+            />
+          ) : null}
         </AppBar>
       </div>
       {state.files.length === 0 ? (
-        <EmptyState notice={uploadNotice} onFiles={addFiles} onSample={addSample} />
+        <EmptyState
+          notice={uploadNotice}
+          onFiles={addFiles}
+          onSample={addSample}
+          reading={isReading}
+        />
       ) : (
         <main className="main" id="main" inert={open !== null} tabIndex={-1}>
           {uploadNotice}

@@ -1,6 +1,7 @@
 import { type RefObject, useState } from "react";
 import { compileQuery } from "../lib/query.ts";
 import type { DatePreset, Filters } from "../lib/types.ts";
+import { Button } from "./common.tsx";
 import { Popover } from "./dropdown.tsx";
 
 const presets: Array<[DatePreset, string]> = [
@@ -44,17 +45,19 @@ const DateRange = ({
           From is after To.
         </p>
       ) : null}
-      <button
+      <Button
         className="primary"
-        disabled={from !== "" && to !== "" && from > to}
+        disabledReason={
+          (from === "" && to === "" && "Pick a From or To date") ||
+          (from !== "" && to !== "" && from > to && "From is after To")
+        }
         onClick={() => {
           onChange({ dateFrom: from, datePreset: "custom", dateTo: to });
           close();
         }}
-        type="button"
       >
         Apply
-      </button>
+      </Button>
     </fieldset>
   );
 };
@@ -103,12 +106,19 @@ const TimePicker = ({
         <DateRange close={close} filters={filters} onChange={onChange} />
         <label className="check">
           <input
+            aria-describedby="undated-hint"
             checked={filters.includeUndated}
+            disabled={filters.datePreset === "all"}
             onChange={(event) => onChange({ includeUndated: event.target.checked })}
             type="checkbox"
           />
           Keep findings that have no date
         </label>
+        {filters.datePreset === "all" ? (
+          <p className="hint" id="undated-hint">
+            Applies when a date range is set.
+          </p>
+        ) : null}
       </div>
     )}
   </Popover>

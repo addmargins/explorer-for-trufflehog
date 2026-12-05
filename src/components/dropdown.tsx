@@ -1,3 +1,4 @@
+import { Button } from "./common.tsx";
 import { type ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 
 export const Popover = ({
@@ -5,10 +6,12 @@ export const Popover = ({
   button,
   children,
   className = "",
+  disabledReason,
   label,
 }: {
   button: ReactNode;
   label?: string;
+  disabledReason?: string | false;
   children: (close: () => void) => ReactNode;
   align?: "left" | "right";
   className?: string;
@@ -94,17 +97,17 @@ export const Popover = ({
       }}
       ref={root}
     >
-      <button
+      <Button
         aria-expanded={open}
         aria-haspopup="true"
         aria-label={label}
         className="popover-button"
+        disabledReason={disabledReason}
         onClick={() => setOpen((value) => !value)}
         ref={trigger}
-        type="button"
       >
         {button}
-      </button>
+      </Button>
       {open ? (
         // Focusable so pressing its text doesn't blur and close the popover before the click.
         <div className={`popover-panel align-${align}`} ref={panel} tabIndex={-1}>

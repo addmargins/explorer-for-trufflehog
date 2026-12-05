@@ -65,10 +65,23 @@ button:hover:not(:disabled, [aria-disabled="true"]) {
   background: #2e363e;
 }
 
-button:disabled,
-button[aria-disabled="true"] {
+button:disabled {
   opacity: 0.45;
   cursor: default;
+}
+
+/* Dims colours, not opacity, so the focus ring keeps its contrast. */
+button[aria-disabled="true"] {
+  cursor: default;
+}
+
+button[aria-disabled="true"]:not(.kpi) {
+  color: var(--muted);
+  border-color: var(--border);
+}
+
+button.primary[aria-disabled="true"] {
+  background: var(--panel-2);
 }
 
 button.primary {
@@ -78,7 +91,7 @@ button.primary {
   font-weight: 600;
 }
 
-button.primary:hover:not(:disabled) {
+button.primary:hover:not(:disabled, [aria-disabled="true"]) {
   background: var(--accent);
   border-color: var(--accent);
 }
@@ -96,7 +109,7 @@ button.danger {
   color: var(--blue);
 }
 
-.link-button:hover:not(:disabled) {
+.link-button:hover:not(:disabled, [aria-disabled="true"]) {
   background: none;
   text-decoration: underline;
 }
@@ -541,6 +554,10 @@ small,
   gap: 8px;
 }
 
+.check:has(input:disabled) {
+  color: var(--muted);
+}
+
 .filterbar {
   display: flex;
   flex-wrap: wrap;
@@ -602,6 +619,10 @@ small,
 .crumb.current {
   color: var(--text);
   font-weight: 700;
+}
+
+[aria-disabled="true"] > .crumb:not(.current) {
+  color: var(--muted);
 }
 
 .crumb-sep {
@@ -673,7 +694,7 @@ small,
   font-size: 12px;
 }
 
-.kpi:hover .kpi-detail {
+.kpi:hover:not([aria-disabled="true"]) .kpi-detail {
   color: var(--text-2);
 }
 
@@ -929,7 +950,7 @@ small,
   color: var(--text-2);
 }
 
-.timeline-column {
+.timeline-column:not(.empty) {
   cursor: pointer;
 }
 
@@ -937,7 +958,7 @@ small,
   fill: transparent;
 }
 
-.timeline-column:hover .timeline-hit {
+.timeline-column:not(.empty):hover .timeline-hit {
   fill: rgb(255 255 255 / 6%);
 }
 

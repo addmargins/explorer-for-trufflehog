@@ -6,7 +6,7 @@ import {
 } from "@tanstack/react-table";
 import { useEffect, useMemo, useState } from "react";
 import type { Finding } from "../lib/types.ts";
-import { formatDate, formatNumber, plural, VerificationBadge } from "./common.tsx";
+import { Button, formatDate, formatNumber, plural, VerificationBadge } from "./common.tsx";
 import { DataTable, Pagination } from "./data-table.tsx";
 import { features, type Features } from "./table-features.ts";
 
@@ -38,6 +38,7 @@ const buildColumns = (spread: Spread) =>
         <input
           aria-label="Select all findings on this page"
           checked={table.getIsAllPageRowsSelected()}
+          disabled={table.getRowModel().rows.length === 0}
           onChange={table.getToggleAllPageRowsSelectedHandler()}
           ref={(input) => {
             if (input) {
@@ -176,6 +177,7 @@ export const FindingsTable = ({
 
   const selected = findings.filter((finding) => rowSelection[finding.key]);
   const exportSet = selected.length > 0 ? selected : findings;
+  const noRows = exportSet.length === 0 && "No rows to export";
 
   return (
     <div className="findings-table">
@@ -200,22 +202,20 @@ export const FindingsTable = ({
         <span className="muted">
           Export {selected.length > 0 ? `${selected.length} selected` : "all rows"}:
         </span>
-        <button
-          disabled={exportSet.length === 0}
+        <Button
+          disabledReason={noRows}
           onClick={() => onExport(true, exportSet)}
           title="One row per credential, with every location it appears in"
-          type="button"
         >
           Credentials CSV
-        </button>
-        <button
-          disabled={exportSet.length === 0}
+        </Button>
+        <Button
+          disabledReason={noRows}
           onClick={() => onExport(false, exportSet)}
           title={`One row per ${byOccurrence ? "TruffleHog result" : "finding"}`}
-          type="button"
         >
           {byOccurrence ? "Results CSV" : "Findings CSV"}
-        </button>
+        </Button>
       </div>
       {selected.length > 0 ? (
         <div className="bulkbar">

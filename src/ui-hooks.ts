@@ -49,9 +49,9 @@ export const useGlobalKeys = (search: RefObject<HTMLInputElement | null>) => {
     const onKey = (event: KeyboardEvent) => {
       const target = event.target as HTMLElement | null;
       const typing = target !== null && /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName);
-      if (event.key === "/" && !typing) {
+      if (event.key === "/" && !typing && search.current && !search.current.closest("[inert]")) {
         event.preventDefault();
-        search.current?.focus();
+        search.current.focus();
       }
     };
     document.addEventListener("keydown", onKey);
