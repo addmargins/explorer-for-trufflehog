@@ -7,7 +7,14 @@ import {
 import { useEffect, useMemo, useState } from "react";
 import { verificationRank } from "../lib/normalize.ts";
 import type { Finding } from "../lib/types.ts";
-import { Button, DateTime, formatNumber, plural, VerificationBadge } from "./common.tsx";
+import {
+  Button,
+  DateTime,
+  formatNumber,
+  invalidQueryReason,
+  plural,
+  VerificationBadge,
+} from "./common.tsx";
 import { DataTable, features, type Features, Pagination } from "./data-table.tsx";
 
 export type Spread = Map<string, { findings: number; repositories: Set<string> }>;
@@ -138,9 +145,11 @@ export const FindingsTable = ({
   onExport,
   onOpen,
   onOrder,
+  queryInvalid,
   spread,
 }: {
   findings: ReadonlyArray<Finding>;
+  queryInvalid: boolean;
   spread: Spread;
   activeKey: string | null;
   onOpen: (finding: Finding) => void;
@@ -171,15 +180,25 @@ export const FindingsTable = ({
     onOrder(sortedRows.map((row) => row.id));
   }, [sortedRows, onOrder]);
 
+  const { pageSize } = table.state.pagination;
+  const activeIndex = activeKey === null ? -1 : sortedRows.findIndex((row) => row.id === activeKey);
+  useEffect(() => {
+    if (activeIndex !== -1) {
+      table.setPageIndex(Math.floor(activeIndex / pageSize));
+    }
+  }, [activeIndex, pageSize, table]);
+
   const selected = findings.filter((finding) => rowSelection[finding.key]);
   const exportSet = selected.length > 0 ? selected : findings;
-  const noRows = exportSet.length === 0 && "No rows to export";
+  const noRows =
+    (queryInvalid && invalidQueryReason) || (exportSet.length === 0 && "No rows to export");
 
   return (
     <div className="findings-table">
       <div className="table-toolbar row">
         <span className="muted" role="status">
           {plural(findings.length, "row")}
+          {queryInvalid ? " · search not applied" : ""}
         </span>
         <span className="spacer" />
         <span className="muted">

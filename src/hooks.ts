@@ -3,6 +3,7 @@ import { plural } from "./components/common.tsx";
 import { type ParseResult, parseTruffleHogText } from "./lib/parse.ts";
 import { parseFile, unreadable } from "./lib/parse-file.ts";
 import { createSampleFile } from "./lib/sample.ts";
+import { revealBidiControls } from "./lib/sanitize.ts";
 import type { UploadedFile } from "./lib/types.ts";
 
 export type Notify = (message: string, tone?: "error" | "info") => number;
@@ -17,7 +18,7 @@ const toUpload = (
 ): UploadedFile => ({
   ...result,
   id: crypto.randomUUID(),
-  name,
+  name: revealBidiControls(name),
   notChecked: false,
   size,
   uploadedAt: new Date(uploadedAt).toISOString(),

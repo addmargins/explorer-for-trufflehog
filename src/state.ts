@@ -1,3 +1,4 @@
+import { revealBidiControls } from "./lib/sanitize.ts";
 import {
   emptyFilters,
   type FieldFilter,
@@ -29,7 +30,8 @@ export type Action =
   | { type: "addFieldFilter"; filter: FieldFilter }
   | { type: "removeFieldFilter"; index: number };
 
-export const keyOf = (file: { name: string; size: number }) => `${file.size}:${file.name}`;
+export const keyOf = (file: { name: string; size: number }) =>
+  `${file.size}:${revealBidiControls(file.name)}`;
 
 export const unseen = (taken: Set<string>) => (file: { name: string; size: number }) => {
   const key = keyOf(file);

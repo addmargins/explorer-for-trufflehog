@@ -189,7 +189,7 @@ export const SearchBar = ({
           {"error" in query ? query.error : ""}
         </span>
         <Popover align="right" button={<span>?</span>} className="search-help" label="Search help">
-          {() => (
+          {(close) => (
             <div className="search-help-panel">
               <p>
                 Lucene query syntax, ignoring case. Bare words match any field, and a credential ID
@@ -221,7 +221,10 @@ export const SearchBar = ({
                   <li key={example}>
                     <button
                       className="link-button mono"
-                      onClick={() => onChange({ query: example })}
+                      onClick={() => {
+                        onChange({ query: example });
+                        close();
+                      }}
                       type="button"
                     >
                       {example}

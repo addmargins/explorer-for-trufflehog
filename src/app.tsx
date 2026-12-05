@@ -45,6 +45,8 @@ import {
   undatedByDateFilter,
 } from "./lib/filters.ts";
 import { buildOccurrences, groupFindings } from "./lib/normalize.ts";
+import { compileQuery } from "./lib/query.ts";
+import { revealBidiControls } from "./lib/sanitize.ts";
 import { credentialSpread, type HierarchyLevel } from "./lib/summary.ts";
 import type { FieldFilter, Filters, Finding, ListFilterKey, Scope } from "./lib/types.ts";
 import { initialState, keyOf, reducer, unseen } from "./state.ts";
@@ -134,10 +136,12 @@ export default function App() {
       const files = picked.filter(
         unseen(new Set([...reading.current, ...latestFiles.current.map(keyOf)])),
       );
-      const duplicates = picked.flatMap((file) => (files.includes(file) ? [] : [file.name]));
+      const duplicates = picked.flatMap((file) =>
+        files.includes(file) ? [] : [revealBidiControls(file.name)],
+      );
       if (files.length === 0) {
         const loading = picked.flatMap((file) =>
-          reading.current.has(keyOf(file)) ? [file.name] : [],
+          reading.current.has(keyOf(file)) ? [revealBidiControls(file.name)] : [],
         );
         const loaded = duplicates.filter((name) => !loading.includes(name));
         const message = [
@@ -153,7 +157,7 @@ export default function App() {
         return;
       }
       if (files.some((file) => file.size > 20 * 1024 * 1024)) {
-        notify(`Reading ${files.map((file) => file.name).join(", ")}…`);
+        notify(`Reading ${files.map((file) => revealBidiControls(file.name)).join(", ")}…`);
       }
       const batch = reading.current;
       files.forEach((file) => batch.add(keyOf(file)));
@@ -211,6 +215,7 @@ export default function App() {
     () => applyFilters(allFindings, filters, presetPickedAt),
     [allFindings, filters, presetPickedAt],
   );
+  const queryInvalid = "error" in compileQuery(filters.query);
   const facetFindings = useMemo(
     () =>
       Object.fromEntries(
@@ -350,6 +355,7 @@ export default function App() {
           onFiles={addFiles}
           buildingReport={buildingReport}
           onReport={exportReport}
+          queryInvalid={queryInvalid}
           onTab={setTab}
           tab={tab}
         >
@@ -427,6 +433,7 @@ export default function App() {
                 onExport={(rows) => notify(exportCsv(rows, allFindings), "info")}
                 onOpen={(finding) => setOpenKey(finding.key)}
                 onOrder={setOrder}
+                queryInvalid={queryInvalid}
                 spread={spread}
               />
             </div>

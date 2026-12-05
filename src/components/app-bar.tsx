@@ -1,7 +1,7 @@
 import { lacksVerification } from "../lib/normalize.ts";
 import { type ReactNode, useRef } from "react";
 import type { UploadedFile } from "../lib/types.ts";
-import { Button, formatDate, keepFocus, plural } from "./common.tsx";
+import { Button, formatDate, invalidQueryReason, keepFocus, plural } from "./common.tsx";
 import { Popover } from "./dropdown.tsx";
 import { Logo } from "./logo.tsx";
 
@@ -59,51 +59,58 @@ export const FilesMenu = ({
     {(close) => (
       <div className="menu files-menu col" onClick={keepFocus}>
         <ul>
-          {files.map((file) => (
-            <li key={file.id}>
-              <div className="col">
-                <strong>{file.name}</strong>
-                <small className="muted">
-                  {plural(file.records.length, "result")} · {plural(file.skipped, "other line")} ·{" "}
-                  {formatDate(Date.parse(file.uploadedAt))}
-                </small>
-                {file.errors.length > 0 ? (
-                  <details>
-                    <summary>{plural(file.failed, "problem")}</summary>
-                    <ul className="errors">
-                      {file.errors.map((error) => (
-                        <li key={error}>{error}</li>
-                      ))}
-                      {file.failed > file.errors.length ? (
-                        <li>…and {file.failed - file.errors.length} more</li>
-                      ) : null}
-                    </ul>
-                  </details>
-                ) : null}
-                <label className="check">
-                  <input
-                    checked={file.notChecked}
-                    onChange={(event) => onNotChecked(file.id, event.target.checked)}
-                    type="checkbox"
-                  />
-                  <span>
-                    TruffleHog ran with <code>--no-verification</code>
-                    <small className="muted">
-                      This file&apos;s Unverified results show as Verification skipped.
-                    </small>
-                  </span>
-                </label>
-              </div>
-              <button
-                aria-label={`Remove ${file.name}`}
-                className="link-button"
-                onClick={() => onRemove(file.id)}
-                type="button"
-              >
-                Remove
-              </button>
-            </li>
-          ))}
+          {files.map((file) => {
+            const verified = !file.notChecked && !lacksVerification(file.records);
+            return (
+              <li key={file.id}>
+                <div className="col">
+                  <strong>{file.name}</strong>
+                  <small className="muted">
+                    {plural(file.records.length, "result")} · {plural(file.skipped, "other line")} ·{" "}
+                    {formatDate(Date.parse(file.uploadedAt))}
+                  </small>
+                  {file.errors.length > 0 ? (
+                    <details>
+                      <summary>{plural(file.failed, "problem")}</summary>
+                      <ul className="errors">
+                        {file.errors.map((error) => (
+                          <li key={error}>{error}</li>
+                        ))}
+                        {file.failed > file.errors.length ? (
+                          <li>…and {file.failed - file.errors.length} more</li>
+                        ) : null}
+                      </ul>
+                    </details>
+                  ) : null}
+                  <label className="check">
+                    <input
+                      aria-label={`TruffleHog ran with --no-verification for ${file.name}`}
+                      checked={file.notChecked}
+                      disabled={verified}
+                      onChange={(event) => onNotChecked(file.id, event.target.checked)}
+                      type="checkbox"
+                    />
+                    <span>
+                      TruffleHog ran with <code>--no-verification</code>
+                      <small className="muted">
+                        {verified
+                          ? "Not available: this file has Verified or VerificationError results, so verification ran."
+                          : "This file's Unverified results show as Verification skipped."}
+                      </small>
+                    </span>
+                  </label>
+                </div>
+                <button
+                  aria-label={`Remove ${file.name}`}
+                  className="link-button"
+                  onClick={() => onRemove(file.id)}
+                  type="button"
+                >
+                  Remove
+                </button>
+              </li>
+            );
+          })}
         </ul>
         <p className="hint">Nothing is saved: closing or reloading this page drops every file.</p>
         <button
@@ -128,9 +135,11 @@ export const AppBar = ({
   onFiles,
   onReport,
   onTab,
+  queryInvalid,
   tab,
 }: {
   tab: Tab;
+  queryInvalid: boolean;
   onTab: (tab: Tab) => void;
   files: ReadonlyArray<UploadedFile>;
   onFiles: (files: Array<File>) => void;
@@ -164,7 +173,9 @@ export const AppBar = ({
       <Button
         aria-busy={buildingReport}
         disabledReason={
-          (!hasFiles && "Load results first") || (buildingReport && "Building the report")
+          (!hasFiles && "Load results first") ||
+          (buildingReport && "Building the report") ||
+          (queryInvalid && invalidQueryReason)
         }
         onClick={onReport}
         title="Summary of the current scope and filters, no secret values"
@@ -187,7 +198,7 @@ export const EmptyState = ({
   onFiles: (files: Array<File>) => void;
   onSample: () => void;
 }) => (
-  <div className="empty-state">
+  <main className="empty-state" id="main" tabIndex={-1}>
     {notice}
     <h1>Load TruffleHog JSON. Explore every finding.</h1>
     <p className="tagline">
@@ -219,7 +230,7 @@ export const EmptyState = ({
       </li>
       <li>Nothing is stored. Reloading clears everything; export the CSV or PDF report first.</li>
     </ul>
-  </div>
+  </main>
 );
 
 const Banner = ({

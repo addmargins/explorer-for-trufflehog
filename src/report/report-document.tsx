@@ -418,7 +418,7 @@ const RiskPage = ({ data }: { data: ReportData }) => (
           : data.files
               .map(
                 (file) =>
-                  `${file.name} (${number(file.results)} results, uploaded ${day(Date.parse(file.uploadedAt))})`,
+                  `${file.name} (${plural(file.results, "result")}, uploaded ${day(Date.parse(file.uploadedAt))})`,
               )
               .join("; ")}
       </MetaItem>

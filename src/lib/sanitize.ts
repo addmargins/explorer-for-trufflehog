@@ -141,9 +141,16 @@ const maskKnown = (value: string, known: Known): string =>
     known.pieces,
   );
 
+// Bidi controls can make "gnp.exe" read as "exe.png", so show them as code points.
+export const revealBidiControls = (text: string): string =>
+  text.replaceAll(
+    /[\u061C\u200E\u200F\u202A-\u202E\u2066-\u2069]/gu,
+    (character) => `[U+${(character.codePointAt(0) ?? 0).toString(16).toUpperCase()}]`,
+  );
+
 const stripCredentialsDeep = (value: Json, known: Known): Json => {
   if (typeof value === "string") {
-    return stripCredentialsFromText(maskKnown(value, known));
+    return revealBidiControls(stripCredentialsFromText(maskKnown(value, known)));
   }
   if (Array.isArray(value)) {
     return value.map((item) => stripCredentialsDeep(item, known));
