@@ -72,7 +72,7 @@ export const FilterBar = ({
   const setFilters = (next: Partial<Filters>) => dispatch({ filters: next, type: "setFilters" });
   const active = activeFilterCount(filters);
   return (
-    <div className="filterbar" onClick={keepFocus}>
+    <div className="filterbar row" onClick={keepFocus}>
       {facets.map(([key, label]) => (
         <MultiSelect
           key={key}

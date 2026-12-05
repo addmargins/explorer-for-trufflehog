@@ -1,28 +1,16 @@
 import { bounds } from "./collections.ts";
 import type { Finding, VerificationStatus } from "./types.ts";
 
-export interface Totals {
-  total: number;
-  occurrences: number;
-  credentials: number;
-  verified: number;
-  unknown: number;
-  unverified: number;
-  verification_skipped: number;
-}
-
-export const totalsOf = (findings: ReadonlyArray<Finding>): Totals => {
-  const totals: Totals = {
+export const totalsOf = (findings: ReadonlyArray<Finding>) => {
+  const totals = {
     credentials: new Set(findings.map((finding) => finding.credentialKey)).size,
     verification_skipped: 0,
     unknown: 0,
     verified: 0,
-    occurrences: 0,
     total: findings.length,
     unverified: 0,
   };
   for (const finding of findings) {
-    totals.occurrences += finding.occurrences.length;
     totals[finding.verification] += 1;
   }
   return totals;
@@ -34,7 +22,7 @@ export interface HierarchyRow {
   key: string;
   label: string;
   detail: string;
-  totals: Totals;
+  totals: ReturnType<typeof totalsOf>;
   children: number;
   lastSeen: number | null;
   detectors: Array<string>;
@@ -196,21 +184,18 @@ export const credentialSpread = (findings: ReadonlyArray<Finding>) =>
     ]),
   );
 
-export interface BucketCounts {
-  findings: number;
-  credentials: number;
-}
-
 export const bucketCounts = (
   findings: ReadonlyArray<Finding>,
   predicate: (finding: Finding) => boolean = () => true,
-): BucketCounts => {
+) => {
   const matching = findings.filter(predicate);
   return {
     credentials: new Set(matching.map((finding) => finding.credentialKey)).size,
     findings: matching.length,
   };
 };
+
+export type BucketCounts = ReturnType<typeof bucketCounts>;
 
 export type RepositorySpread = ReadonlyMap<string, { repositories: ReadonlySet<string> }>;
 

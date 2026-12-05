@@ -1,3 +1,5 @@
+import type { ParseResult } from "./parse.ts";
+
 export type Json = boolean | number | string | null | Array<Json> | JsonObject;
 export type JsonObject = { [key: string]: Json };
 
@@ -12,20 +14,14 @@ export interface MaskedRecord {
   prepared?: PreparedOccurrence;
 }
 
-export interface UploadedFile {
+export type UploadedFile = ParseResult & {
   id: string;
   name: string;
   size: number;
   uploadedAt: string;
-  records: Array<MaskedRecord>;
-  skipped: number;
-  ignored: number;
-  failed: number;
-  errors: Array<string>;
   notChecked: boolean;
   sample?: true;
-  unreadable?: true;
-}
+};
 
 export interface Occurrence {
   id: string;

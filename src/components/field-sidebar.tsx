@@ -119,7 +119,7 @@ export const FieldSidebar = ({
   return (
     <aside
       aria-label="Fields"
-      className="fields"
+      className="fields col"
       onClick={(event) => {
         const clicked = (event.target as Element).closest(".field-value, .exclude");
         const buttons = [...event.currentTarget.querySelectorAll("button")];

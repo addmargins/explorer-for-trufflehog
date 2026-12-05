@@ -1,6 +1,29 @@
-import { flexRender, type ReactTable, type RowData } from "@tanstack/react-table";
+import {
+  createPaginatedRowModel,
+  createSortedRowModel,
+  rowPaginationFeature,
+  rowSelectionFeature,
+  rowSortingFeature,
+  sortFn_alphanumeric,
+  sortFn_basic,
+  sortFn_text,
+  tableFeatures,
+  flexRender,
+  type ReactTable,
+  type RowData,
+} from "@tanstack/react-table";
 import { useRef } from "react";
-import type { Features } from "./table-features.ts";
+
+export const features = tableFeatures({
+  rowPaginationFeature,
+  rowSelectionFeature,
+  rowSortingFeature,
+  paginatedRowModel: createPaginatedRowModel(),
+  sortedRowModel: createSortedRowModel(),
+  sortFns: { alphanumeric: sortFn_alphanumeric, basic: sortFn_basic, text: sortFn_text },
+});
+
+export type Features = typeof features;
 
 const selectedText = () => window.getSelection()?.toString() ?? "";
 
@@ -151,11 +174,11 @@ export const Pagination = <Row extends RowData>({
   const canPrevious = table.getCanPreviousPage();
   const canNext = table.getCanNextPage();
   return (
-    <div className="pagination">
+    <div className="pagination row">
       <span>
         {from.toLocaleString()}–{to.toLocaleString()} of {total.toLocaleString()}
       </span>
-      <label>
+      <label className="row">
         Rows
         <select
           onChange={(event) => table.setPageSize(Number(event.target.value))}

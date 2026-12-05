@@ -40,12 +40,12 @@ const DateRange = ({
   const [from, setFrom] = useState(filters.dateFrom);
   const [to, setTo] = useState(filters.dateTo);
   return (
-    <fieldset>
+    <fieldset className="col">
       <legend>Between dates</legend>
-      <label>
+      <label className="row">
         From <input onChange={(event) => setFrom(event.target.value)} type="date" value={from} />
       </label>
-      <label>
+      <label className="row">
         To <input onChange={(event) => setTo(event.target.value)} type="date" value={to} />
       </label>
       {from !== "" && to !== "" && from > to ? (
@@ -98,7 +98,7 @@ const TimePicker = ({
       className="timepicker"
     >
       {(close) => (
-        <div className="timepicker-panel">
+        <div className="timepicker-panel col">
           <p className="hint">
             When the commit, message or file holding the secret was made, not when it was scanned.
           </p>

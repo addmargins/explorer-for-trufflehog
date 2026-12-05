@@ -60,8 +60,8 @@ export const Panel = ({
   children: ReactNode;
   className?: string;
 }) => (
-  <section className={`panel ${className}`}>
-    <header className="panel-header">
+  <section className={`panel col ${className}`}>
+    <header className="panel-header row">
       <h2 title={typeof title === "string" ? title : undefined}>{title}</h2>
       {actions ? <div className="panel-actions">{actions}</div> : null}
     </header>

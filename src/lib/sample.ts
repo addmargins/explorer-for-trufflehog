@@ -123,14 +123,8 @@ const files = [
 ];
 const decoders = ["PLAIN", "PLAIN", "PLAIN", "BASE64", "UTF16", "ESCAPED_UNICODE"];
 
-const pad = (value: number) => String(value).padStart(2, "0");
-
-const gitTimestamp = (time: number) => {
-  const date = new Date(time);
-  return `${date.getUTCFullYear()}-${pad(date.getUTCMonth() + 1)}-${pad(date.getUTCDate())} ${pad(
-    date.getUTCHours(),
-  )}:${pad(date.getUTCMinutes())}:${pad(date.getUTCSeconds())} +0000`;
-};
+const gitTimestamp = (time: number) =>
+  `${new Date(time).toISOString().slice(0, 19).replace("T", " ")} +0000`;
 
 const createGenerator = (seed: number) => {
   const random = createRandom(seed);
@@ -220,14 +214,14 @@ const sourceFor = [
   { name: "trufflehog - s3", type: 13 },
 ];
 
-const verificationFields = (gen: Generator, detector: DetectorSpec): JsonObject => {
+const verificationFields = (gen: Generator, detector: string): JsonObject => {
   const roll = gen.random();
   if (roll < 0.22) {
     return { Verified: true, VerificationFromCache: gen.random() < 0.3 };
   }
   if (roll < 0.34) {
     return {
-      VerificationError: `failed to verify ${detector.name} credential: Post "https://api.example.invalid": dial tcp: i/o timeout`,
+      VerificationError: `failed to verify ${detector} credential: Post "https://api.example.invalid": dial tcp: i/o timeout`,
       Verified: false,
       VerificationFromCache: false,
     };
@@ -269,7 +263,7 @@ const createRecord = (gen: Generator, now: number): JsonObject => {
           tls_private_key: [],
         }
       : null,
-    ...verificationFields(gen, detector),
+    ...verificationFields(gen, detector.name),
   };
 };
 

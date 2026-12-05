@@ -175,13 +175,15 @@ small,
   flex: 1;
 }
 
-.sr-only {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
+.col {
+  display: flex;
+  flex-direction: column;
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
 }
 
 .skip-link {
@@ -236,9 +238,6 @@ small,
 }
 
 .appbar {
-  display: flex;
-  align-items: center;
-  gap: 8px;
   padding: 0 16px;
   height: var(--appbar-height);
   background: var(--bg);
@@ -249,9 +248,6 @@ small,
 }
 
 .brand {
-  display: flex;
-  align-items: center;
-  gap: 8px;
   margin: 0;
   font-weight: normal;
   font-size: 15px;
@@ -294,8 +290,6 @@ small,
   /* Chrome still counts a moved popover's old place as overflow. */
   overflow-x: clip;
   padding: 12px 16px 32px;
-  display: flex;
-  flex-direction: column;
   gap: var(--layout-gap);
 }
 
@@ -456,9 +450,6 @@ small,
 
 .multiselect-list label,
 .multiselect-list .choice {
-  display: flex;
-  align-items: center;
-  gap: 8px;
   padding: 4px 12px;
   cursor: pointer;
   width: 100%;
@@ -505,10 +496,6 @@ small,
   flex: 1;
 }
 
-.option-label small {
-  color: var(--muted);
-}
-
 .option-count {
   color: var(--muted);
   font-variant-numeric: tabular-nums;
@@ -517,8 +504,6 @@ small,
 .timepicker-panel {
   width: 300px;
   padding: 12px;
-  display: flex;
-  flex-direction: column;
   gap: 12px;
 }
 
@@ -536,16 +521,11 @@ small,
 .timepicker-panel fieldset {
   border: 1px solid var(--border);
   border-radius: 4px;
-  display: flex;
-  flex-direction: column;
   gap: 8px;
 }
 
 .timepicker-panel fieldset label {
-  display: flex;
   justify-content: space-between;
-  align-items: center;
-  gap: 8px;
 }
 
 .check {
@@ -559,10 +539,7 @@ small,
 }
 
 .filterbar {
-  display: flex;
   flex-wrap: wrap;
-  gap: 8px;
-  align-items: center;
 }
 
 .chip {
@@ -591,9 +568,6 @@ small,
 }
 
 .scopebar {
-  display: flex;
-  align-items: center;
-  gap: 8px;
   padding: 8px 12px;
   background: var(--panel);
   border: 1px solid var(--border);
@@ -622,10 +596,6 @@ small,
 }
 
 [aria-disabled="true"] > .crumb:not(.current) {
-  color: var(--muted);
-}
-
-.crumb-sep {
   color: var(--muted);
 }
 
@@ -663,8 +633,6 @@ small,
 }
 
 .kpi {
-  display: flex;
-  flex-direction: column;
   align-items: flex-start;
   gap: 2px;
   background: var(--panel);
@@ -731,14 +699,9 @@ small,
   border: 1px solid var(--border);
   border-radius: 4px;
   min-width: 0;
-  display: flex;
-  flex-direction: column;
 }
 
 .panel-header {
-  display: flex;
-  align-items: center;
-  gap: 8px;
   padding: 8px 12px;
   border-bottom: 1px solid var(--border);
 }
@@ -802,8 +765,7 @@ small,
   fill: var(--muted);
 }
 
-.legend,
-.barlist {
+.picks {
   list-style: none;
   margin: 0;
   padding: 0;
@@ -811,11 +773,7 @@ small,
   min-width: 0;
 }
 
-.legend button,
-.barlist button {
-  display: flex;
-  align-items: center;
-  gap: 8px;
+.picks button {
   width: 100%;
   background: none;
   border: none;
@@ -823,43 +781,37 @@ small,
   text-align: left;
 }
 
-.legend button.current,
-.barlist button.current {
+.picks button.current {
   background: #24331f;
   box-shadow: inset 2px 0 0 var(--accent);
   font-weight: 600;
 }
 
-.legend .check,
-.barlist .check {
+.picks .check {
   width: 12px;
   flex: none;
   color: var(--accent);
   visibility: hidden;
 }
 
-.legend button.current .check,
-.barlist button.current .check {
+.picks button.current .check {
   visibility: visible;
 }
 
-.legend button.dim,
-.barlist button.dim {
+.picks button.dim {
   opacity: 0.55;
 }
 
-.legend button.dim .swatch,
-.barlist button.dim .bar-fill {
+.picks button.dim .swatch,
+.picks button.dim .bar-fill {
   filter: grayscale(1);
 }
 
-.legend button.zero .legend-value,
-.barlist button.zero .bar-value {
+.picks button.zero .pick-value {
   color: var(--muted);
 }
 
-.legend button[aria-disabled="true"],
-.barlist button[aria-disabled="true"] {
+.picks button[aria-disabled="true"] {
   cursor: not-allowed;
 }
 
@@ -906,8 +858,7 @@ small,
   flex: 1;
 }
 
-.legend-value,
-.bar-value {
+.pick-value {
   font-variant-numeric: tabular-nums;
   color: var(--text-2);
 }
@@ -1069,17 +1020,8 @@ small,
   font-weight: 700;
 }
 
-.name-cell {
-  display: flex;
-  flex-direction: column;
-}
-
 .name-cell strong {
   max-width: 280px;
-}
-
-.name-cell small {
-  color: var(--muted);
 }
 
 .path {
@@ -1100,19 +1042,10 @@ small,
 }
 
 .pagination {
-  display: flex;
   justify-content: flex-end;
-  align-items: center;
-  gap: 8px;
   padding: 8px 0;
   color: var(--text-2);
   flex-wrap: wrap;
-}
-
-.pagination label {
-  display: flex;
-  gap: 8px;
-  align-items: center;
 }
 
 .badge {
@@ -1155,12 +1088,6 @@ small,
   color: var(--text-2);
 }
 
-.cell-file {
-  display: flex;
-  gap: 8px;
-  align-items: center;
-}
-
 .findings-layout {
   display: grid;
   grid-template-columns: 280px minmax(0, 1fr);
@@ -1176,8 +1103,6 @@ small,
   position: sticky;
   top: calc(var(--appbar-height) + var(--layout-gap));
   max-height: calc(100vh - var(--appbar-height) - 2 * var(--layout-gap));
-  display: flex;
-  flex-direction: column;
   gap: 8px;
 }
 
@@ -1256,17 +1181,11 @@ small,
 }
 
 .table-toolbar {
-  display: flex;
-  align-items: center;
-  gap: 8px;
   margin-bottom: 8px;
   flex-wrap: wrap;
 }
 
 .bulkbar {
-  display: flex;
-  align-items: center;
-  gap: 8px;
   padding: 8px 12px;
   margin-bottom: 8px;
   background: #213447;
@@ -1285,8 +1204,6 @@ small,
   border-left: 1px solid var(--border-strong);
   box-shadow: -12px 0 32px rgb(0 0 0 / 45%);
   z-index: 25;
-  display: flex;
-  flex-direction: column;
 }
 
 .drawer-header {
@@ -1296,9 +1213,6 @@ small,
 }
 
 .drawer-crumbs {
-  display: flex;
-  gap: 8px;
-  align-items: center;
   color: var(--muted);
   flex-wrap: wrap;
   font-size: 12px;
@@ -1310,9 +1224,6 @@ small,
 }
 
 .drawer-title {
-  display: flex;
-  align-items: center;
-  gap: 8px;
   margin-top: 8px;
   flex-wrap: wrap;
 }
@@ -1355,10 +1266,6 @@ small,
   grid-template-columns: 168px minmax(0, 1fr);
   gap: 8px;
   padding: 2px 0;
-}
-
-.kv dt {
-  color: var(--muted);
 }
 
 .kv dd {
@@ -1419,8 +1326,6 @@ small,
 }
 
 .menu {
-  display: flex;
-  flex-direction: column;
   gap: 8px;
   padding: 12px;
   width: 280px;
@@ -1452,13 +1357,7 @@ small,
 }
 
 .files-menu li > div {
-  display: flex;
-  flex-direction: column;
   min-width: 0;
-}
-
-.files-menu small {
-  color: var(--muted);
 }
 
 .errors {
@@ -1517,8 +1416,6 @@ small,
   left: 16px;
   bottom: 16px;
   z-index: 60;
-  display: flex;
-  flex-direction: column;
   gap: 8px;
   max-width: min(560px, calc(100vw - 32px));
 }
