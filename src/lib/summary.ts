@@ -170,11 +170,8 @@ export const timelineOf = (findings: ReadonlyArray<Finding>, fullRange = false) 
     buckets.push(bucket);
     index.set(start, bucket);
   }
-  let undated = 0;
   for (const finding of findings) {
-    if (finding.lastSeen === null) {
-      undated += 1;
-    } else {
+    if (finding.lastSeen !== null) {
       const bucket = index.get(bucketStart(finding.lastSeen, unit));
       if (bucket) {
         bucket.counts[finding.verification] += 1;
@@ -186,7 +183,7 @@ export const timelineOf = (findings: ReadonlyArray<Finding>, fullRange = false) 
     earlier: times.filter((time) => time < min).length,
     later: times.filter((time) => time > max).length,
     span: [min, max] as const,
-    undated,
+    undated: findings.length - times.length,
     unit,
   };
 };
