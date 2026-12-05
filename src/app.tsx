@@ -93,18 +93,48 @@ export default function App() {
   const [uploadReport, setUploadReport] = useState<Report | null>(null);
   const searchRef = useRef<HTMLInputElement>(null);
 
+  const toastTimers = useRef(new Map<number, ReturnType<typeof setTimeout>>());
+  const holdToast = useCallback((id: number) => {
+    clearTimeout(toastTimers.current.get(id));
+    toastTimers.current.delete(id);
+  }, []);
   const dismissToast = useCallback(
-    (id: number) => setToasts((current) => current.filter((toast) => toast.id !== id)),
-    [],
+    (id: number) => {
+      holdToast(id);
+      setToasts((current) => current.filter((toast) => toast.id !== id));
+    },
+    [holdToast],
+  );
+  const releaseToast = useCallback(
+    (toast: Toast) => {
+      holdToast(toast.id);
+      const minimum = toast.tone === "error" ? 9000 : 6000;
+      const readingTime = 60 * toast.message.length;
+      toastTimers.current.set(
+        toast.id,
+        setTimeout(() => dismissToast(toast.id), Math.max(minimum, readingTime)),
+      );
+    },
+    [dismissToast, holdToast],
   );
   const notify: Notify = useCallback(
     (message, tone = "info") => {
-      const id = Date.now() + Math.random();
-      setToasts((current) => [...current.slice(-3), { id, message, tone }]);
-      setTimeout(() => dismissToast(id), tone === "error" ? 9000 : 5000);
-      return id;
+      const toast = { id: Date.now() + Math.random(), message, tone };
+      setToasts((current) => [...current.slice(-3), toast]);
+      releaseToast(toast);
+      return toast.id;
     },
-    [dismissToast],
+    [releaseToast],
+  );
+  const uploadToast = useRef<number | null>(null);
+  const notifyUpload = useCallback(
+    (message: string | null) => {
+      if (uploadToast.current !== null) {
+        dismissToast(uploadToast.current);
+      }
+      uploadToast.current = message === null ? null : notify(message);
+    },
+    [dismissToast, notify],
   );
   const [buildingReport, setBuildingReport] = useState(false);
   const buildingReportRef = useRef(false);
@@ -149,7 +179,7 @@ export default function App() {
           .filter(Boolean)
           .join(" ");
         if (message) {
-          notify(message);
+          notifyUpload(message);
         }
         return;
       }
@@ -166,14 +196,16 @@ export default function App() {
           }
           const real = uploaded.filter((file) => file.records.length > 0);
           const sampleRemoved = real.length > 0 && latestFiles.current.some((file) => file.sample);
-          const report = buildUploadReport(uploaded, duplicates, sampleRemoved);
+          const existing = latestFiles.current.filter((file) => !sampleRemoved || !file.sample);
+          const report = buildUploadReport(uploaded, duplicates, sampleRemoved, existing);
           const { scope } = latestFilters.current;
           const filtersActive = activeFilterCount(latestFilters.current) > 0 || scope.org !== null;
           if (needsAttention(report) || filtersActive) {
             setUploadReport(report);
+            notifyUpload(null);
           } else {
             setUploadReport(null);
-            notify(describeLoaded(report));
+            notifyUpload(describeLoaded(report));
           }
           dispatch({ files: real, type: "addFiles" });
           latestFiles.current = [...latestFiles.current, ...real];
@@ -190,7 +222,7 @@ export default function App() {
           }
         });
     },
-    [notify],
+    [notify, notifyUpload],
   );
   const addSample = () => {
     const sample = sampleFile();
@@ -199,7 +231,7 @@ export default function App() {
       return;
     }
     dispatch({ files: [sample], type: "addFiles" });
-    notify(describeLoaded(buildUploadReport([sample], [], false)));
+    notifyUpload(describeLoaded(buildUploadReport([sample], [], false)));
   };
   const dragging = useDropzone(addFiles);
   useGlobalKeys(searchRef);
@@ -297,17 +329,18 @@ export default function App() {
     });
   };
 
-  const shownUploaded = useMemo(() => {
+  const uploadedCounts = useMemo(() => {
     if (uploadReport === null) {
-      return 0;
+      return { of: 0, shown: 0 };
     }
     const ids = new Set(uploadReport.fileIds);
-    return filtered.reduce(
-      (total, finding) =>
-        total + finding.occurrences.filter((occurrence) => ids.has(occurrence.fileId)).length,
-      0,
-    );
-  }, [uploadReport, filtered]);
+    const fromUpload = (finding: Finding) =>
+      finding.occurrences.some((occurrence) => ids.has(occurrence.fileId));
+    return {
+      of: allFindings.filter(fromUpload).length,
+      shown: filtered.filter(fromUpload).length,
+    };
+  }, [uploadReport, allFindings, filtered]);
   const uploadNotice = uploadReport ? (
     <UploadReport
       onDismiss={() => {
@@ -322,8 +355,9 @@ export default function App() {
         dispatch({ type: "resetFilters" });
         setScope({ org: null, repository: null });
       }}
+      of={uploadedCounts.of}
       report={uploadReport}
-      shown={shownUploaded}
+      shown={uploadedCounts.shown}
     />
   ) : null;
 
@@ -459,6 +493,10 @@ export default function App() {
           <div
             className={`toast ${toast.tone}`}
             key={toast.id}
+            onBlur={() => releaseToast(toast)}
+            onFocus={() => holdToast(toast.id)}
+            onMouseEnter={() => holdToast(toast.id)}
+            onMouseLeave={() => releaseToast(toast)}
             role={toast.tone === "error" ? "alert" : undefined}
           >
             <span>{toast.message}</span>

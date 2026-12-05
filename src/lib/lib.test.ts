@@ -1058,18 +1058,18 @@ describe("upload report", () => {
   });
 
   it("summarizes the batch and what the filters hide", () => {
-    expect(summarizeUploadReport(report, 1)).toMatchObject({
+    expect(summarizeUploadReport(report, 0, 1)).toMatchObject({
       hidden: 1,
       notes:
-        "4 files were not loaded. 1 file loaded with skipped lines. 1 file was already loaded. Sample data was removed so it does not mix with your scan. 1 of 2 results match the current scope and filters.",
-      title: "2 of 6 files loaded · 2 results",
+        "4 files were not loaded. 1 file loaded with skipped lines. 1 file was already loaded. Sample data was removed so it does not mix with your scan. 0 of 1 finding match the current scope and filters.",
+      title: "2 of 6 files loaded: 1 finding from 2 results",
       tone: "attention",
     });
   });
 
   it("says plainly when nothing loaded", () => {
     const failed = buildUploadReport([upload("", "a.json"), upload("", "b.json")], [], false);
-    expect(summarizeUploadReport(failed, 0)).toMatchObject({
+    expect(summarizeUploadReport(failed, 0, 0)).toMatchObject({
       notes: "",
       title: "Could not load 2 files",
       tone: "all-failed",
@@ -1078,13 +1078,24 @@ describe("upload report", () => {
 
   it("confirms a clean upload in one line", () => {
     expect(describeLoaded(buildUploadReport([good], [], true))).toBe(
-      "Loaded good.json: 1 result. Sample data removed.",
+      "Loaded good.json: 1 finding. Sample data was removed so it does not mix with your scan.",
     );
     expect(describeLoaded(buildUploadReport([good, good], ["again.json"], false))).toBe(
-      "Loaded 2 files: 2 results. Skipped 1 file already loaded.",
+      "Loaded 2 files: 1 finding from 2 results. Skipped 1 file already loaded.",
+    );
+    const moved = { Git: { ...gitResult.SourceMetadata.Data.Git, file: "other/.env" } };
+    const other = upload(line({ ...gitResult, SourceMetadata: { Data: moved } }), "other.json");
+    expect(describeLoaded(buildUploadReport([good, other], [], false, [good]))).toBe(
+      "Added 2 files: 1 new finding, 2 in total.",
+    );
+    expect(describeLoaded(buildUploadReport([good], [], false, [good]))).toBe(
+      "Added good.json: no new findings. Its result matches a finding already loaded.",
     );
     expect(describeLoaded(buildUploadReport([], ["again.json"], false))).toBe(
       "again.json is already loaded; nothing was added.",
+    );
+    expect(describeLoaded(buildUploadReport([good, good], [], false, [good]))).toBe(
+      "Added 2 files: no new findings. All 2 results match findings already loaded.",
     );
     expect(classifyUpload(upload(line(gitResult), "log.json")).status).toBe("loaded");
   });

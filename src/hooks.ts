@@ -1,7 +1,8 @@
 import { type RefObject, useEffect, useState } from "react";
-import { plural } from "./components/common.tsx";
+import { formatNumber, plural } from "./components/common.tsx";
 import { type ParseResult, parseTruffleHogText } from "./lib/parse.ts";
 import { parseFile, unreadable } from "./lib/parse-file.ts";
+import { findingCounts } from "./lib/normalize.ts";
 import { createSampleFile } from "./lib/sample.ts";
 import type { UploadedFile } from "./lib/types.ts";
 
@@ -59,6 +60,9 @@ export interface UploadReport {
   rows: Array<UploadRow>;
   fileIds: Array<string>;
   results: number;
+  findings: number;
+  totalFindings: number;
+  addedToExisting: boolean;
   sampleRemoved: boolean;
 }
 
@@ -110,8 +114,10 @@ export const buildUploadReport = (
   uploaded: ReadonlyArray<UploadedFile>,
   duplicates: ReadonlyArray<string>,
   sampleRemoved: boolean,
+  existing: ReadonlyArray<UploadedFile> = [],
 ): UploadReport => {
   const loaded = uploaded.filter((file) => file.records.length > 0);
+  const addedToExisting = existing.some((file) => file.records.length > 0);
   const rows = [
     ...uploaded.map(classifyUpload),
     ...duplicates.map((name): UploadRow => ({
@@ -120,11 +126,15 @@ export const buildUploadReport = (
       status: "duplicate",
     })),
   ];
+  const { added, total } = findingCounts(existing, loaded);
   return {
+    addedToExisting,
     fileIds: loaded.map((file) => file.id),
+    findings: added,
     results: loaded.reduce((total, file) => total + file.records.length, 0),
     rows: rows.toSorted((a, b) => statusOrder.indexOf(a.status) - statusOrder.indexOf(b.status)),
     sampleRemoved,
+    totalFindings: total,
   };
 };
 
@@ -136,34 +146,59 @@ const were = (count: number) => (count === 1 ? "was" : "were");
 const countOf = (report: UploadReport, status: UploadStatus) =>
   report.rows.filter((row) => row.status === status).length;
 
-const titleOf = (report: UploadReport, files: number, loaded: number) => {
+const sampleRemovedNote = "Sample data was removed so it does not mix with your scan.";
+
+const countsOf = (report: UploadReport) => {
   const results = plural(report.results, "result");
-  const first = report.rows[0]?.name ?? "the file";
-  if (files === 1) {
-    return loaded === 1 ? `Loaded ${first}: ${results}` : `Could not load ${first}`;
+  if (!report.addedToExisting) {
+    const findings = plural(report.findings, "finding");
+    return report.findings === report.results ? findings : `${findings} from ${results}`;
   }
-  return loaded === 0
-    ? `Could not load ${plural(files, "file")}`
-    : `${loaded} of ${plural(files, "file")} loaded · ${results}`;
+  return report.findings > 0
+    ? `${plural(report.findings, "new finding")}, ${formatNumber(report.totalFindings)} in total`
+    : "no new findings";
 };
 
-export const summarizeUploadReport = (report: UploadReport, shown: number) => {
+const noNewReason = (report: UploadReport) =>
+  report.addedToExisting && report.findings === 0
+    ? report.results === 1
+      ? "Its result matches a finding already loaded."
+      : `All ${plural(report.results, "result")} match findings already loaded.`
+    : "";
+
+const verbOf = (report: UploadReport) => (report.addedToExisting ? "Added" : "Loaded");
+
+const titleOf = (report: UploadReport, files: number, loaded: number) => {
+  const first = report.rows[0]?.name ?? "the file";
+  if (loaded === 0) {
+    return files === 1 ? `Could not load ${first}` : `Could not load ${plural(files, "file")}`;
+  }
+  if (files === 1) {
+    return `${verbOf(report)} ${first}: ${countsOf(report)}`;
+  }
+  return loaded === files
+    ? `${verbOf(report)} ${plural(files, "file")}: ${countsOf(report)}`
+    : `${loaded} of ${plural(files, "file")} loaded: ${countsOf(report)}`;
+};
+
+export const summarizeUploadReport = (report: UploadReport, shown: number, of: number) => {
   const failed = countOf(report, "failed");
   const partial = countOf(report, "partial");
   const duplicates = countOf(report, "duplicate");
   const files = report.rows.length - duplicates;
   const loaded = files - failed;
-  const hidden = report.results - shown;
+  const hidden = of - shown;
   return {
     failed,
     hidden,
     notes: [
+      loaded > 0 ? noNewReason(report) : "",
       failed > 0 && loaded > 0 ? `${plural(failed, "file")} ${were(failed)} not loaded.` : "",
       partial > 0 ? `${plural(partial, "file")} loaded with skipped lines.` : "",
       duplicates > 0 ? `${plural(duplicates, "file")} ${were(duplicates)} already loaded.` : "",
-      report.sampleRemoved ? "Sample data was removed so it does not mix with your scan." : "",
+      report.sampleRemoved ? sampleRemovedNote : "",
       hidden > 0
-        ? `${shown} of ${plural(report.results, "result")} match the current scope and filters.`
+        ? `${formatNumber(shown)} of ${plural(of, "finding")} match the current scope and filters.`
         : "",
     ]
       .filter((note) => note !== "")
@@ -177,19 +212,19 @@ export const summarizeUploadReport = (report: UploadReport, shown: number) => {
 export const describeLoaded = (report: UploadReport): string => {
   const loaded = report.rows.filter((row) => row.status === "loaded");
   const duplicates = report.rows.length - loaded.length;
-  const results = plural(report.results, "result");
   return [
     loaded.length === 0
       ? duplicates === 1
         ? `${report.rows[0]?.name ?? "This file"} is already loaded; nothing was added.`
         : `These ${duplicates} files are already loaded; nothing was added.`
       : loaded.length === 1
-        ? `Loaded ${loaded[0]?.name ?? "1 file"}: ${results}.`
-        : `Loaded ${loaded.length} files: ${results}.`,
+        ? `${verbOf(report)} ${loaded[0]?.name ?? "1 file"}: ${countsOf(report)}.`
+        : `${verbOf(report)} ${loaded.length} files: ${countsOf(report)}.`,
+    loaded.length > 0 ? noNewReason(report) : "",
     loaded.length > 0 && duplicates > 0
       ? `Skipped ${plural(duplicates, "file")} already loaded.`
       : "",
-    report.sampleRemoved ? "Sample data removed." : "",
+    report.sampleRemoved ? sampleRemovedNote : "",
   ]
     .filter((part) => part !== "")
     .join(" ");
