@@ -8,6 +8,7 @@ import {
   sortFn_basic,
   sortFn_text,
   tableFeatures,
+  type Column,
   flexRender,
   type ReactTable,
   type RowData,
@@ -32,13 +33,16 @@ const ariaSort = { asc: "ascending", desc: "descending" } as const;
 export const DataTable = <Row extends RowData>({
   activeId,
   onRowClick,
+  onSort,
   table,
 }: {
   table: ReactTable<Features, Row>;
   onRowClick?: (row: Row) => void;
+  onSort?: (column: Column<Features, Row>) => void;
   activeId?: string | null;
 }) => {
   const rows = table.getRowModel().rows;
+  const ranked = table.state.sorting.length > 1;
   const selectionAtPress = useRef("");
   return (
     <div className="table-wrap">
@@ -48,21 +52,33 @@ export const DataTable = <Row extends RowData>({
             <tr key={group.id}>
               {group.headers.map((header) => {
                 const sorted = header.column.getIsSorted();
+                const rank = header.column.getSortIndex();
                 const content = header.isPlaceholder
                   ? null
                   : flexRender(header.column.columnDef.header, header.getContext());
                 return (
                   <th
-                    aria-sort={sorted ? ariaSort[sorted] : undefined}
+                    aria-sort={sorted && rank === 0 ? ariaSort[sorted] : undefined}
                     className={`col-${header.column.id}`}
                     key={header.id}
                   >
                     {header.column.getCanSort() ? (
-                      <button onClick={header.column.getToggleSortingHandler()} type="button">
+                      <button
+                        onClick={
+                          onSort
+                            ? () => onSort(header.column)
+                            : header.column.getToggleSortingHandler()
+                        }
+                        type="button"
+                      >
                         {content}
                         <span aria-hidden="true" className="sort-mark">
                           {sorted === "asc" ? "▲" : sorted === "desc" ? "▼" : ""}
+                          {sorted && ranked ? rank + 1 : ""}
                         </span>
+                        {sorted && rank > 0 ? (
+                          <span className="visually-hidden">, sort {rank + 1}</span>
+                        ) : null}
                       </button>
                     ) : (
                       content

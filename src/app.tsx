@@ -431,7 +431,9 @@ export default function App() {
                 onExport={(rows) => notify(exportCsv(rows, allFindings), "info")}
                 onOpen={(finding) => setOpenKey(finding.key)}
                 onOrder={setOrder}
+                onSort={(id, firstDesc) => dispatch({ firstDesc, id, type: "sortBy" })}
                 queryInvalid={queryInvalid}
+                sorting={state.sorting}
                 spread={spread}
               />
             </div>
