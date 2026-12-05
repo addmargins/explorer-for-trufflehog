@@ -129,10 +129,34 @@ const nextStart = (start: number, unit: BucketUnit) => {
   return date.getTime();
 };
 
-export const timelineOf = (findings: ReadonlyArray<Finding>) => {
-  const [min, max] = bounds(findings.map((finding) => finding.lastSeen));
+const quartile = (sorted: ReadonlyArray<number>, q: number) =>
+  sorted[Math.floor(q * (sorted.length - 1))] ?? 0;
+
+// Tukey's far-out fences: only points far from the bulk of the data fall outside.
+export const typicalRange = (times: ReadonlyArray<number>): [number, number] | null => {
+  const sorted = times.toSorted((a, b) => a - b);
+  const q1 = quartile(sorted, 0.25);
+  const q3 = quartile(sorted, 0.75);
+  const reach = 3 * Math.max(q3 - q1, 30 * dayMs);
+  const low = sorted.find((time) => time >= q1 - reach);
+  const high = sorted.findLast((time) => time <= q3 + reach);
+  return low === undefined || high === undefined ? null : [low, high];
+};
+
+export const timelineOf = (findings: ReadonlyArray<Finding>, fullRange = false) => {
+  const times = findings.flatMap((finding) =>
+    finding.lastSeen === null ? [] : [finding.lastSeen],
+  );
+  const [min, max] = (fullRange ? bounds(times) : typicalRange(times)) ?? [null, null];
   if (min === null || max === null) {
-    return { buckets: [], span: null, undated: findings.length, unit: "day" as const };
+    return {
+      buckets: [],
+      earlier: 0,
+      later: 0,
+      span: null,
+      undated: findings.length,
+      unit: "day" as const,
+    };
   }
   const unit = bucketUnit(max - min);
   const buckets: Array<TimelineBucket> = [];
@@ -157,7 +181,14 @@ export const timelineOf = (findings: ReadonlyArray<Finding>) => {
       }
     }
   }
-  return { buckets, span: [min, max] as const, undated, unit };
+  return {
+    buckets,
+    earlier: times.filter((time) => time < min).length,
+    later: times.filter((time) => time > max).length,
+    span: [min, max] as const,
+    undated,
+    unit,
+  };
 };
 
 export const countValues = (
