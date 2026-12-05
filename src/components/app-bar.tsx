@@ -94,7 +94,7 @@ export const FilesMenu = ({
                       TruffleHog ran with <code>--no-verification</code>
                       <small className="muted">
                         {verified
-                          ? "Not available: this file has Verified or VerificationError results, so verification ran."
+                          ? "Not available: verification ran for this file."
                           : "This file's Unverified results show as Verification skipped."}
                       </small>
                     </span>
