@@ -7,7 +7,7 @@ import {
   summarizeUploadReport,
 } from "../hooks.ts";
 import { percent } from "../components/common.tsx";
-import { initialState, reducer } from "../state.ts";
+import { defaultSorting, initialState, reducer } from "../state.ts";
 import { bounds } from "./collections.ts";
 import { csvCell, rotationGuide, toCredentialCsvExport } from "./export.ts";
 import { applyFilters, undatedByDateFilter } from "./filters.ts";
@@ -1101,4 +1101,20 @@ describe("undatedByDateFilter", () => {
       undated.filter((finding) => finding.verification === "verified").length,
     );
   });
+});
+
+const click = (state: typeof initialState, id: string) =>
+  reducer(state, { firstDesc: false, id, type: "sortBy" });
+
+it("cycles a column through both directions and back to the default sort", () => {
+  const once = click(initialState, "detector");
+  const twice = click(once, "detector");
+  expect(once.sorting).toEqual([{ desc: false, id: "detector" }]);
+  expect(twice.sorting).toEqual([{ desc: true, id: "detector" }]);
+  expect(click(twice, "detector").sorting).toEqual(defaultSorting);
+  expect(click(initialState, "verification").sorting).toEqual([
+    { desc: false, id: "verification" },
+  ]);
+  expect(reducer(twice, { type: "resetFilters" }).sorting).toEqual(twice.sorting);
+  expect(reducer(twice, { type: "clear" }).sorting).toEqual(defaultSorting);
 });

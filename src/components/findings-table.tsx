@@ -145,21 +145,21 @@ export const FindingsTable = ({
   onExport,
   onOpen,
   onOrder,
+  onSort,
   queryInvalid,
+  sorting,
   spread,
 }: {
   findings: ReadonlyArray<Finding>;
   queryInvalid: boolean;
+  sorting: SortingState;
+  onSort: (id: string, firstDesc: boolean) => void;
   spread: Spread;
   activeKey: string | null;
   onOpen: (finding: Finding) => void;
   onOrder: (keys: Array<string>) => void;
   onExport: (findings: ReadonlyArray<Finding>) => void;
 }) => {
-  const [sorting, setSorting] = useState<SortingState>([
-    { desc: true, id: "verification" },
-    { desc: true, id: "spread" },
-  ]);
   const [rowSelection, setRowSelection] = useState<RowSelectionState>({});
   const columns = useMemo(() => buildColumns(spread), [spread]);
   const data = useMemo(() => [...findings], [findings]);
@@ -171,7 +171,6 @@ export const FindingsTable = ({
     getRowId: (finding) => finding.key,
     initialState: { pagination: { pageIndex: 0, pageSize: 50 } },
     onRowSelectionChange: setRowSelection,
-    onSortingChange: setSorting,
     state: { rowSelection, sorting },
   });
 
@@ -231,7 +230,12 @@ export const FindingsTable = ({
           </button>
         </div>
       ) : null}
-      <DataTable activeId={activeKey} onRowClick={onOpen} table={table} />
+      <DataTable
+        activeId={activeKey}
+        onRowClick={onOpen}
+        onSort={(column) => onSort(column.id, column.getFirstSortDir() === "desc")}
+        table={table}
+      />
       <Pagination table={table} />
     </div>
   );

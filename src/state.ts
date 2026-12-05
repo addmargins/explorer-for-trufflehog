@@ -1,3 +1,4 @@
+import type { SortingState } from "@tanstack/react-table";
 import { revealBidiControls } from "./lib/sanitize.ts";
 import {
   emptyFilters,
@@ -11,11 +12,18 @@ import {
 export interface State {
   files: Array<UploadedFile>;
   filters: Filters;
+  sorting: SortingState;
 }
+
+export const defaultSorting: SortingState = [
+  { desc: true, id: "verification" },
+  { desc: true, id: "spread" },
+];
 
 export const initialState: State = {
   files: [],
   filters: emptyFilters,
+  sorting: defaultSorting,
 };
 
 export type Action =
@@ -28,7 +36,8 @@ export type Action =
   | { type: "resetFilters" }
   | { type: "toggleValue"; key: ListFilterKey; value: string; only?: boolean }
   | { type: "addFieldFilter"; filter: FieldFilter }
-  | { type: "removeFieldFilter"; index: number };
+  | { type: "removeFieldFilter"; index: number }
+  | { type: "sortBy"; id: string; firstDesc: boolean };
 
 export const shownName = (file: { name: string }) => revealBidiControls(file.name);
 
@@ -94,6 +103,17 @@ const handlers: Handlers = {
   }),
   resetFilters: (state) => ({ ...state, filters: { ...emptyFilters, scope: state.filters.scope } }),
   setFilters: (state, action) => ({ ...state, filters: { ...state.filters, ...action.filters } }),
+  sortBy: (state, { firstDesc, id }) => {
+    const [only, ...rest] = state.sorting;
+    const current = rest.length === 0 && only?.id === id ? only : null;
+    const sorting =
+      current === null
+        ? [{ desc: firstDesc, id }]
+        : current.desc === firstDesc
+          ? [{ desc: !firstDesc, id }]
+          : defaultSorting;
+    return { ...state, sorting };
+  },
   setScope: (state, action) => ({ ...state, filters: { ...state.filters, scope: action.scope } }),
   toggleValue: (state, { key, only = false, value }) => {
     const current: ReadonlyArray<string> = state.filters[key];
