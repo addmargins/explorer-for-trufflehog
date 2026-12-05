@@ -1,5 +1,4 @@
 import type { SortingState } from "@tanstack/react-table";
-import { revealBidiControls } from "./lib/sanitize.ts";
 import {
   emptyFilters,
   type FieldFilter,
@@ -39,9 +38,7 @@ export type Action =
   | { type: "removeFieldFilter"; index: number }
   | { type: "sortBy"; id: string; firstDesc: boolean };
 
-export const shownName = (file: { name: string }) => revealBidiControls(file.name);
-
-export const keyOf = (file: { name: string; size: number }) => `${file.size}:${shownName(file)}`;
+export const keyOf = (file: { name: string; size: number }) => `${file.size}:${file.name}`;
 
 export const unseen = (taken: Set<string>) => (file: { name: string; size: number }) => {
   const key = keyOf(file);

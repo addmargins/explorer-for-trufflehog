@@ -48,7 +48,7 @@ import { buildOccurrences, groupFindings } from "./lib/normalize.ts";
 import { compileQuery } from "./lib/query.ts";
 import { credentialSpread, type HierarchyLevel } from "./lib/summary.ts";
 import type { FieldFilter, Filters, Finding, ListFilterKey, Scope } from "./lib/types.ts";
-import { initialState, keyOf, reducer, shownName, unseen } from "./state.ts";
+import { initialState, keyOf, reducer, unseen } from "./state.ts";
 
 interface Toast {
   id: number;
@@ -135,10 +135,10 @@ export default function App() {
       const files = picked.filter(
         unseen(new Set([...reading.current, ...latestFiles.current.map(keyOf)])),
       );
-      const duplicates = picked.flatMap((file) => (files.includes(file) ? [] : [shownName(file)]));
+      const duplicates = picked.flatMap((file) => (files.includes(file) ? [] : [file.name]));
       if (files.length === 0) {
         const loading = picked.flatMap((file) =>
-          reading.current.has(keyOf(file)) ? [shownName(file)] : [],
+          reading.current.has(keyOf(file)) ? [file.name] : [],
         );
         const loaded = duplicates.filter((name) => !loading.includes(name));
         const message = [
@@ -154,7 +154,7 @@ export default function App() {
         return;
       }
       if (files.some((file) => file.size > 20 * 1024 * 1024)) {
-        notify(`Reading ${files.map(shownName).join(", ")}…`);
+        notify(`Reading ${files.map((file) => file.name).join(", ")}…`);
       }
       const batch = reading.current;
       files.forEach((file) => batch.add(keyOf(file)));
