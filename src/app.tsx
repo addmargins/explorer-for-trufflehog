@@ -45,6 +45,7 @@ import {
   undatedByDateFilter,
 } from "./lib/filters.ts";
 import { buildOccurrences, groupFindings } from "./lib/normalize.ts";
+import { compileQuery } from "./lib/query.ts";
 import { credentialSpread, type HierarchyLevel } from "./lib/summary.ts";
 import type { FieldFilter, Filters, Finding, ListFilterKey, Scope } from "./lib/types.ts";
 import { initialState, keyOf, reducer, unseen } from "./state.ts";
@@ -211,6 +212,7 @@ export default function App() {
     () => applyFilters(allFindings, filters, presetPickedAt),
     [allFindings, filters, presetPickedAt],
   );
+  const queryInvalid = "error" in compileQuery(filters.query);
   const facetFindings = useMemo(
     () =>
       Object.fromEntries(
@@ -350,6 +352,8 @@ export default function App() {
           onFiles={addFiles}
           buildingReport={buildingReport}
           onReport={exportReport}
+          noFindings={filtered.length === 0}
+          queryInvalid={queryInvalid}
           onTab={setTab}
           tab={tab}
         >
@@ -427,6 +431,7 @@ export default function App() {
                 onExport={(rows) => notify(exportCsv(rows, allFindings), "info")}
                 onOpen={(finding) => setOpenKey(finding.key)}
                 onOrder={setOrder}
+                queryInvalid={queryInvalid}
                 spread={spread}
               />
             </div>

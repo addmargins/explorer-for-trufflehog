@@ -182,7 +182,7 @@ export const FindingDrawer = ({
   );
   const [showJson, setShowJson] = useState(false);
   const heading = useRef<HTMLHeadingElement>(null);
-  const drawer = useRef<HTMLElement>(null);
+  const drawer = useRef<HTMLDivElement>(null);
   // Read in the first render: under StrictMode the mount effect's second run sees the heading.
   const [focusedBeforeOpen] = useState(() => document.activeElement as HTMLElement | null);
   const activeRow = useRef<HTMLElement | null>(null);
@@ -263,7 +263,7 @@ export const FindingDrawer = ({
   }, [onClose, step]);
 
   return (
-    <aside
+    <div
       aria-labelledby="drawer-title"
       aria-modal="true"
       className="drawer col"
@@ -430,6 +430,6 @@ export const FindingDrawer = ({
           ) : null}
         </section>
       </div>
-    </aside>
+    </div>
   );
 };

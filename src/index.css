@@ -380,6 +380,7 @@ small,
   min-width: 220px;
   max-width: calc(100vw - 16px);
   overflow-y: auto;
+  scrollbar-gutter: stable;
 }
 
 .popover-panel:focus {
@@ -704,13 +705,14 @@ small,
 .panel-header {
   padding: 8px 12px;
   border-bottom: 1px solid var(--border);
+  flex-wrap: wrap;
 }
 
 .panel-header h2 {
   font-size: 13px;
   font-weight: 600;
   margin: 0;
-  flex: 1;
+  flex: 1 1 auto;
   min-width: 0;
 }
 

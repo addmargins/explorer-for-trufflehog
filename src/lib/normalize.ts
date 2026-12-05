@@ -119,13 +119,16 @@ const parseTime = (value: Json | undefined): number | null => {
     const parsed = Date.parse(`${date}T${time}${offset}`);
     return Number.isNaN(parsed) ? null : parsed;
   }
+  if (/^\d+$/.test(text)) {
+    return null;
+  }
   const parsed = Date.parse(text);
   return Number.isNaN(parsed) ? null : parsed;
 };
 
 export const parseTimestamp = (value: Json | undefined): number | null => {
   const time = parseTime(value);
-  return time !== null && Math.abs(time) <= maxTimeValue ? time : null;
+  return time !== null && time > 0 && time <= maxTimeValue ? time : null;
 };
 
 const splitRepoUrl = (value: string): [host: string, path: string] => {

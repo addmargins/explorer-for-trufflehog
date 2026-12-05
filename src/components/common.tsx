@@ -11,18 +11,8 @@ export const formatDate = (time: number | null): string =>
 export const formatDay = (time: number | null): string =>
   time === null ? "—" : new Date(time).toLocaleDateString(undefined, dayParts);
 
-const yearOf = (time: number) => new Date(time).getFullYear();
-
-/** "May 3 – 9" in the current year, "Dec 28, 2025 – Jan 3, 2026" otherwise. */
-export const formatDayRange = (start: number, end: number): string => {
-  const thisYear = yearOf(start) === yearOf(end) && yearOf(end) === new Date().getFullYear();
-  return formatRange(
-    undefined,
-    thisYear ? { day: "numeric", month: "short" } : dayParts,
-    start,
-    end,
-  );
-};
+export const formatDayRange = (start: number, end: number): string =>
+  formatRange(undefined, dayParts, start, end);
 
 const utcIso = (time: number) => new Date(time).toISOString().replace(/\.\d{3}Z$/, "Z");
 
@@ -35,13 +25,20 @@ export const DateTime = ({ time }: { time: number | null }) =>
     </time>
   );
 
+export const invalidQueryReason = "Fix the search query first: it is not applied";
+
 export const formatNumber = (value: number): string => value.toLocaleString();
 
 export const plural = (count: number, one: string, many = `${one}s`): string =>
   `${formatNumber(count)} ${count === 1 ? one : many}`;
 
-export const percent = (part: number, total: number): string =>
-  total === 0 ? "0%" : `${Math.round((part / total) * 100)}%`;
+export const percent = (part: number, total: number): string => {
+  const value = total === 0 ? 0 : (part / total) * 100;
+  if (value > 0 && value < 1) {
+    return "<1%";
+  }
+  return value > 99 && value < 100 ? ">99%" : `${Math.round(value)}%`;
+};
 
 export const VerificationBadge = ({ status }: { status: VerificationStatus }) => (
   <span className={`badge check-${status}`} title={verificationHelp[status]}>

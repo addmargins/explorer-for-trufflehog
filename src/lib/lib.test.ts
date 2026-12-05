@@ -6,6 +6,7 @@ import {
   describeLoaded,
   summarizeUploadReport,
 } from "../hooks.ts";
+import { percent } from "../components/common.tsx";
 import { initialState, reducer } from "../state.ts";
 import { bounds } from "./collections.ts";
 import { csvCell, rotationGuide, toCredentialCsvExport } from "./export.ts";
@@ -202,6 +203,14 @@ describe("secret protection", () => {
     );
     const result = parseTruffleHogText([line(gitResult), deep].join("\n"));
     expect([result.records.length, result.failed]).toEqual([1, 1]);
+  });
+
+  it("never rounds a rare or near-total share to 0% or 100%", () => {
+    expect(percent(1, 30_020)).toBe("<1%");
+    expect(percent(30_019, 30_020)).toBe(">99%");
+    expect(percent(0, 10)).toBe("0%");
+    expect(percent(10, 10)).toBe("100%");
+    expect(percent(1, 3)).toBe("33%");
   });
 
   it("keeps a short prefix and a fixed-length mask", () => {
@@ -456,6 +465,10 @@ describe("hierarchy", () => {
     expect(parseTimestamp({ nanos: 0, seconds: 10 })).toBe(10_000);
     expect(parseTimestamp("")).toBeNull();
     expect(parseTimestamp({ seconds: 1e20 })).toBeNull();
+    expect(parseTimestamp("1970-01-01 00:00:00 +0000")).toBeNull();
+    expect(parseTimestamp("0001-01-01 00:00:00 +0000 UTC")).toBeNull();
+    expect(parseTimestamp(0)).toBeNull();
+    expect(parseTimestamp("0")).toBeNull();
     expect(parseRepoUrl("git@github.com:acme/api.git")).toEqual({
       host: "github.com",
       segments: ["acme", "api"],
@@ -547,7 +560,7 @@ describe("search and filters", () => {
     }
     expect(compileQuery("(aws")).toEqual({ error: "Invalid query: incomplete" });
     expect(compileQuery("file:a/b)")).toEqual({ error: "Invalid query: syntax error at column 7" });
-    expect(compileQuery("a".repeat(501))).toEqual({ error: "Query too long" });
+    expect(compileQuery("a".repeat(501))).toEqual({ error: "Query too long (max 500 characters)" });
   });
 
   it("cannot find a secret by its hidden part", () => {

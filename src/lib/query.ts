@@ -291,7 +291,7 @@ export const compileQuery = (query: string): CompiledQuery => {
   }
   let compiled: CompiledQuery;
   if (query.length > maxQueryLength) {
-    compiled = { error: "Query too long" };
+    compiled = { error: `Query too long (max ${maxQueryLength} characters)` };
   } else {
     try {
       compiled = compileParsed(query);
