@@ -11,18 +11,8 @@ export const formatDate = (time: number | null): string =>
 export const formatDay = (time: number | null): string =>
   time === null ? "—" : new Date(time).toLocaleDateString(undefined, dayParts);
 
-const yearOf = (time: number) => new Date(time).getFullYear();
-
-/** "May 3 – 9" in the current year, "Dec 28, 2025 – Jan 3, 2026" otherwise. */
-export const formatDayRange = (start: number, end: number): string => {
-  const thisYear = yearOf(start) === yearOf(end) && yearOf(end) === new Date().getFullYear();
-  return formatRange(
-    undefined,
-    thisYear ? { day: "numeric", month: "short" } : dayParts,
-    start,
-    end,
-  );
-};
+export const formatDayRange = (start: number, end: number): string =>
+  formatRange(undefined, dayParts, start, end);
 
 const utcIso = (time: number) => new Date(time).toISOString().replace(/\.\d{3}Z$/, "Z");
 
