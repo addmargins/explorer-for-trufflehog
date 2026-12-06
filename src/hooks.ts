@@ -4,7 +4,7 @@ import { type ParseResult, parseTruffleHogText } from "./lib/parse.ts";
 import { parseFile, unreadable } from "./lib/parse-file.ts";
 import { findingCounts } from "./lib/normalize.ts";
 import { createSampleFile } from "./lib/sample.ts";
-import type { FileIdentity, UploadedFile } from "./lib/types.ts";
+import type { FileIdentity, Finding, UploadedFile } from "./lib/types.ts";
 
 export type Notify = (message: string, tone?: "error" | "info") => number;
 
@@ -191,6 +191,7 @@ export const summarizeUploadReport = (report: UploadReport, shown: number, of: n
   const files = report.rows.length - duplicates;
   const loaded = files - failed;
   const hidden = of - shown;
+  const noun = report.addedToExisting ? "new finding" : "finding";
   return {
     failed,
     hidden,
@@ -201,7 +202,9 @@ export const summarizeUploadReport = (report: UploadReport, shown: number, of: n
       duplicates > 0 ? `${plural(duplicates, "file")} ${were(duplicates)} already loaded.` : "",
       report.sampleRemoved ? sampleRemovedNote : "",
       hidden > 0
-        ? `${formatNumber(shown)} of ${plural(of, "finding")} match the current scope and filters.`
+        ? of === 1
+          ? `The ${noun} does not match the current scope and filters.`
+          : `${formatNumber(shown)} of ${plural(of, noun)} match the current scope and filters.`
         : "",
     ]
       .filter((note) => note !== "")
@@ -210,6 +213,35 @@ export const summarizeUploadReport = (report: UploadReport, shown: number, of: n
     title: titleOf(report, files, loaded),
     tone: loaded === 0 ? "all-failed" : failed + partial > 0 ? "attention" : "",
   };
+};
+
+export const uploadedFindingCounts = (
+  report: UploadReport | null,
+  all: ReadonlyArray<Finding>,
+  filtered: ReadonlyArray<Finding>,
+) => {
+  if (report === null) {
+    return { of: 0, shown: 0 };
+  }
+  const ids = new Set(report.fileIds);
+  const fromUpload = (finding: Finding) =>
+    finding.occurrences.every((occurrence) => ids.has(occurrence.fileId));
+  return { of: all.filter(fromUpload).length, shown: filtered.filter(fromUpload).length };
+};
+
+export const describeCsvExport = (
+  picked: ReadonlyArray<Finding>,
+  all: ReadonlyArray<Finding>,
+  name: string,
+  selected: boolean,
+): string => {
+  const keys = new Set(picked.map((finding) => finding.credentialKey));
+  const locations = all.filter((finding) => keys.has(finding.credentialKey)).length;
+  const findings = plural(picked.length, selected ? "selected finding" : "finding");
+  const exported = `Exported ${plural(keys.size, "credential")} from ${findings} to ${name}.`;
+  return locations > picked.length
+    ? `${exported} The CSV lists all ${formatNumber(locations)} locations.`
+    : exported;
 };
 
 export const describeLoaded = (report: UploadReport): string => {
