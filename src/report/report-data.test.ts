@@ -220,7 +220,7 @@ describe("PDF period and coverage", () => {
       1,
     );
     expect(kept.covers).toEqual([
-      "All findings with a timestamp in this period.",
+      "All findings whose earliest timestamp is in this period.",
       "Also 1 finding with no timestamp.",
     ]);
   });

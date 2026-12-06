@@ -128,6 +128,15 @@ const buildColumns = (spread: Spread) =>
       header: () => <span title="TruffleHog results (JSON lines) for this finding">Results</span>,
       id: "results",
     }),
+    helper.accessor("firstSeen", {
+      cell: (info) => (
+        <span className="nowrap">
+          <DateTime time={info.getValue()} />
+        </span>
+      ),
+      header: "Earliest timestamp",
+      sortUndefined: "last",
+    }),
     helper.accessor("lastSeen", {
       cell: (info) => (
         <span className="nowrap">

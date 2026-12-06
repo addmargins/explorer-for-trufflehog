@@ -34,6 +34,7 @@ import {
   bucketCounts,
   credentialSpread,
   kpiCounts,
+  maxTime,
   orgLabel,
   repositoriesOf,
   timelineOf,
@@ -1104,23 +1105,73 @@ describe("KPI tiles", () => {
   );
 });
 
-describe("timeline", () => {
-  it("keeps day buckets on midnight across a daylight saving change", () => {
-    const zone = process.env.TZ;
-    process.env.TZ = "America/New_York";
-    const git = findingsOf(upload(line(gitResult)))[0];
-    if (!git) {
-      throw new Error("no finding");
+const withZone = (zone: string, run: () => void) => {
+  const saved = process.env.TZ;
+  process.env.TZ = zone;
+  try {
+    run();
+  } finally {
+    if (saved === undefined) {
+      delete process.env.TZ;
+    } else {
+      process.env.TZ = saved;
     }
-    const days = ["2026-03-07T12:00:00", "2026-03-09T12:00:00"];
-    const findings = days.map((day) => ({ ...git, lastSeen: new Date(day).getTime() }));
-    const counted = timelineOf(findings).buckets.reduce(
-      (sum, bucket) => sum + bucket.counts[git.verification],
-      0,
-    );
-    process.env.TZ = zone;
-    expect(counted).toBe(2);
-  });
+  }
+};
+
+describe("local day boundaries", () => {
+  const [base] = findingsOf(upload(line(gitResult)));
+  if (!base) {
+    throw new Error("no finding");
+  }
+
+  it.each([
+    ["America/New_York", "2026-03-07T12:00", "2026-03-09T12:00", "day", 1],
+    ["America/Asuncion", "2023-09-20T12:00", "2023-11-20T12:00", "day", 1],
+    ["America/Santiago", "2022-08-01T12:00", "2023-12-01T12:00", "week", 1],
+    ["America/Asuncion", "2021-01-05T12:00", "2023-10-20T12:00", "month", 1],
+    ["UTC", "2020-01-03T12:00", "2050-01-01T12:00", "year", 1],
+    ["UTC", "2020-01-03T12:00", "9999-06-01T12:00", "year", 100],
+    ["UTC", "2020-01-03T12:00", "", "year", 10_000],
+  ])("draws every finding in %s from %s to %s", (zone, from, to, unit, step) =>
+    withZone(zone, () => {
+      const first = Date.parse(from);
+      const last = to === "" ? maxTime : Date.parse(to);
+      const times = Array.from({ length: 401 }, (_, i) => first + ((last - first) * i) / 400);
+      const timeline = timelineOf(
+        times.map((time) => ({ ...base, firstSeen: time, lastSeen: time })),
+        true,
+      );
+      const { buckets } = timeline;
+      expect(buckets.reduce((sum, bucket) => sum + bucket.counts[base.verification], 0)).toBe(401);
+      for (const { end } of buckets) {
+        expect(new Date(end).getDate()).not.toBe(new Date(end + 1).getDate());
+      }
+      expect(buckets.length).toBeLessThanOrEqual(241);
+      expect([timeline.unit, timeline.step]).toEqual([unit, step]);
+      expect(buckets.at(-1)?.end).toBeLessThanOrEqual(maxTime);
+    }),
+  );
+
+  it.each([
+    ["UTC", "2024-01-10T12:00Z", "2024-03-10T12:00Z", "2024-01-01", "2024-01-31", 1],
+    ["UTC", "2024-01-10T12:00Z", "2024-03-10T12:00Z", "2024-03-01", "2024-03-31", 0],
+    ["America/Santiago", "2025-04-06T03:30Z", "2025-04-06T03:30Z", "2025-04-05", "2025-04-05", 1],
+    ["America/Santiago", "2025-04-06T03:30Z", "2025-04-06T03:30Z", "2025-04-06", "2025-04-06", 0],
+  ])(
+    "date filter in %s keeps a finding from %s to %s in %s – %s: %i",
+    (zone, first, last, dateFrom, dateTo, count) =>
+      withZone(zone, () => {
+        const [firstSeen, lastSeen] = [Date.parse(first), Date.parse(last)];
+        const occurrences = [firstSeen, lastSeen].map((timestamp) => ({
+          ...base.occurrences[0],
+          timestamp,
+        }));
+        const finding = { ...base, firstSeen, lastSeen, occurrences };
+        const filters = { ...emptyFilters, dateFrom, datePreset: "custom" as const, dateTo };
+        expect(applyFilters([finding], filters, 0)).toHaveLength(count);
+      }),
+  );
 });
 
 describe("typicalRange", () => {
