@@ -1004,9 +1004,9 @@ describe("files marked as run with --no-verification", () => {
     expect(findingsOf(upload(line(gitResult)), later)[0]?.verification).toBe("verified");
   });
 
-  it("ranks Verification skipped above Unverified, since those secrets may be live", () => {
-    expect(verificationRank.verification_skipped).toBeGreaterThan(verificationRank.unverified);
-    expect(verificationRank.verification_skipped).toBeLessThan(verificationRank.unknown);
+  it("ranks a checked Unverified result above Verification skipped", () => {
+    expect(verificationRank.unverified).toBeGreaterThan(verificationRank.verification_skipped);
+    expect(verificationRank.unverified).toBeLessThan(verificationRank.unknown);
   });
 
   it("keeps credential IDs when a file is marked", () => {
@@ -1025,10 +1025,9 @@ describe("files marked as run with --no-verification", () => {
     expect(ids(true)).toEqual(ids(false));
   });
 
-  it("ranks a credential by its riskiest status", () => {
-    expect(credentialVerification(["verification_skipped", "unverified"])).toBe(
-      "verification_skipped",
-    );
+  it("ranks a credential by its checked results first", () => {
+    expect(credentialVerification(["verification_skipped", "unverified"])).toBe("unverified");
+    expect(credentialVerification(["verification_skipped"])).toBe("verification_skipped");
     expect(credentialVerification(["verification_skipped", "unknown"])).toBe("unknown");
   });
 

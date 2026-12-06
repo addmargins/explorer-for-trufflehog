@@ -1,10 +1,11 @@
 import { describe, expect, it } from "vite-plus/test";
+import { toCredentialCsvExport } from "../lib/export.ts";
 import { buildOccurrences, groupFindings } from "../lib/normalize.ts";
 import { parseTruffleHogText } from "../lib/parse.ts";
 import { createSampleFile } from "../lib/sample.ts";
 import { credentialSpread } from "../lib/summary.ts";
-import { emptyFilters, type UploadedFile } from "../lib/types.ts";
-import { buildReportData, describeFilters, printable } from "./report-data.ts";
+import { emptyFilters, type Filters, type Finding, type UploadedFile } from "../lib/types.ts";
+import { buildReportData, describeFilters, outsideNote, printable } from "./report-data.ts";
 
 const sampleUpload = (notChecked = false, seed = 3): UploadedFile => {
   const sample = createSampleFile(120, seed);
@@ -42,7 +43,7 @@ const reportOf = (
       dateWindow,
       undatedByDateFilter,
       scope: "All organizations",
-      spread: credentialSpread(findings),
+      allFindings: findings,
     },
     everything,
   );
@@ -92,7 +93,7 @@ describe("PDF report data", () => {
         dateWindow: null,
         undatedByDateFilter: 0,
         scope: "One repository",
-        spread,
+        allFindings: findings,
       },
       everything,
     );
@@ -235,5 +236,188 @@ describe("printable", () => {
     expect(printable("김철수 · José", drawable)).toBe("김철수 · José");
     expect(printable("보안".normalize("NFD"), drawable)).toBe("보안");
     expect(printable("山田 🔑", drawable)).toBe("山[U+7530] [U+1F511]");
+  });
+});
+
+const result = (
+  repo: string,
+  secret: string,
+  verified = false,
+  file = "config/.env",
+  timestamp = "2024-01-01 00:00:00 +0000",
+) =>
+  JSON.stringify({
+    DetectorName: "Generic",
+    Raw: `fixture-secret-${secret}`,
+    SourceMetadata: {
+      Data: { Git: { file, line: 1, repository: `https://github.com/${repo}.git`, timestamp } },
+    },
+    SourceName: "trufflehog - git",
+    Verified: verified,
+  });
+
+const uploadOf = (lines: Array<string>, name = "scan.jsonl", notChecked = false) => ({
+  ...sampleUpload(),
+  ...parseTruffleHogText(lines.join("\n")),
+  id: name,
+  name,
+  notChecked,
+});
+
+const reportFrom = (
+  files: Array<UploadedFile>,
+  pick: (finding: Finding) => boolean = () => true,
+  filters: Filters = emptyFilters,
+) => {
+  const allFindings = groupFindings(buildOccurrences(files));
+  return buildReportData(
+    {
+      allFindings,
+      dateWindow: null,
+      files,
+      filters,
+      findings: allFindings.filter(pick),
+      scope: "cedar-labs",
+      undatedByDateFilter: 0,
+    },
+    everything,
+  );
+};
+
+const shared = [
+  uploadOf([
+    result("amber-labs/billing", "1", true),
+    result("cedar-labs/payments", "1", false, "a.txt"),
+    result("cedar-labs/payments", "1", false, "b.txt"),
+  ]),
+];
+const inCedar = (finding: Finding) => finding.org.endsWith("cedar-labs");
+const cedar = () =>
+  reportFrom(shared, inCedar, {
+    ...emptyFilters,
+    scope: { org: "github.com/cedar-labs", repository: null },
+  });
+const orgs = (count: number) =>
+  reportFrom([
+    uploadOf(
+      Array.from({ length: count }, (_, index) => result(`org-${index}/repo`, `${index}`, true)),
+    ),
+  ]);
+const unknownResult = (repo: string, secret: string) =>
+  JSON.stringify({ ...JSON.parse(result(repo, secret)), VerificationError: "timeout" });
+const csvStatuses = (findings: Array<Finding>) =>
+  new Map(
+    toCredentialCsvExport(findings)
+      .split("\n")
+      .slice(1)
+      .map((line) => line.split(",").slice(0, 2) as [string, string]),
+  );
+const halfMarked = [
+  uploadOf([result("cedar-labs/api", "1")], "checked.jsonl"),
+  uploadOf([result("amber-labs/web", "1", false, "x")], "legacy.jsonl", true),
+];
+const mixed = [
+  uploadOf([
+    unknownResult("cedar-labs/api", "1"),
+    result("amber-labs/web", "1", true),
+    result("cedar-labs/api", "2", false, "b"),
+  ]),
+  uploadOf([result("amber-labs/web", "2", false, "c")], "legacy.jsonl", true),
+];
+const marked = () =>
+  reportFrom([
+    uploadOf([result("acme/a", "1", true), result("acme/a", "2")], "checked.jsonl"),
+    uploadOf(
+      ["1", "2", "3"].map((secret) => result("acme/b", secret, false, `${secret}.txt`)),
+      "legacy.jsonl",
+      true,
+    ),
+  ]);
+
+describe("PDF and CSV exports agree", () => {
+  it.each([
+    [
+      "a scoped PDF shows the status the CSV gives a credential",
+      () => cedar().topRisks.map((row) => [row.verification, row.outside, row.allLocations]),
+      [["verified", "verified", 3]],
+    ],
+    [
+      "a credential Verified outside the scope says so under its status",
+      () => cedar().topRisks.map((row) => row.outside && outsideNote(row.outside)),
+      ["Verified at a location outside this report"],
+    ],
+    [
+      "page one says why a credential is listed",
+      () => cedar().elsewhere,
+      "1 credential is Verified or Unknown at a location outside this report; it is listed below and counted that way in the Credentials CSV.",
+    ],
+    [
+      "Unverified in one file and skipped in a marked file is Unverified in the CSV",
+      () => [...csvStatuses(groupFindings(buildOccurrences(halfMarked))).values()],
+      ["unverified"],
+    ],
+    [
+      "Unverified in one file and skipped in a marked file is Unverified in the PDF, with no second line",
+      () => reportFrom(halfMarked, inCedar).spread.map((row) => [row.verification, row.outside]),
+      [["unverified", null]],
+    ],
+    [
+      "Appendix C lists each credential with the status the CSV gives it",
+      () => {
+        const statuses = csvStatuses(groupFindings(buildOccurrences(mixed)));
+        return reportFrom(mixed).sections.flatMap(({ actions, org }) =>
+          actions.map((row) => [org, row.verification, statuses.get(row.id)]),
+        );
+      },
+      [
+        ["github.com/amber-labs", "verified", "verified"],
+        ["github.com/cedar-labs", "verified", "verified"],
+      ],
+    ],
+    ["a scoped PDF names its scope", () => cedar().covers, ["cedar-labs only."]],
+    [
+      "each organization section uses the report-wide status",
+      () =>
+        reportFrom(shared).sections.map(({ actions }) => actions.map((row) => row.verification)),
+      [["verified"], ["verified"]],
+    ],
+    [
+      "page one says how many organizations Appendix A lists",
+      () => orgs(12).moreSummaryOrgs,
+      "…and 7 more. Appendix A lists 5 of them.",
+    ],
+    [
+      "page one names credentials no Appendix C section lists",
+      () => orgs(12).moreRisks,
+      expect.stringMatching(
+        /^…and 7 more\. Appendix C lists them by organization, except 1 listed only in the Credentials CSV: C-\d{4}\.$/,
+      ),
+    ],
+    [
+      "the --no-verification takeaway counts every finding from marked files",
+      () => marked().takeaways.at(-1),
+      "Findings from files marked as run with --no-verification: 3. Shown as Verification skipped: 2. Shown with a result from another file or location: 1.",
+    ],
+    [
+      "Appendix A spans earliest timestamps, which the date filter uses",
+      () =>
+        reportFrom([
+          uploadOf([
+            result("acme/a", "1", false, "x", "2022-03-28 12:00:00 +0000"),
+            result("acme/a", "1", false, "x", "2024-03-28 12:00:00 +0000"),
+          ]),
+        ]).span,
+      [Date.parse("2022-03-28T12:00:00Z"), Date.parse("2022-03-28T12:00:00Z")],
+    ],
+    [
+      "a | inside a CSV location is encoded",
+      () =>
+        toCredentialCsvExport(
+          groupFindings(buildOccurrences([uploadOf([result("acme/a", "1", false, "a|b%.env")])])),
+        ),
+      expect.stringContaining("a%7Cb%25.env:1"),
+    ],
+  ])("%s", (_, actual, expected) => {
+    expect(actual()).toEqual(expected);
   });
 });
