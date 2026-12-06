@@ -9,6 +9,7 @@ interface FieldStat {
 }
 
 const maskedSecretField = /^(Raw|RawV2|Redacted|SecretParts)(\.|$)/;
+const topValueCount = 10;
 
 const statsOf = (findings: ReadonlyArray<Finding>): Array<FieldStat> => {
   const present = new Map<string, number>();
@@ -32,7 +33,7 @@ const statsOf = (findings: ReadonlyArray<Finding>): Array<FieldStat> => {
     .toSorted((a, b) => a.path.localeCompare(b.path));
 };
 
-const topValues = (findings: ReadonlyArray<Finding>, path: string): Array<[string, number]> => {
+export const valueCounts = (findings: ReadonlyArray<Finding>, path: string) => {
   const counts = new Map<string, number>();
   for (const finding of findings) {
     const distinct = new Set(
@@ -42,7 +43,7 @@ const topValues = (findings: ReadonlyArray<Finding>, path: string): Array<[strin
       counts.set(value, (counts.get(value) ?? 0) + 1);
     }
   }
-  return [...counts].toSorted((a, b) => b[1] - a[1]).slice(0, 10);
+  return [...counts].toSorted((a, b) => b[1] - a[1]);
 };
 
 const FieldValues = ({
@@ -54,13 +55,13 @@ const FieldValues = ({
   path: string;
   onFilter: (filter: FieldFilter) => void;
 }) => {
-  const values = useMemo(() => topValues(findings, path), [findings, path]);
+  const values = useMemo(() => valueCounts(findings, path), [findings, path]);
   return (
     <ul className="field-values">
       {maskedSecretField.test(path) ? (
         <li className="muted">Masked on upload: only the first characters are kept.</li>
       ) : null}
-      {values.map(([value, count]) => (
+      {values.slice(0, topValueCount).map(([value, count]) => (
         <li key={value}>
           <button
             className="field-value"
@@ -82,6 +83,11 @@ const FieldValues = ({
           </button>
         </li>
       ))}
+      {values.length > topValueCount ? (
+        <li className="muted">
+          Top {topValueCount} of {formatNumber(values.length)} values.
+        </li>
+      ) : null}
     </ul>
   );
 };
@@ -129,7 +135,10 @@ export const FieldSidebar = ({
       }}
     >
       <h2>
-        Fields <span className="muted">({stats.length})</span>
+        Fields{" "}
+        <span className="muted">
+          ({needle === "" ? stats.length : `${visible.length} of ${stats.length}`})
+        </span>
       </h2>
       <input
         aria-label="Filter fields"
@@ -159,6 +168,7 @@ export const FieldSidebar = ({
             ) : null}
           </li>
         ))}
+        {visible.length === 0 && needle !== "" ? <li className="muted">No fields match.</li> : null}
       </ul>
     </aside>
   );

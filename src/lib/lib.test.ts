@@ -3,10 +3,13 @@ import { describe, expect, it } from "vite-plus/test";
 import {
   buildUploadReport,
   classifyUpload,
+  describeCsvExport,
   describeLoaded,
   summarizeUploadReport,
+  uploadedFindingCounts,
 } from "../hooks.ts";
 import { percent } from "../components/common.tsx";
+import { valueCounts } from "../components/field-sidebar.tsx";
 import { tilesOf } from "../components/overview.tsx";
 import { repositoryChoices } from "../components/scope-bar.tsx";
 import { defaultSorting, initialState, reducer } from "../state.ts";
@@ -1294,10 +1297,52 @@ describe("upload report", () => {
     expect(summarizeUploadReport(report, 0, 1)).toMatchObject({
       hidden: 1,
       notes:
-        "4 files were not loaded. 1 file loaded with skipped lines. 1 file was already loaded. Sample data was removed so it does not mix with your scan. 0 of 1 finding match the current scope and filters.",
+        "4 files were not loaded. 1 file loaded with skipped lines. 1 file was already loaded. Sample data was removed so it does not mix with your scan. The finding does not match the current scope and filters.",
       title: "2 of 6 files loaded: 1 finding from 2 results",
       tone: "attention",
     });
+  });
+
+  const atFile = (file: string) =>
+    line({
+      ...gitResult,
+      SourceMetadata: { Data: { Git: { ...gitResult.SourceMetadata.Data.Git, file } } },
+    });
+  const rescan = upload(`${line(gitResult)}\n${atFile("other/.env")}`, "rescan.json");
+  const added = buildUploadReport([rescan], [], false, [good]);
+  const both = findingsOf(good, rescan);
+  const twelve = findingsOf(
+    upload(Array.from({ length: 12 }, (_, index) => atFile(`f${index}.env`)).join("\n")),
+  );
+
+  it.each([
+    [
+      "names new findings in the note",
+      () => summarizeUploadReport(added, 0, 1).notes,
+      "The new finding does not match the current scope and filters.",
+    ],
+    [
+      "counts only the findings the upload added",
+      () =>
+        uploadedFindingCounts(
+          added,
+          both,
+          both.filter((finding) => finding.file === "config/.env"),
+        ),
+      { of: 1, shown: 0 },
+    ],
+    [
+      "counts every value of a field",
+      () => valueCounts(twelve, "SourceMetadata.Data.Git.file").length,
+      12,
+    ],
+    [
+      "names credentials, selected findings and locations after a CSV export",
+      () => describeCsvExport(both.slice(0, 1), both, "x.csv", true),
+      "Exported 1 credential from 1 selected finding to x.csv. The CSV lists all 2 locations.",
+    ],
+  ])("%s", (_, actual, expected) => {
+    expect(actual()).toEqual(expected);
   });
 
   it("says plainly when nothing loaded", () => {

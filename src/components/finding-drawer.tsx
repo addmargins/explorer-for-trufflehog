@@ -374,7 +374,7 @@ export const FindingDrawer = ({
               Same secret at {related.length} other location{related.length === 1 ? "" : "s"}
             </h3>
             <ul className="related">
-              {related.slice(0, 50).map((item) => (
+              {related.map((item) => (
                 <li key={item.key}>
                   <button className="link-button" onClick={() => onOpen(item.key)} type="button">
                     {item.repository || item.orgName} · {location(item)}

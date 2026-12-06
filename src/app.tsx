@@ -15,7 +15,6 @@ import {
   SampleBanner,
   type Tab,
 } from "./components/app-bar.tsx";
-import { plural } from "./components/common.tsx";
 import { FieldSidebar } from "./components/field-sidebar.tsx";
 import { FilterBar } from "./components/filter-bar.tsx";
 import { FindingDrawer } from "./components/finding-drawer.tsx";
@@ -26,6 +25,7 @@ import { SearchBar } from "./components/search-bar.tsx";
 import { UploadReport } from "./components/upload-report.tsx";
 import {
   buildUploadReport,
+  describeCsvExport,
   describeLoaded,
   needsAttention,
   type Notify,
@@ -33,6 +33,7 @@ import {
   sampleFile,
   type UploadReport as Report,
   useDropzone,
+  uploadedFindingCounts,
   useGlobalKeys,
   useLeaveWarning,
 } from "./hooks.ts";
@@ -68,11 +69,14 @@ const toDateInput = (time: number) => {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
 };
 
-const exportCsv = (findings: ReadonlyArray<Finding>, all: ReadonlyArray<Finding>): string => {
+const exportCsv = (
+  findings: ReadonlyArray<Finding>,
+  all: ReadonlyArray<Finding>,
+  selected: boolean,
+): string => {
   const name = `trufflehog-credentials-${timestampForFile()}.csv`;
   downloadBlob(name, new Blob([toCredentialCsvExport(findings, all)], { type: "text/csv" }));
-  const rows = plural(new Set(findings.map((finding) => finding.credentialKey)).size, "credential");
-  return `Exported ${rows} to ${name}`;
+  return describeCsvExport(findings, all, name, selected);
 };
 
 const focusCurrentTab = () =>
@@ -326,18 +330,10 @@ export default function App() {
     });
   };
 
-  const uploadedCounts = useMemo(() => {
-    if (uploadReport === null) {
-      return { of: 0, shown: 0 };
-    }
-    const ids = new Set(uploadReport.fileIds);
-    const fromUpload = (finding: Finding) =>
-      finding.occurrences.some((occurrence) => ids.has(occurrence.fileId));
-    return {
-      of: allFindings.filter(fromUpload).length,
-      shown: filtered.filter(fromUpload).length,
-    };
-  }, [uploadReport, allFindings, filtered]);
+  const uploadedCounts = useMemo(
+    () => uploadedFindingCounts(uploadReport, allFindings, filtered),
+    [uploadReport, allFindings, filtered],
+  );
   const uploadNotice = uploadReport ? (
     <UploadReport
       onDismiss={() => {
@@ -367,7 +363,11 @@ export default function App() {
 
   const onNotChecked = (id: string, notChecked: boolean) =>
     dispatch({ id, notChecked, type: "setNotChecked" });
-  const removeFile = (id: string) => dispatch({ id, type: "removeFile" });
+  const removeFile = (id: string) => {
+    dispatch({ id, type: "removeFile" });
+    setUploadReport(null);
+    notifyUpload(null);
+  };
   const addFieldFilter = (filter: FieldFilter) => dispatch({ filter, type: "addFieldFilter" });
 
   return (
@@ -394,6 +394,7 @@ export default function App() {
               onClear={() => {
                 dispatch({ type: "clear" });
                 setUploadReport(null);
+                notifyUpload(null);
                 reading.current = new Set();
                 setIsReading(false);
                 stopReading.current.abort();
@@ -459,7 +460,7 @@ export default function App() {
               <FindingsTable
                 activeKey={openKey}
                 findings={filtered}
-                onExport={(rows) => notify(exportCsv(rows, allFindings), "info")}
+                onExport={(rows) => notify(exportCsv(rows, allFindings, rows !== filtered), "info")}
                 onOpen={(finding) => setOpenKey(finding.key)}
                 onOrder={setOrder}
                 onSort={(id, firstDesc) => dispatch({ firstDesc, id, type: "sortBy" })}
