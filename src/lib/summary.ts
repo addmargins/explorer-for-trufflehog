@@ -101,32 +101,58 @@ export interface TimelineBucket {
 }
 
 const dayMs = 86_400_000;
+export const maxTime = 8.64e15;
 
-type BucketUnit = "day" | "week" | "month";
+const maxColumns = 240;
 
-const bucketUnit = (span: number): BucketUnit =>
-  span <= 120 * dayMs ? "day" : span <= 2 * 365 * dayMs ? "week" : "month";
+type BucketUnit = "day" | "week" | "month" | "year";
 
-const bucketStart = (time: number, unit: BucketUnit) => {
+const bucketUnit = (min: number, max: number): [BucketUnit, number] => {
+  const span = max - min;
+  if (span <= 120 * dayMs) {
+    return ["day", 1];
+  }
+  if (span <= 2 * 365 * dayMs) {
+    return ["week", 1];
+  }
+  if (span <= 20 * 365 * dayMs) {
+    return ["month", 1];
+  }
+  const first = new Date(min).getFullYear();
+  const last = new Date(max).getFullYear();
+  let step = 1;
+  while (Math.floor(last / step) - Math.floor(first / step) >= maxColumns) {
+    step *= 10;
+  }
+  return ["year", step];
+};
+
+// Midnight is set last: where daylight saving starts at midnight a day begins at 01:00.
+const bucketStart = (time: number, unit: BucketUnit, step: number) => {
   const date = new Date(time);
-  date.setHours(0, 0, 0, 0);
   if (unit === "week") {
     date.setDate(date.getDate() - date.getDay());
   }
   if (unit === "month") {
     date.setDate(1);
   }
+  if (unit === "year") {
+    date.setFullYear(Math.floor(date.getFullYear() / step) * step, 0, 1);
+  }
+  date.setHours(0, 0, 0, 0);
   return date.getTime();
 };
 
-const nextStart = (start: number, unit: BucketUnit) => {
+const nextStart = (start: number, unit: BucketUnit, step: number) => {
   const date = new Date(start);
-  if (unit === "month") {
+  if (unit === "year") {
+    date.setFullYear(date.getFullYear() + step);
+  } else if (unit === "month") {
     date.setMonth(date.getMonth() + 1);
   } else {
     date.setDate(date.getDate() + (unit === "week" ? 7 : 1));
   }
-  return date.getTime();
+  return bucketStart(date.getTime(), unit, step);
 };
 
 const quartile = (sorted: ReadonlyArray<number>, q: number) =>
@@ -145,7 +171,7 @@ export const typicalRange = (times: ReadonlyArray<number>): [number, number] | n
 
 export const timelineOf = (findings: ReadonlyArray<Finding>, fullRange = false) => {
   const times = findings.flatMap((finding) =>
-    finding.lastSeen === null ? [] : [finding.lastSeen],
+    finding.firstSeen === null ? [] : [finding.firstSeen],
   );
   const [min, max] = (fullRange ? bounds(times) : typicalRange(times)) ?? [null, null];
   if (min === null || max === null) {
@@ -154,25 +180,28 @@ export const timelineOf = (findings: ReadonlyArray<Finding>, fullRange = false) 
       earlier: 0,
       later: 0,
       span: null,
+      step: 1,
       undated: findings.length,
-      unit: "day" as const,
+      unit: "day" as BucketUnit,
     };
   }
-  const unit = bucketUnit(max - min);
+  const [unit, step] = bucketUnit(min, max);
   const buckets: Array<TimelineBucket> = [];
   const index = new Map<number, TimelineBucket>();
-  for (let start = bucketStart(min, unit); start <= max; start = nextStart(start, unit)) {
+  for (let start = bucketStart(min, unit, step); start <= max;) {
+    const next = nextStart(start, unit, step);
     const bucket = {
       counts: { verification_skipped: 0, unknown: 0, unverified: 0, verified: 0 },
-      end: nextStart(start, unit) - 1,
+      end: Number.isNaN(next) ? maxTime : next - 1,
       start,
     };
     buckets.push(bucket);
     index.set(start, bucket);
+    start = next;
   }
   for (const finding of findings) {
-    if (finding.lastSeen !== null) {
-      const bucket = index.get(bucketStart(finding.lastSeen, unit));
+    if (finding.firstSeen !== null) {
+      const bucket = index.get(bucketStart(finding.firstSeen, unit, step));
       if (bucket) {
         bucket.counts[finding.verification] += 1;
       }
@@ -183,6 +212,7 @@ export const timelineOf = (findings: ReadonlyArray<Finding>, fullRange = false) 
     earlier: times.filter((time) => time < min).length,
     later: times.filter((time) => time > max).length,
     span: [min, max] as const,
+    step,
     undated: findings.length - times.length,
     unit,
   };

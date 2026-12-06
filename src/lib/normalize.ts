@@ -1,7 +1,7 @@
 import { metadataEnumLabel, sourceTypeLabel } from "./enums.ts";
 import { bounds } from "./collections.ts";
 import { sha256 } from "./hash.ts";
-import { repositoriesOf } from "./summary.ts";
+import { maxTime, repositoriesOf } from "./summary.ts";
 import { asNumber, asString, asStringMap, getKey, isJsonObject } from "./json.ts";
 import { findingSchema, type TruffleHogFinding } from "./schema.ts";
 import type {
@@ -95,8 +95,6 @@ export const unwrapSourceMetadata = (value: Json | undefined) => {
 const timeZonePattern =
   /^(\d{4}-\d{2}-\d{2})[ T](\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?)\s*(Z|[+-]\d{2}:?\d{2})?/;
 
-const maxTimeValue = 8.64e15;
-
 const parseTime = (value: Json | undefined): number | null => {
   if (isJsonObject(value)) {
     const seconds = asNumber(value.seconds);
@@ -128,7 +126,7 @@ const parseTime = (value: Json | undefined): number | null => {
 
 export const parseTimestamp = (value: Json | undefined): number | null => {
   const time = parseTime(value);
-  return time !== null && time > 0 && time <= maxTimeValue ? time : null;
+  return time !== null && time > 0 && time <= maxTime ? time : null;
 };
 
 const splitRepoUrl = (value: string): [host: string, path: string] => {

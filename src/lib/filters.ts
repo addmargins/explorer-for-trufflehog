@@ -12,13 +12,18 @@ const presetDays: Record<Exclude<DatePreset, "all" | "custom">, number> = {
   "90d": 90,
 };
 
+const localDayStart = (value: string, offset = 0) => {
+  const [year = 0, month = 1, day = 1] = value.split("-").map(Number);
+  return new Date(year, month - 1, day + offset).getTime();
+};
+
 export const dateRange = (filters: Filters, now: number): [number, number] | null => {
   if (filters.datePreset === "all") {
     return null;
   }
   if (filters.datePreset === "custom") {
-    const from = filters.dateFrom ? Date.parse(`${filters.dateFrom}T00:00:00`) : -Infinity;
-    const to = filters.dateTo ? Date.parse(`${filters.dateTo}T23:59:59.999`) : Infinity;
+    const from = filters.dateFrom ? localDayStart(filters.dateFrom) : -Infinity;
+    const to = filters.dateTo ? localDayStart(filters.dateTo, 1) - 1 : Infinity;
     return [from, to];
   }
   return [now - presetDays[filters.datePreset] * dayMs, now];
@@ -70,9 +75,7 @@ const matchesDate = (
   if (finding.firstSeen === null) {
     return includeUndated;
   }
-  return finding.occurrences.some(
-    (item) => item.timestamp !== null && item.timestamp >= range[0] && item.timestamp <= range[1],
-  );
+  return finding.firstSeen >= range[0] && finding.firstSeen <= range[1];
 };
 
 export const applyFilters = (

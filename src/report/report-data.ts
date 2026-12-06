@@ -302,7 +302,7 @@ const coversOf = (input: ReportInput): Array<string> => {
     others.length > 0
       ? `${others.join("; ")}.`
       : dated
-        ? "All findings with a timestamp in this period."
+        ? "All findings whose earliest timestamp is in this period."
         : "Everything in the uploaded scan files.",
   ];
   const undated = input.undatedByDateFilter;

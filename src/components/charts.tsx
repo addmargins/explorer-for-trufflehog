@@ -147,6 +147,9 @@ const total = (bucket: TimelineBucket) =>
 const bucketLabel = (bucket: TimelineBucket, unit: string) =>
   unit === "day" ? formatDay(bucket.start) : formatDayRange(bucket.start, bucket.end);
 
+const columnSize = (unit: string, step: number) =>
+  step === 1 ? `1 ${unit}` : `${formatNumber(step)} ${unit}s`;
+
 export const Timeline = ({
   buckets,
   earlier,
@@ -155,12 +158,14 @@ export const Timeline = ({
   onFullRange,
   onRange,
   span,
+  step,
   undated,
   unit,
 }: {
   buckets: ReadonlyArray<TimelineBucket>;
   span: readonly [number, number] | null;
   unit: string;
+  step: number;
   undated: number;
   earlier: number;
   later: number;
@@ -184,7 +189,7 @@ export const Timeline = ({
         <span>
           {span === null
             ? "No findings with a timestamp"
-            : `${formatDayRange(span[0], span[1])} · 1 column = 1 ${unit}`}
+            : `${formatDayRange(span[0], span[1])} · 1 column = ${columnSize(unit, step)}`}
           {undated > 0 ? ` · ${formatNumber(undated)} without a timestamp` : ""}
           {outside.length > 0
             ? ` · ${outside.join(" and ")} ${earlier + later === 1 ? "finding" : "findings"} not shown`

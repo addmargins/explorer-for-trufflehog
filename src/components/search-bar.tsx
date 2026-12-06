@@ -100,7 +100,8 @@ const TimePicker = ({
       {(close) => (
         <div className="timepicker-panel col">
           <p className="hint">
-            When the commit, message or file holding the secret was made, not when it was scanned.
+            Uses each finding&apos;s earliest timestamp: when the commit, message or file holding
+            the secret was made, not when it was scanned.
           </p>
           <div className="preset-grid">
             {presets.map(([value, label]) => (

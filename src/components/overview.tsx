@@ -279,7 +279,7 @@ export const Overview = ({
           </Button>
         ))}
       </div>
-      <Panel className="span-all" title="Findings by timestamp">
+      <Panel className="span-all" title="Findings by earliest timestamp">
         <Timeline
           buckets={timeline.buckets}
           earlier={timeline.earlier}
@@ -288,6 +288,7 @@ export const Overview = ({
           onFullRange={setFullRange}
           onRange={onRange}
           span={timeline.span}
+          step={timeline.step}
           undated={timeline.undated}
           unit={timeline.unit}
         />

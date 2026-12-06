@@ -39,6 +39,7 @@ Drop the files on the page. To try it first, click **Load sample data** on the f
 - **Verified / Unknown / Unverified:** TruffleHog's verification outcome. Unknown means `VerificationError` is set. Unverified means the secret did not work when TruffleHog checked it, or its detector cannot verify it (e.g. custom regex detectors without a verification server); it does not mean safe.
 - **Several files at one location:** the location shows its riskiest result (Verified, then Unknown, then Unverified), whatever order the files were loaded in. To see only the current state, load only the latest scan.
 - **Verification skipped:** a file you mark as run with `--no-verification` (in **Files**, or from the banner shown when no result in a file is Verified or has a `VerificationError`). TruffleHog writes `Verified: false` either way, so the page cannot tell on its own. If the same credential is Verified or Unknown at another location, its Verification skipped locations show that status; the finding's details say where it came from. Unverified elsewhere does not change them. The CSV `status` column and the `status:` search use the same values: `verified`, `unknown`, `verification_skipped`, `unverified`.
+- **Timestamp:** when the commit, message or file holding the secret was made, not when it was scanned. The timeline and the Timestamp filter use each finding's earliest timestamp.
 
 ## Secret handling
 
