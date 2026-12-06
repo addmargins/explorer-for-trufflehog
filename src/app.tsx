@@ -82,8 +82,6 @@ const focusCurrentTab = () =>
 
 const transparentToLayout = { display: "contents" } as const;
 
-const quote = (value: string) => `"${value.replaceAll(/["\\]/g, String.raw`\$&`)}"`;
-
 export default function App() {
   const [state, dispatch] = useReducer(reducer, initialState);
   const [tab, setTab] = useState<Tab>("overview");
@@ -267,10 +265,11 @@ export default function App() {
     dispatch({ filters: next, type: "setFilters" });
   };
   const scopeLabel = () => {
-    const { org, repository } = state.filters.scope;
+    const { file, org, repository } = state.filters.scope;
     const orgName = allFindings.find((finding) => finding.org === org)?.orgName ?? org;
     const base = orgName ?? "All organizations";
-    return repository === null ? base : `${base} › ${repository || "(none)"}`;
+    const withRepository = repository === null ? base : `${base} › ${repository || "(none)"}`;
+    return file === undefined ? withRepository : `${withRepository} › ${file || "(no file)"}`;
   };
   const exportReport = () => {
     if (buildingReportRef.current) {
@@ -317,9 +316,7 @@ export default function App() {
     } else if (scope.repository === null) {
       setScope({ org: scope.org, repository: key });
     } else {
-      const query = state.filters.query.trim();
-      const file = key === "" ? "-file:*" : `file:${quote(key)}`;
-      setFilters({ query: query === "" ? file : `(${query}) AND ${file}` });
+      setScope({ ...scope, file: key });
       setTab("findings");
     }
     requestAnimationFrame(() => {

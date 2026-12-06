@@ -2,6 +2,7 @@ import type { SortingState } from "@tanstack/react-table";
 import {
   emptyFilters,
   type FieldFilter,
+  type FileIdentity,
   type Filters,
   type ListFilterKey,
   type Scope,
@@ -38,9 +39,9 @@ export type Action =
   | { type: "removeFieldFilter"; index: number }
   | { type: "sortBy"; id: string; firstDesc: boolean };
 
-export const keyOf = (file: { name: string; size: number }) => `${file.size}:${file.name}`;
+export const keyOf = (file: FileIdentity) => `${file.size}:${file.lastModified}:${file.name}`;
 
-export const unseen = (taken: Set<string>) => (file: { name: string; size: number }) => {
+export const unseen = (taken: Set<string>) => (file: FileIdentity) => {
   const key = keyOf(file);
   const fresh = !taken.has(key);
   taken.add(key);

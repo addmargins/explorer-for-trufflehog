@@ -77,6 +77,32 @@ const ChoiceList = ({
   );
 };
 
+export const repositoryChoices = (findings: ReadonlyArray<Finding>, org: string | null) =>
+  choicesOf(
+    findings.filter((finding) => org === null || finding.org === org),
+    (finding) => [
+      JSON.stringify([finding.org, finding.repository]),
+      finding.repository,
+      org === null ? finding.orgName : "",
+    ],
+  );
+
+const FileChip = ({ onScope, scope }: { onScope: (scope: Scope) => void; scope: Scope }) =>
+  scope.file === undefined ? null : (
+    <span className="chip">
+      <span className="mono" title={scope.file}>
+        {scope.file || "(no file)"}
+      </span>
+      <button
+        aria-label="Remove file from scope"
+        onClick={() => onScope({ org: scope.org, repository: scope.repository })}
+        type="button"
+      >
+        ×
+      </button>
+    </span>
+  );
+
 export const ScopeBar = ({
   findings,
   onScope,
@@ -95,14 +121,7 @@ export const ScopeBar = ({
       ]),
     [findings],
   );
-  const repositories = useMemo(
-    () =>
-      choicesOf(
-        findings.filter((finding) => scope.org === null || finding.org === scope.org),
-        (finding) => [finding.repository, finding.repository, ""],
-      ),
-    [findings, scope.org],
-  );
+  const repositories = useMemo(() => repositoryChoices(findings, scope.org), [findings, scope.org]);
   const orgLabel = orgs.find((org) => org.key === scope.org)?.label ?? scope.org;
 
   return (
@@ -158,17 +177,17 @@ export const ScopeBar = ({
         {(close) => (
           <ChoiceList
             choices={repositories}
-            current={scope.repository}
+            current={JSON.stringify([scope.org, scope.repository])}
             noun="repositories"
             onPick={(key) => {
-              const org =
-                scope.org ?? findings.find((finding) => finding.repository === key)?.org ?? null;
-              onScope({ org, repository: key });
+              const [org, repository] = JSON.parse(key) as [string, string];
+              onScope({ org, repository });
               close();
             }}
           />
         )}
       </Popover>
+      <FileChip onScope={onScope} scope={scope} />
     </nav>
   );
 };

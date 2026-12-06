@@ -70,6 +70,7 @@ const named = (name: string, megabytes?: number) => {
 const upload = (records: Array<MaskedRecord>, notChecked: boolean): UploadedFile => ({
   ...expected,
   id: "f",
+  lastModified: 0,
   name: "scan.json",
   notChecked,
   records,
