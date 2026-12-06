@@ -8,49 +8,96 @@ import {
   parse,
   SyntaxError as LiqeSyntaxError,
 } from "liqe";
+import { repositoryKey } from "./normalize.ts";
 import type { Finding, Occurrence } from "./types.ts";
 
 type ValueTest = (value: string) => boolean;
 type FindingTest = (finding: Finding) => boolean;
 
-const escapeRegExp = (value: string) => value.replaceAll(/[.*+?^${}()|[\]\\]/g, String.raw`\$&`);
+const wildcard = /[*?]/;
 
-const wildcardTest = (pattern: string): ValueTest => {
-  const source = pattern
-    .split(/([*?])/)
-    .map((part) => (part === "*" ? ".*" : part === "?" ? "." : escapeRegExp(part)))
-    .join("");
-  const regex = new RegExp(`^${source}$`, "is");
-  return (value) => regex.test(value);
+// Greedy matching with one backtrack point, so it runs in time proportional to
+// pattern length times value length; a regex can backtrack exponentially on `*?*?*?`.
+const globMatches = (pattern: string, value: string): boolean => {
+  let p = 0;
+  let v = 0;
+  let star = -1;
+  let starV = 0;
+  while (v < value.length) {
+    if (pattern[p] === "*") {
+      star = p++;
+      starV = v;
+    } else if (p < pattern.length && (pattern[p] === "?" || pattern[p] === value[v])) {
+      p++;
+      v++;
+    } else if (star === -1) {
+      return false;
+    } else {
+      p = star + 1;
+      v = ++starV;
+    }
+  }
+  while (pattern[p] === "*") {
+    p++;
+  }
+  return p === pattern.length;
 };
+
+const wildcardTest =
+  (pattern: string): ValueTest =>
+  (value) =>
+    globMatches(pattern, value.toLowerCase());
+
+// quoteUnparsableWords quotes wildcard words liqe cannot parse, behind this mark.
+const wildcardMark = "\u0000";
+
+export const quotedByUser = (expression: LiteralExpressionToken): boolean =>
+  expression.quoted && !String(expression.value).startsWith(wildcardMark);
 
 // liqe converts unquoted numbers, true, false and null (`0012` becomes 12) and then ends a
 // number's location at the converted length.
-export const expressionText = (expression: ExpressionToken, query: string): string =>
-  expression.type === "LiteralExpression" && !expression.quoted
-    ? (/^[^\s()]+/.exec(query.slice(expression.location.start))?.[0] ?? "")
-    : query.slice(expression.location.start, expression.location.end);
+export const expressionText = (expression: ExpressionToken, query: string): string => {
+  if (expression.type === "LiteralExpression" && !quotedByUser(expression)) {
+    return expression.quoted
+      ? String(expression.value).slice(wildcardMark.length)
+      : (/^[^\s()]+/.exec(query.slice(expression.location.start))?.[0] ?? "");
+  }
+  return query.slice(expression.location.start, expression.location.end);
+};
 
 class UnrunnableQueryError extends Error {}
 
 const literalText = (expression: LiteralExpressionToken, query: string): string =>
-  (expression.quoted ? expression.value : expressionText(expression, query)).toLowerCase();
+  (quotedByUser(expression)
+    ? String(expression.value)
+    : expressionText(expression, query)
+  ).toLowerCase();
+
+const digits = /^\d+$/;
+
+const repositoryUrl = /:\/\/|^[\w.-]+@[\w-]+\.[\w.-]+:/;
 
 const literalTest = (
   expression: LiteralExpressionToken,
   query: string,
   exact: boolean,
+  repository: boolean,
 ): ValueTest => {
-  const { quoted } = expression;
-  const text = literalText(expression, query);
+  const quoted = quotedByUser(expression);
+  const typed = literalText(expression, query);
+  // Repositories are stored as host/owner/name, so a pasted clone URL is reduced the same way.
+  const text = repository && repositoryUrl.test(typed) ? repositoryKey(typed) : typed;
   if (!quoted && text === "*") {
     return (item) => item !== "";
   }
-  if (!quoted && /[*?]/.test(text)) {
+  if (!quoted && wildcard.test(text)) {
     return wildcardTest(text);
   }
   if (exact) {
-    return (item) => item.toLowerCase() === text;
+    const number = digits.test(text) ? Number(text) : null;
+    return (item) =>
+      item.toLowerCase() === text ||
+      (number !== null && digits.test(item) && Number(item) === number);
   }
   return (item) => item.toLowerCase().includes(text);
 };
@@ -110,7 +157,11 @@ export const fieldAliases = new Map<string, Accessor>([
   ["org", (finding) => [finding.org, finding.orgName]],
   ["repo", (finding) => [finding.repository]],
   ["repository", (finding) => [finding.repository]],
-  ["source", each((item) => `${item.sourceType}\n${item.sourceName}\n${item.sourceKind}`)],
+  [
+    "source",
+    (finding) =>
+      finding.occurrences.flatMap((item) => [item.sourceType, item.sourceName, item.sourceKind]),
+  ],
   ["status", (finding) => [finding.verification]],
   ["test", (finding) => [String(finding.testFile)]],
   ["upload", each((item) => item.fileName)],
@@ -135,12 +186,14 @@ export const fieldValues = (finding: Finding, field: string): Array<string> => {
   return values;
 };
 
-const exactFields = new Set(["credential", "status", "test", "verified"]);
+const exactFields = new Set(["credential", "line", "status", "test", "verified"]);
+const repositoryFields = new Set(["repo", "repository"]);
 
 const valueTest = (
   { expression, field, operator }: TagToken,
   query: string,
   exact: boolean,
+  repository = false,
 ): ValueTest => {
   if (expression.type === "EmptyExpression") {
     throw new UnrunnableQueryError("Invalid query: missing value after :");
@@ -153,7 +206,7 @@ const valueTest = (
   }
   // liqe leaves out the operator of a bare word, despite its types.
   if (field.type === "ImplicitField" || operator.operator === ":" || operator.operator === ":=") {
-    return literalTest(expression, query, exact);
+    return literalTest(expression, query, exact, repository);
   }
   const compare = comparisons[operator.operator];
   const limit = expression.value;
@@ -168,7 +221,7 @@ const plainText = ({ expression }: TagToken, query: string): string | null => {
     return null;
   }
   const text = literalText(expression, query);
-  return expression.quoted || !/[*?]/.test(text) ? text : null;
+  return quotedByUser(expression) || !wildcard.test(text) ? text : null;
 };
 
 const credentialIdShape = /^c-\d+$/;
@@ -190,7 +243,8 @@ const tagTest = (tag: TagToken, query: string): FindingTest => {
     return (finding) => finding.searchText.split("\n").some(test);
   }
   const field = tag.field.name.toLowerCase();
-  const test = valueTest(tag, query, exactFields.has(field));
+  const exact = exactFields.has(field) || tag.operator.operator === ":=";
+  const test = valueTest(tag, query, exact, repositoryFields.has(field));
   return (finding) => fieldValues(finding, field).some(test);
 };
 
@@ -260,24 +314,24 @@ const parses = (query: string): boolean => {
 };
 
 const pathLike = /[/\\]|^[.~]/;
-const wildcard = /[*?]/;
 const unsupportedOperator = /[!+&|]/;
 const parenthesizedTerm =
-  /^(-?\(*)(-?)((?:(?![A-Za-z]:[/\\])[A-Za-z_][\w.]*:(?!\/\/))?)([^\s"()[\]{}]+?)(\)*)$/;
+  /^(-?\(*)(-?)((?:(?![A-Za-z]:[/\\])[A-Za-z_][\w.]*:=?(?!\/\/))?)([^\s"()[\]{}]+?)(\)*)$/;
 
 export const quoteUnparsableWords = (query: string): string =>
-  query.replaceAll(/\S+/g, (word) => {
+  query.replaceAll(/"(?:[^"\\]|\\.)*"?|[^\s"]+/g, (word) => {
     const [, open, negate, field = "", value, close] = parenthesizedTerm.exec(word) ?? [];
     if (
+      word.startsWith('"') ||
       value === undefined ||
       !pathLike.test(value) ||
-      wildcard.test(value) ||
       unsupportedOperator.test(value) ||
       parses(`${negate}${field}${value}`)
     ) {
       return word;
     }
-    return `${open}${negate}${field}"${value.replaceAll("\\", String.raw`\\`)}"${close}`;
+    const mark = wildcard.test(value) ? wildcardMark : "";
+    return `${open}${negate}${field}"${mark}${value.replaceAll("\\", String.raw`\\`)}"${close}`;
   });
 
 // liqe's parse time grows quadratically with the length of a word.

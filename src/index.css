@@ -365,12 +365,35 @@ small,
 }
 
 .search-help-panel {
-  width: min(460px, 90vw);
+  width: min(560px, 90vw);
+  max-height: 80vh;
+  overflow-y: auto;
   padding: 12px;
 }
 
 .search-help-panel ul {
+  margin: 8px 0;
   padding-left: 16px;
+}
+
+.search-help-rules {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.search-help-rules td {
+  padding: 4px 6px;
+  border-bottom: 1px solid var(--border);
+  vertical-align: top;
+}
+
+.search-help-rules td:first-child {
+  white-space: nowrap;
+}
+
+.search-help-panel summary {
+  cursor: pointer;
+  margin-top: 6px;
 }
 
 .popover {

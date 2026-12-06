@@ -1,4 +1,4 @@
-import { type RefObject, useState } from "react";
+import { type ReactNode, type RefObject, useState } from "react";
 import { compileQuery } from "../lib/query.ts";
 import type { DatePreset, Filters } from "../lib/types.ts";
 import { Button, formatDay, formatDayRange } from "./common.tsx";
@@ -140,13 +140,69 @@ const TimePicker = ({
   );
 };
 
-const examples = [
-  "aws",
-  "status:verified AND detector:aws",
-  "(detector:github OR detector:gitlab) NOT file:*.md",
-  'repo:"github.com/acme-corp/api-gateway"',
-  "visibility:private line:[1 TO 50]",
-  "SourceMetadata.Data.Git.file:config*",
+const rules: ReadonlyArray<{ example: string; meaning: ReactNode }> = [
+  {
+    example: "aws",
+    meaning: "Any value in the finding contains aws. C-0001 finds only that credential.",
+  },
+  { example: "file:config", meaning: "This field contains config." },
+  {
+    example: "repo:=github.com/acme-corp/api-gateway",
+    meaning: "This field is exactly that value.",
+  },
+  {
+    example: "file:*.env",
+    meaning: (
+      <>
+        Ends in .env. With <code>*</code> (any characters) or <code>?</code> (one), the value must
+        fit the whole field.
+      </>
+    ),
+  },
+  { example: "commit:2560*", meaning: "Starts with 2560." },
+  {
+    example: '"trufflehog - git"',
+    meaning: (
+      <>
+        Keeps the space; <code>*</code> inside quotes is plain text.
+      </>
+    ),
+  },
+  { example: "visibility:*", meaning: "This field has a value." },
+  {
+    example: String.raw`file:/\.ya?ml$/`,
+    meaning: (
+      <>
+        Regular expression, so quote a path between slashes: <code>{`file:"/src/"`}</code>.
+      </>
+    ),
+  },
+  {
+    example: "line:[10 TO 20]",
+    meaning: (
+      <>
+        Number range. Also <code>&gt;</code>, <code>&gt;=</code>, <code>&lt;</code>,{" "}
+        <code>&lt;=</code>.
+      </>
+    ),
+  },
+  {
+    example: "status:verified -detector:aws",
+    meaning: (
+      <>
+        Terms join with AND. <code>-</code> or <code>NOT</code> excludes. Write AND, OR, NOT in
+        capitals.
+      </>
+    ),
+  },
+  {
+    example: "(org:acme OR org:zeta) test:false",
+    meaning: (
+      <>
+        AND and OR read left to right, so group with <code>( )</code>.
+      </>
+    ),
+  },
 ];
 
 export const SearchBar = ({
@@ -179,7 +235,7 @@ export const SearchBar = ({
           aria-invalid={"error" in query}
           aria-label="Search findings"
           onChange={(event) => onChange({ query: event.target.value })}
-          placeholder='Lucene: text, field:value, AND / OR / NOT, "quoted phrase", wild*card   (press / to focus)'
+          placeholder='text, field:value, field:=whole value, AND / OR / NOT, "quoted phrase", wild*card   (press / to focus)'
           ref={inputRef}
           spellCheck={false}
           type="search"
@@ -191,47 +247,72 @@ export const SearchBar = ({
         <Popover align="right" button={<span>?</span>} className="search-help" label="Search help">
           {(close) => (
             <div className="search-help-panel">
-              <p>
-                Lucene query syntax, ignoring case. Bare words match any field, and a credential ID
-                such as C-0001 matches only that credential (quote it to search text); terms are
-                joined with <code>AND</code> unless you write <code>OR</code>. <code>NOT</code> or{" "}
-                <code>-</code> negates a term, <code>( )</code> groups, <code>NOT ( … )</code>{" "}
-                negates a group. <code>field:value</code> matches one field: a short name (
-                <code>credential</code>, <code>detector</code>, <code>org</code>, <code>repo</code>,{" "}
-                <code>file</code>, <code>line</code>, <code>user</code>, <code>email</code>,{" "}
-                <code>commit</code>, <code>status</code> =
-                verified/unknown/unverified/verification_skipped, <code>verified</code>,{" "}
-                <code>test</code> = true when the path looks like a test file, <code>source</code>,{" "}
-                <code>kind</code>, <code>decoder</code>, <code>upload</code>) or any field name from
-                the field list. Quote a value that has spaces. Paths and URLs such as{" "}
-                <code>github.com/org/repo</code> work as typed. <code>*</code> and <code>?</code>{" "}
-                are wildcards, <code>field:*</code> means the field has a value,{" "}
-                <code>/regex/</code> is a regular expression, <code>line:[10 TO 20]</code> and{" "}
-                <code>line:&gt;10</code> compare numbers. Secrets are searchable by their first few
-                characters only.
-              </p>
-              <p>
-                Not supported: <code>field:(a OR b)</code>, write <code>(field:a OR field:b)</code>;{" "}
-                <code>[10 TO *]</code>, write <code>&gt;=10</code>; <code>&amp;&amp; || ! +</code>,
-                write <code>AND OR NOT</code> and <code>-</code>. Use the Timestamp filter for
-                dates.
-              </p>
+              <table className="search-help-rules">
+                <tbody>
+                  {rules.map(({ example, meaning }) => (
+                    <tr key={example}>
+                      <td>
+                        <button
+                          className="link-button mono"
+                          onClick={() => {
+                            onChange({ query: example });
+                            close();
+                            inputRef.current?.focus();
+                          }}
+                          type="button"
+                        >
+                          {example}
+                        </button>
+                      </td>
+                      <td>{meaning}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
               <ul>
-                {examples.map((example) => (
-                  <li key={example}>
-                    <button
-                      className="link-button mono"
-                      onClick={() => {
-                        onChange({ query: example });
-                        close();
-                      }}
-                      type="button"
-                    >
-                      {example}
-                    </button>
-                  </li>
-                ))}
+                <li>
+                  Case is ignored. Secrets match only by their first few characters (none for short
+                  secrets), so a full secret finds nothing.
+                </li>
+                <li>
+                  <code>credential</code>, <code>line</code>, <code>status</code>,{" "}
+                  <code>verified</code> and <code>test</code> always match the whole value.
+                </li>
+                <li>
+                  Paths and URLs work as typed, and <code>repo:</code> also takes https:// and git@
+                  clone URLs. Quote one that contains <code>?</code> or{" "}
+                  <code>( ) [ ] {"{ }"} ! + &amp; |</code>.
+                </li>
               </ul>
+              <details>
+                <summary>Fields</summary>
+                <p>
+                  <code>credential</code>, <code>detector</code>, <code>org</code>,{" "}
+                  <code>repo</code>, <code>file</code>, <code>line</code>, <code>user</code>,{" "}
+                  <code>email</code>, <code>commit</code>, <code>status</code> (verified, unknown,
+                  unverified, verification_skipped), <code>verified</code>, <code>test</code> (true
+                  for test files), <code>source</code>, <code>kind</code>, <code>decoder</code>,{" "}
+                  <code>upload</code>, or any field name from the field list.
+                </p>
+              </details>
+              <details>
+                <summary>Not supported</summary>
+                <ul>
+                  <li>
+                    <code>field:(a OR b)</code>: write <code>(field:a OR field:b)</code>
+                  </li>
+                  <li>
+                    <code>[10 TO *]</code>: write <code>&gt;=10</code>
+                  </li>
+                  <li>
+                    <code>&amp;&amp; || ! +</code>: write <code>AND OR NOT -</code>
+                  </li>
+                  <li>
+                    <code>-( … )</code>: write <code>NOT ( … )</code>
+                  </li>
+                  <li>Dates: use the Timestamp filter</li>
+                </ul>
+              </details>
             </div>
           )}
         </Popover>

@@ -605,9 +605,49 @@ describe("search and filters", () => {
     expect(run("file:READ")).toEqual(["URI"]);
     expect(run("file:READ?E.md")).toEqual(["URI"]);
     expect(run("file:READ?.md")).toEqual([]);
+    expect(run("file:EAD*.m")).toEqual([]);
+    expect(run("file:*.md")).toEqual(["URI"]);
+    expect(run("file:*.en")).toEqual([]);
+    expect(run("file:.en")).toEqual(["AWS"]);
+    expect(run("status:verif*")).toEqual(["AWS"]);
+    expect(run("status:erif*")).toEqual([]);
     expect(run("redacted:exam*")).toEqual(["AWS"]);
     expect(run("/read.e/")).toEqual(["URI"]);
     expect(run("file:/^config/")).toEqual(["AWS"]);
+  });
+
+  it("matches a whole value with :=", () => {
+    expect(run("file:=readme.md")).toEqual(["URI"]);
+    expect(run("file:=readme")).toEqual([]);
+    expect(run("file:=READ*")).toEqual(["URI"]);
+    expect(run("file:=EAD*")).toEqual([]);
+    expect(run('repo:="example-org/payments"')).toEqual([]);
+    expect(run("repo:=github.com/example-org/payments")).toEqual(["AWS"]);
+    expect(run("line:1")).toEqual([]);
+    expect(run("line:=1")).toEqual([]);
+    expect(run("line:010")).toEqual(["URI"]);
+    expect(run("repo:https://github.com/Example-Org/Payments.git")).toEqual(["AWS"]);
+    expect(run("repo:git@github.com:example-org/payments.git")).toEqual(["AWS"]);
+    expect(run("repo:=https://github.com/example-org/payments")).toEqual(["AWS"]);
+    expect(run("repo:https://gitlab.com/example-org/payments")).toEqual([]);
+    expect(run('source:="trufflehog - git"')).toEqual(["AWS"]);
+    expect(run("source:trufflehog*")).toEqual(["AWS", "URI"]);
+    expect(quoteUnparsableWords("file:=.env")).toBe('file:=".env"');
+  });
+
+  it("keeps wildcards in words liqe cannot parse unquoted", () => {
+    expect(run("file:.env*")).toEqual([]);
+    expect(run("file:*/.env*")).toEqual(["AWS"]);
+    expect(run("file:=.env*")).toEqual([]);
+    expect(run("file:=config/*")).toEqual(["AWS"]);
+    expect(run("file:config/*.yml")).toEqual([]);
+    expect(run("-file:config/.e?v")).toEqual(["URI"]);
+    expect(run(".env*")).toEqual([]);
+    expect(run("*/.env")).toEqual(["AWS"]);
+    expect(run("file:config/* OR file:docs/*")).toEqual(["AWS"]);
+    expect(run("file:config/.e* file:*/.env")).toEqual(["AWS"]);
+    expect(compileQuery('"see config/* here" file:config/.env')).not.toHaveProperty("error");
+    expect(run(`file:${"*?".repeat(40)}z`)).toEqual([]);
   });
 
   it("searches pasted paths and URLs as phrases", () => {
@@ -651,7 +691,6 @@ describe("search and filters", () => {
       "aws || uri",
       "!aws",
       "+aws",
-      "file:config/*.yml",
       "!example-org/payments",
       "file:/[/",
     ]) {

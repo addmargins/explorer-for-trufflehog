@@ -153,7 +153,7 @@ export const parseRepoUrl = (value: string) => {
   return host === "" ? null : { host, segments };
 };
 
-const repositoryKey = (value: string): string => {
+export const repositoryKey = (value: string): string => {
   const parsed = parseRepoUrl(value);
   return parsed ? [parsed.host, ...parsed.segments].join("/").toLowerCase() : value;
 };
