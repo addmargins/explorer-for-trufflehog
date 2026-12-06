@@ -4,7 +4,7 @@ import { bounds } from "../lib/collections.ts";
 import { dayParts, formatRange } from "../lib/dates.ts";
 import { activeFilterCount, dateRange } from "../lib/filters.ts";
 import { credentialVerification, verificationRank } from "../lib/normalize.ts";
-import { compileQuery, expressionText, fieldAliases } from "../lib/query.ts";
+import { compileQuery, expressionText, fieldAliases, quotedByUser } from "../lib/query.ts";
 import {
   type BucketCounts,
   countValues,
@@ -128,7 +128,7 @@ const printTerm = ({ expression, field, operator }: TagToken, query: string) => 
   }
   // liqe's location of a quoted value is cut short by backslash escapes, so print the parsed value.
   const value =
-    expression.type === "LiteralExpression" && expression.quoted
+    expression.type === "LiteralExpression" && quotedByUser(expression)
       ? `"${String(expression.value).replaceAll(/["\\]/g, String.raw`\$&`)}"`
       : expressionText(expression, query);
   return value.includes("•") ? "(hidden term)" : `${field.name}${operator.operator}${value}`;
