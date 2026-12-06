@@ -75,10 +75,7 @@ const handlers: Handlers = {
       state,
     );
     const added = action.files.filter(unseen(new Set(kept.files.map(keyOf))));
-    return {
-      ...kept,
-      files: [...kept.files, ...added].toSorted((a, b) => a.uploadedAt.localeCompare(b.uploadedAt)),
-    };
+    return { ...kept, files: [...kept.files, ...added] };
   },
   clear: () => initialState,
   removeFieldFilter: (state, action) => ({

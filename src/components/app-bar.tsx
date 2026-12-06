@@ -1,7 +1,7 @@
 import { lacksVerification } from "../lib/normalize.ts";
 import { type ReactNode, useRef } from "react";
 import type { UploadedFile } from "../lib/types.ts";
-import { Button, formatDate, invalidQueryReason, keepFocus, plural } from "./common.tsx";
+import { Button, invalidQueryReason, keepFocus, plural } from "./common.tsx";
 import { Popover } from "./dropdown.tsx";
 import { Logo } from "./logo.tsx";
 
@@ -66,8 +66,7 @@ export const FilesMenu = ({
                 <div className="col">
                   <strong>{file.name}</strong>
                   <small className="muted">
-                    {plural(file.records.length, "result")} · {plural(file.skipped, "other line")} ·{" "}
-                    {formatDate(Date.parse(file.uploadedAt))}
+                    {plural(file.records.length, "result")} · {plural(file.skipped, "other line")}
                   </small>
                   {file.errors.length > 0 ? (
                     <details>
@@ -95,7 +94,7 @@ export const FilesMenu = ({
                       <small className="muted">
                         {verified
                           ? "Not available: verification ran for this file."
-                          : "This file's Unverified results show as Verification skipped."}
+                          : "This file's Unverified results show as Verification skipped, unless another file checked the same secret."}
                       </small>
                     </span>
                   </label>

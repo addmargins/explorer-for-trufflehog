@@ -1339,6 +1339,16 @@ small,
   overflow-wrap: anywhere;
 }
 
+.file-results {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.file-results li + li {
+  margin-top: 4px;
+}
+
 .related {
   list-style: none;
   padding: 0;

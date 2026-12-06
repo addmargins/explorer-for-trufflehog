@@ -3,7 +3,7 @@ import { verificationHelp, verificationLabels } from "../lib/enums.ts";
 import { dayParts, formatRange } from "../lib/dates.ts";
 import type { VerificationStatus } from "../lib/types.ts";
 
-export const formatDate = (time: number | null): string =>
+const formatDate = (time: number | null): string =>
   time === null
     ? "—"
     : new Date(time).toLocaleString(undefined, { ...dayParts, hour: "numeric", minute: "2-digit" });

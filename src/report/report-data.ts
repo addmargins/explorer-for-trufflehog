@@ -8,11 +8,11 @@ import { compileQuery, expressionText, fieldAliases, quotedByUser } from "../lib
 import {
   type BucketCounts,
   countValues,
+  credentialSpread,
   hierarchyRows,
   kpiCounts,
   orgLabel,
   repositoriesOf,
-  type RepositorySpread,
   totalsOf,
 } from "../lib/summary.ts";
 import type {
@@ -32,10 +32,26 @@ export type ReportData = ReturnType<typeof buildReportData>;
 
 const newest = (a: Finding, b: Finding) => (b.lastSeen ?? 0) - (a.lastSeen ?? 0);
 
-const credentialsOf = (findings: ReadonlyArray<Finding>, spread: RepositorySpread) =>
-  [...Map.groupBy(findings, (finding) => finding.credentialKey).values()].map((group) => {
+const byCredential = (findings: ReadonlyArray<Finding>) =>
+  Map.groupBy(findings, (finding) => finding.credentialKey);
+
+interface Context {
+  spread: ReturnType<typeof credentialSpread>;
+  /** Each credential's status from this report's own results. */
+  inScope: ReadonlyMap<string, VerificationStatus>;
+}
+
+const actOn = new Set<VerificationStatus>(["verified", "unknown"]);
+
+export const outsideMark = "*";
+export const outsideLegend = `${outsideMark} Status comes from outside this report.`;
+
+const credentialsOf = (findings: ReadonlyArray<Finding>, { inScope, spread }: Context) =>
+  [...byCredential(findings).values()].map((group) => {
     const latest = group.toSorted(newest)[0] ?? group[0];
+    const { verification } = latest;
     return {
+      allLocations: spread.get(latest.credentialKey)?.findings ?? group.length,
       detector: latest.detector,
       file: latest.file,
       firstSeen: bounds(group.map((finding) => finding.firstSeen))[0],
@@ -44,15 +60,24 @@ const credentialsOf = (findings: ReadonlyArray<Finding>, spread: RepositorySprea
       line: latest.line,
       locations: group.length,
       org: orgLabel(latest),
+      outside: inScope.get(latest.credentialKey) !== verification,
       repositories:
         spread.get(latest.credentialKey)?.repositories.size ?? repositoriesOf(group).size,
       repository: latest.repository,
-      verification: credentialVerification(group.map((finding) => finding.verification)),
+      verification,
     };
   });
 
+const urgency = ({ outside, verification }: ReportCredential) => {
+  const rank = verificationRank[verification];
+  if (!actOn.has(verification)) {
+    return rank;
+  }
+  return (outside ? 5 : 10) + rank;
+};
+
 const byUrgency = (a: ReportCredential, b: ReportCredential) =>
-  verificationRank[b.verification] - verificationRank[a.verification] ||
+  urgency(b) - urgency(a) ||
   b.repositories - a.repositories ||
   b.locations - a.locations ||
   a.id.localeCompare(b.id, "en", { numeric: true });
@@ -233,11 +258,11 @@ const sectionOf = (
   findings: ReadonlyArray<Finding>,
   org: string,
   hasVerification: boolean,
-  spread: RepositorySpread,
+  context: Context,
 ) => {
   const [repositories, moreRepositories] = top(rowsOf(findings, "repository"), 10);
   const [actions, moreActions] = top(
-    urgentOf(credentialsOf(findings, spread), hasVerification),
+    urgentOf(credentialsOf(findings, context), hasVerification),
     25,
   );
   return { actions, moreActions, moreRepositories, org, repositories, totals: totalsOf(findings) };
@@ -271,10 +296,10 @@ const printableDeep = <T>(value: T, drawable: DrawableCodePoints): T => {
 
 export interface ReportInput {
   findings: ReadonlyArray<Finding>;
+  allFindings: ReadonlyArray<Finding>;
   files: ReadonlyArray<UploadedFile>;
   filters: Filters;
   scope: string;
-  spread: RepositorySpread;
   /** The timestamp window the date filter applied, or null without one. */
   dateWindow: readonly [number, number] | null;
   /** Findings with no timestamp that the date filter leaves out, or keeps when asked to. */
@@ -294,9 +319,13 @@ const periodOf = (
 };
 
 const coversOf = (input: ReportInput): Array<string> => {
-  const others = describeFilters(input.filters, input.files, input.dateWindow)
-    .filter((line) => !line.startsWith(dateFilterLabel))
-    .map((line) => line.replace(new RegExp(`^${statusFilterLabel}: (.*)$`), "$1 secrets only"));
+  const { file, org, repository } = input.filters.scope;
+  const others = [
+    ...(org === null && repository === null && file === undefined ? [] : [`${input.scope} only`]),
+    ...describeFilters(input.filters, input.files, input.dateWindow)
+      .filter((line) => !line.startsWith(dateFilterLabel))
+      .map((line) => line.replace(new RegExp(`^${statusFilterLabel}: (.*)$`), "$1 secrets only")),
+  ];
   const dated = input.dateWindow !== null;
   const lines = [
     others.length > 0
@@ -316,10 +345,60 @@ const coversOf = (input: ReportInput): Array<string> => {
   return lines;
 };
 
-export const buildReportData = (input: ReportInput, drawable: DrawableCodePoints) => {
+const moreRisksText = (more: number, unlisted: ReadonlyArray<string>) => {
+  const except =
+    unlisted.length === 0
+      ? ""
+      : `, except ${number(unlisted.length)} listed only in the Credentials CSV${unlisted.length <= 20 ? `: ${unlisted.join(", ")}` : ""}`;
+  return more > 0
+    ? `…and ${number(more)} more. Appendix C lists them by organization${except}.`
+    : undefined;
+};
+
+const elsewhereText = (
+  credentials: ReadonlyArray<ReportCredential>,
+  listed: ReadonlyArray<ReportCredential>,
+) => {
+  const elsewhere = credentials.filter(
+    ({ outside, verification }) => outside && actOn.has(verification),
+  );
+  if (elsewhere.length === 0) {
+    return undefined;
+  }
+  const one = elsewhere.length === 1;
+  const listedIds = new Set(listed.map(({ id }) => id));
+  const below = elsewhere.every(({ id }) => listedIds.has(id));
+  return `${plural(elsewhere.length, "credential")} ${one ? "is" : "are"} Verified or Unknown outside this report (marked ${outsideMark}); ${one ? "it is" : "they are"} listed below${below ? "" : " or in Appendix C"} and counted that way in the Credentials CSV.`;
+};
+
+const markedFilesText = ({ files, findings }: ReportInput, skipped: number) => {
+  const marked = new Set(files.flatMap((file) => (file.notChecked ? [file.id] : [])));
+  const fromMarked = findings.filter((finding) => finding.fileIds.some((id) => marked.has(id)));
+  const elsewhere = fromMarked.length - skipped;
+  return fromMarked.length === 0
+    ? []
+    : [
+        `Findings from files marked as run with --no-verification: ${number(fromMarked.length)}. Shown as Verification skipped: ${number(skipped)}.${elsewhere > 0 ? ` Shown with another file's result: ${number(elsewhere)}.` : ""}`,
+      ];
+};
+
+export const buildReportData = (
+  input: ReportInput,
+  drawable: DrawableCodePoints,
+  now = Date.now(),
+) => {
   const { findings } = input;
   const totals = totalsOf(findings);
-  const credentials = credentialsOf(findings, input.spread);
+  const context: Context = {
+    inScope: new Map(
+      [...byCredential(findings)].map(([key, group]) => [
+        key,
+        credentialVerification(group.map((finding) => finding.recordedVerification)),
+      ]),
+    ),
+    spread: credentialSpread(input.allFindings),
+  };
+  const credentials = credentialsOf(findings, context);
   const hasVerification = totals.verified + totals.unknown + totals.unverified > 0;
   const orgRows = rowsOf(findings, "org");
   const orgGroups = orgRows.map((row) => ({
@@ -330,13 +409,19 @@ export const buildReportData = (input: ReportInput, drawable: DrawableCodePoints
   const spread = credentials
     .filter((credential) => credential.repositories > 1)
     .toSorted(byUrgency);
-  const counts = kpiCounts(findings, input.spread);
+  const counts = kpiCounts(findings, context.spread);
   const [orgs, moreOrgs] = top(orgRows, 10);
   const [repositories, moreRepositories] = top(rowsOf(findings, "repository"), 12);
-  const [topRisks, moreRisks] = top(urgentOf(credentials, hasVerification), 5);
+  const urgent = urgentOf(credentials, hasVerification);
+  const [topRisks, moreRisks] = top(urgent, 5);
+  const sections = orgGroups
+    .slice(0, 10)
+    .map((group) => sectionOf(group.findings, group.label, hasVerification, context));
+  const inAppendixC = new Set(sections.flatMap(({ actions }) => actions.map(({ id }) => id)));
+  const unlisted = urgent.slice(5).flatMap(({ id }) => (inAppendixC.has(id) ? [] : [id]));
   const takeaways: Array<string> = [];
-  const span = bounds(findings.flatMap((finding) => [finding.firstSeen, finding.lastSeen]));
-  const timeZone = timeZoneLabel();
+  const span = bounds(findings.map((finding) => finding.firstSeen));
+  const timeZone = timeZoneLabel(now);
   if (hasVerification) {
     const hotspots = orgGroups
       .map(({ findings: group, label }): [string, number] => [
@@ -369,11 +454,7 @@ export const buildReportData = (input: ReportInput, drawable: DrawableCodePoints
         `Verified credentials in 2 or more repositories: ${number(counts.spreadVerified.credentials)} (${plural(counts.spreadVerified.findings, "finding")}).`,
       );
     }
-    if (totals.verification_skipped > 0) {
-      takeaways.push(
-        `${plural(totals.verification_skipped, "finding")} come from files marked as run with --no-verification.`,
-      );
-    }
+    takeaways.push(...markedFilesText(input, totals.verification_skipped));
   } else {
     takeaways.push(
       counts.total.findings === 0
@@ -395,23 +476,33 @@ export const buildReportData = (input: ReportInput, drawable: DrawableCodePoints
         name: file.name,
         notChecked: file.notChecked,
         results: file.records.length,
-        uploadedAt: file.uploadedAt,
       })),
       filtered: activeFilterCount(input.filters) > 0,
       covers: coversOf(input),
+      created: new Date(now).toLocaleString("en-US", {
+        ...dayParts,
+        hour: "numeric",
+        minute: "2-digit",
+      }),
+      elsewhere: elsewhereText(credentials, topRisks),
       filters: describeFilters(input.filters, input.files, input.dateWindow),
       moreOrgs,
       moreRepositories,
-      moreRisks,
+      moreRisks: moreRisksText(moreRisks, unlisted),
+      moreSummaryOrgs:
+        orgRows.length <= 5
+          ? undefined
+          : `…and ${number(orgRows.length - 5)} more${orgRows.length > 10 ? ". Appendix A lists 5 of them." : " in Appendix A."}`,
       orgs,
       otherDetectors: detectorCounts.slice(8).reduce((sum, [, count]) => sum + count, 0),
       repositories,
       scope: input.scope,
-      sections: orgGroups
-        .slice(0, 10)
-        .map((group) => sectionOf(group.findings, group.label, hasVerification, input.spread)),
+      sections,
       sources: countValues(findings, (finding) => finding.sources).slice(0, 6),
-      period: `${periodOf(input.dateWindow, span)} (timestamps in ${timeZone})`,
+      period: `${periodOf(
+        input.dateWindow,
+        bounds(findings.flatMap((finding) => [finding.firstSeen, finding.lastSeen])),
+      )} (timestamps in ${timeZone})`,
       span,
       spread: spread.slice(0, 12),
       takeaways,
