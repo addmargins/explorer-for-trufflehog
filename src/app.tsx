@@ -15,6 +15,7 @@ import {
   SampleBanner,
   type Tab,
 } from "./components/app-bar.tsx";
+import { invalidQueryReason } from "./components/common.tsx";
 import { FieldSidebar } from "./components/field-sidebar.tsx";
 import { FilterBar } from "./components/filter-bar.tsx";
 import { FindingDrawer } from "./components/finding-drawer.tsx";
@@ -275,8 +276,34 @@ export default function App() {
     const withRepository = repository === null ? base : `${base} › ${repository || "(none)"}`;
     return file === undefined ? withRepository : `${withRepository} › ${file || "(no file)"}`;
   };
+  const exportFindings = () => {
+    if ("error" in compileQuery(state.filters.query)) {
+      notify(invalidQueryReason, "error");
+      return null;
+    }
+    const findings = applyFilters(allFindings, state.filters, presetPickedAt);
+    if (findings.length === 0) {
+      notify("No findings match the current filters.", "error");
+      return null;
+    }
+    return findings;
+  };
+  const exportRows = (rows: ReadonlyArray<Finding>) => {
+    const keys = rows === filtered ? null : new Set(rows.map(({ key }) => key));
+    const findings = exportFindings();
+    if (findings === null) {
+      return;
+    }
+    const picked = keys === null ? findings : findings.filter(({ key }) => keys.has(key));
+    if (picked.length === 0) {
+      notify("None of the selected rows match the current filters.", "error");
+      return;
+    }
+    notify(exportCsv(picked, allFindings, keys !== null), "info");
+  };
   const exportReport = () => {
-    if (buildingReportRef.current) {
+    const findings = buildingReportRef.current ? null : exportFindings();
+    if (findings === null) {
       return;
     }
     buildingReportRef.current = true;
@@ -285,13 +312,13 @@ export default function App() {
     import("./report/index.ts")
       .then(({ renderReport }) =>
         renderReport({
+          allFindings,
           files: state.files,
           filters: state.filters,
-          findings: filtered,
+          findings,
           dateWindow: dateRange(state.filters, presetPickedAt),
           undatedByDateFilter: undatedByDateFilter(allFindings, state.filters, presetPickedAt),
           scope: scopeLabel(),
-          spread,
         }),
       )
       .then((blob) => {
@@ -460,7 +487,7 @@ export default function App() {
               <FindingsTable
                 activeKey={openKey}
                 findings={filtered}
-                onExport={(rows) => notify(exportCsv(rows, allFindings, rows !== filtered), "info")}
+                onExport={exportRows}
                 onOpen={(finding) => setOpenKey(finding.key)}
                 onOrder={setOrder}
                 onSort={(id, firstDesc) => dispatch({ firstDesc, id, type: "sortBy" })}

@@ -15,6 +15,7 @@ import cjk from "./fonts/report-cjk.woff2?inline";
 import bold from "./fonts/report-sans-bold.woff2?inline";
 import regular from "./fonts/report-sans-regular.woff2?inline";
 import {
+  outsideNote,
   plural,
   type ReportCredential,
   type ReportData,
@@ -197,6 +198,13 @@ const Status = ({ status }: { status: VerificationStatus }) => (
   </View>
 );
 
+const CredentialStatus = ({ row }: { row: ReportCredential }) => (
+  <View>
+    <Status status={row.verification} />
+    {row.outside ? <Text style={styles.small}>{outsideNote(row.outside)}</Text> : null}
+  </View>
+);
+
 const Label = ({ bold, row }: { bold?: boolean; row: ReportRow }) => (
   <View>
     <Text style={bold ? styles.bold : {}}>{row.label}</Text>
@@ -333,11 +341,11 @@ const CredentialsHeading = ({ data }: { data: ReportData }) => (
 
 const topRiskColumns: Array<Column<ReportCredential>> = [
   ["Credential", "11%", (row) => <Text style={styles.mono}>{row.id}</Text>],
-  ["TruffleHog", "14%", (row) => <Status status={row.verification} />],
+  ["TruffleHog", "14%", (row) => <CredentialStatus row={row} />],
   ["Detector", "13%", (row) => row.detector],
   ["Organization", "15%", (row) => row.org],
-  ["Repository / location", "28%", (row) => row.repository || "—"],
-  ["Repos", "6%", (row) => number(row.repositories), "right"],
+  ["Repository / location", "24%", (row) => row.repository || "—"],
+  ["Repos\n(all files)", "10%", (row) => number(row.repositories), "right"],
   ["Earliest timestamp", "13%", (row) => day(row.firstSeen), "right"],
 ];
 
@@ -364,20 +372,13 @@ const SummaryPage = ({ data }: { data: ReportData }) => (
     </View>
     <Notices data={data} />
     <Kpis data={data} />
+    {data.elsewhere ? <Text style={note}>{data.elsewhere}</Text> : null}
     <Text style={styles.h2}>Summary</Text>
     <Bullets lines={data.takeaways} />
     <CredentialsHeading data={data} />
-    <Table
-      columns={topRiskColumns}
-      more={andMore(data.moreRisks, ". Appendix C lists them by organization.")}
-      rows={data.topRisks}
-    />
+    <Table columns={topRiskColumns} more={data.moreRisks} rows={data.topRisks} />
     <Text style={styles.h2}>By organization</Text>
-    <Table
-      columns={orgSummaryColumns}
-      more={andMore(data.orgs.length - 5 + data.moreOrgs, " in Appendix A.")}
-      rows={data.orgs.slice(0, 5)}
-    />
+    <Table columns={orgSummaryColumns} more={data.moreSummaryOrgs} rows={data.orgs.slice(0, 5)} />
     <Text style={[styles.small, { marginTop: 10 }]}>
       Credential IDs match the CSV exported from the same set of files. Definitions are in Appendix
       D.
@@ -403,7 +404,7 @@ const RiskPage = ({ data }: { data: ReportData }) => (
   <ReportPage data={data}>
     <Text style={styles.h1}>Appendix A: Scan and findings</Text>
     <View style={{ flexDirection: "row", flexWrap: "wrap", marginTop: 10 }}>
-      <MetaItem label="Timestamps of findings">
+      <MetaItem label="Earliest timestamps of findings">
         {data.span[0] === null
           ? "No findings with a timestamp"
           : `${day(data.span[0])} – ${day(data.span[1])}`}
@@ -455,10 +456,10 @@ const RiskPage = ({ data }: { data: ReportData }) => (
 const credentialColumns: Array<Column<ReportCredential>> = [
   ["Credential", "11%", (row) => <Text style={styles.mono}>{row.id}</Text>],
   ["Detector", "14%", (row) => row.detector],
-  ["TruffleHog", "14%", (row) => <Status status={row.verification} />],
-  ["Repos", "8%", (row) => number(row.repositories), "right"],
-  ["Locations", "8%", (row) => number(row.locations), "right"],
-  ["Newest location", "45%", (row) => row.repository || row.org],
+  ["TruffleHog", "14%", (row) => <CredentialStatus row={row} />],
+  ["Repos\n(all files)", "10%", (row) => number(row.repositories), "right"],
+  ["Locations\n(all files)", "11%", (row) => number(row.allLocations), "right"],
+  ["Newest location in this report", "40%", (row) => row.repository || row.org],
 ];
 
 const PatternsPage = ({ data }: { data: ReportData }) => (
@@ -500,10 +501,10 @@ const fileLine = (row: ReportCredential) => {
 const actionColumns: Array<Column<ReportCredential>> = [
   ["Credential", "10%", (row) => <Text style={styles.mono}>{row.id}</Text>],
   ["Detector", "12%", (row) => row.detector],
-  ["TruffleHog", "13%", (row) => <Status status={row.verification} />],
+  ["TruffleHog", "13%", (row) => <CredentialStatus row={row} />],
   [
     "Repository / location",
-    "47%",
+    "44%",
     (row) => (
       <View>
         <Text>{row.repository || "—"}</Text>
@@ -511,7 +512,7 @@ const actionColumns: Array<Column<ReportCredential>> = [
       </View>
     ),
   ],
-  ["Locations", "7%", (row) => number(row.locations), "right"],
+  ["Locations\nin this org", "10%", (row) => number(row.locations), "right"],
   ["Latest timestamp", "11%", (row) => day(row.lastSeen), "right"],
 ];
 
@@ -528,6 +529,7 @@ const OrgSection = ({ data, section }: { data: ReportData; section: ReportSectio
       {number(section.totals.credentials)} credentials
     </Text>
     <Text style={styles.h2}>Repositories and locations</Text>
+    <Text style={intro}>Counts are findings in this organization by their own result.</Text>
     <Table
       columns={riskColumns("Repository / location")}
       more={morePlaces(section.moreRepositories, "repositories and locations")}
@@ -538,7 +540,7 @@ const OrgSection = ({ data, section }: { data: ReportData; section: ReportSectio
       <Text>No Verified or Unknown credential in this organization.</Text>
     ) : (
       <>
-        <Text style={intro}>Verified first.</Text>
+        <Text style={intro}>Verified first. Status covers the whole report.</Text>
         <Table
           columns={actionColumns}
           more={andMore(

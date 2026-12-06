@@ -458,9 +458,9 @@ export const toFinding = (key: string, group: Array<Occurrence>): Finding => {
 };
 
 export const verificationRank: Record<VerificationStatus, number> = {
-  verification_skipped: 1,
+  verification_skipped: 0,
   unknown: 2,
-  unverified: 0,
+  unverified: 1,
   verified: 3,
 };
 

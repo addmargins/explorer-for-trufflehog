@@ -36,7 +36,13 @@ const credentialColumns: Array<[header: string, value: (group: Array<Finding>) =
   ["status", (group) => credentialVerification(group.map((finding) => finding.verification))],
   ["detector", ([first]) => first?.detector ?? ""],
   ["secret_preview", ([first]) => (first ? secretPreview(first) : "")],
-  ["locations", (group) => group.map(place).join(" | ")],
+  [
+    "locations",
+    (group) =>
+      group
+        .map((finding) => place(finding).replaceAll("%", "%25").replaceAll("|", "%7C"))
+        .join(" | "),
+  ],
   ["links", (group) => group.map((finding) => finding.link).join(" | ")],
   ["rotation_guide", ([first]) => (first ? rotationGuide(first) : "")],
 ];
