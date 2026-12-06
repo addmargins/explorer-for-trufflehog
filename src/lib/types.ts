@@ -14,10 +14,13 @@ export interface MaskedRecord {
   prepared?: PreparedOccurrence;
 }
 
+export type FileIdentity = Pick<File, "lastModified" | "name" | "size">;
+
 export type UploadedFile = ParseResult & {
   id: string;
   name: string;
   size: number;
+  lastModified: number;
   uploadedAt: string;
   notChecked: boolean;
   sample?: true;
@@ -123,6 +126,7 @@ export type DatePreset = "1d" | "7d" | "30d" | "90d" | "365d" | "all" | "custom"
 export interface Scope {
   org: string | null;
   repository: string | null;
+  file?: string;
 }
 
 export interface Filters {

@@ -16,6 +16,7 @@ const sampleUpload = (notChecked = false, seed = 3): UploadedFile => {
   return {
     ...parseTruffleHogText(text),
     id: `sample-${seed}`,
+    lastModified: 0,
     name: `sample-${seed}.json`,
     notChecked,
     size: text.length,

@@ -4,20 +4,20 @@ import { type ParseResult, parseTruffleHogText } from "./lib/parse.ts";
 import { parseFile, unreadable } from "./lib/parse-file.ts";
 import { findingCounts } from "./lib/normalize.ts";
 import { createSampleFile } from "./lib/sample.ts";
-import type { UploadedFile } from "./lib/types.ts";
+import type { FileIdentity, UploadedFile } from "./lib/types.ts";
 
 export type Notify = (message: string, tone?: "error" | "info") => number;
 
 const maxFileBytes = 512 * 1024 * 1024;
 
 const toUpload = (
-  name: string,
-  size: number,
+  { lastModified, name, size }: FileIdentity,
   result: ParseResult,
   uploadedAt = Date.now(),
 ): UploadedFile => ({
   ...result,
   id: crypto.randomUUID(),
+  lastModified,
   name,
   notChecked: false,
   size,
@@ -34,7 +34,7 @@ export const readResultFiles = (files: ReadonlyArray<File>, signal?: AbortSignal
               `File is larger than ${maxFileBytes / 1024 / 1024} MB; split it and upload the parts`,
             )
           : await parseFile(file, now, signal);
-      return toUpload(file.name, file.size, result, now + index);
+      return toUpload(file, result, now + index);
     }),
   );
 };
@@ -42,7 +42,10 @@ export const readResultFiles = (files: ReadonlyArray<File>, signal?: AbortSignal
 export const sampleFile = (): UploadedFile => {
   const text = createSampleFile(240, 7);
   return {
-    ...toUpload("sample-trufflehog.json", text.length, parseTruffleHogText(text)),
+    ...toUpload(
+      { lastModified: 0, name: "sample-trufflehog.json", size: text.length },
+      parseTruffleHogText(text),
+    ),
     sample: true,
   };
 };

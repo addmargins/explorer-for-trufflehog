@@ -220,6 +220,12 @@ const maskSensitiveKeys = (value: Json, sensitive: boolean): Json => {
   return sensitive && value !== null ? maskSecret(String(value)) : value;
 };
 
+// Repository, path, link and author come from the source, not the detector. Matching secret
+// strings there also hits usernames, hosts and emails that detectors report as parts of a
+// credential, so these fields only lose URL credentials.
+const locationFields = new Set(["sourcemetadata", "sourcename"]);
+const noKnown = knownOf([]);
+
 const sanitizeField = (key: string, value: Json, known: Known): Json => {
   const lower = key.toLowerCase();
   if (secretFields.has(lower)) {
@@ -230,7 +236,7 @@ const sanitizeField = (key: string, value: Json, known: Known): Json => {
       ? mapObject(value, (_key, item) => (typeof item === "string" ? maskSecret(item) : null))
       : null;
   }
-  const stripped = stripCredentialsDeep(value, known);
+  const stripped = stripCredentialsDeep(value, locationFields.has(lower) ? noKnown : known);
   return lower === "extradata" ? maskSensitiveKeys(stripped, !isJsonObject(stripped)) : stripped;
 };
 

@@ -48,9 +48,10 @@ const matchesLists = (
     return listFilterValues[key](finding).some((value) => selected.includes(value));
   });
 
-const matchesScope = (finding: Finding, { org, repository }: Filters["scope"]): boolean =>
+const matchesScope = (finding: Finding, { file, org, repository }: Filters["scope"]): boolean =>
   (org === null || finding.org === org) &&
-  (repository === null || finding.repository === repository);
+  (repository === null || finding.repository === repository) &&
+  (file === undefined || finding.file === file);
 
 const matchesFields = (finding: Finding, filters: Filters): boolean =>
   filters.fields.every(

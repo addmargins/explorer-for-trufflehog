@@ -7,6 +7,8 @@ import {
   summarizeUploadReport,
 } from "../hooks.ts";
 import { percent } from "../components/common.tsx";
+import { tilesOf } from "../components/overview.tsx";
+import { repositoryChoices } from "../components/scope-bar.tsx";
 import { defaultSorting, initialState, reducer } from "../state.ts";
 import { bounds } from "./collections.ts";
 import { csvCell, rotationGuide, toCredentialCsvExport } from "./export.ts";
@@ -105,6 +107,7 @@ const upload = (
 ): UploadedFile => ({
   ...parseTruffleHogText(text),
   id: name,
+  lastModified: 0,
   name,
   notChecked: false,
   size: text.length,
@@ -157,6 +160,102 @@ describe("secret protection", () => {
     expect(stored).not.toContain("hunter2");
     expect(stored).not.toContain("ghpass");
   });
+
+  it("keeps locations that SecretParts also names, without URL credentials", () => {
+    const token = `glpat-${"x".repeat(20)}`;
+    const record = {
+      ...gitResult,
+      DetectorName: "Gitlab",
+      Raw: token,
+      RawV2: `${token}https://gitlab.com`,
+      SecretParts: { host: "https://gitlab.com", key: token, username: "oakridge-health" },
+      SourceMetadata: {
+        Data: {
+          Git: {
+            ...gitResult.SourceMetadata.Data.Git,
+            repository: "https://dev:hunter2hunter2@gitlab.com/oakridge-health/portal.git",
+          },
+        },
+      },
+      VerificationError: `rejected ${token}`,
+    };
+    const stored = JSON.stringify(parseTruffleHogText(line(record)));
+    expect(stored).not.toContain(token.slice(6));
+    expect(stored).not.toContain("hunter2hunter2");
+    const [finding] = findingsOf(upload(line(record)));
+    expect(finding?.repository).toBe("gitlab.com/oakridge-health/portal");
+    expect(finding?.orgName).toBe("oakridge-health");
+  });
+
+  const password = `Fake${"p".repeat(12)}99`;
+  const key = `Fake${"k".repeat(20)}0000`;
+  it.each([
+    [
+      "gitlab.com host",
+      "https://gitlab.com/oakridge-health/portal.git",
+      "a.env",
+      key,
+      { host: "https://gitlab.com", key },
+    ],
+    [
+      "self-hosted GitLab path",
+      "https://git.acme.example/gitlab/team/app.git",
+      "a.env",
+      key,
+      { host: "https://git.acme.example/gitlab", key },
+    ],
+    [
+      "Bitbucket username",
+      "https://bitbucket.org/acme-dev01/payments.git",
+      "a.env",
+      password,
+      { password, username: "acme-dev01" },
+    ],
+    [
+      "Jira and Okta domain",
+      "https://github.com/acme/web.git",
+      "acme.okta.com/jira.yml",
+      key,
+      {
+        domain: "acme.okta.com",
+        email: "jane.doe@acme.example",
+        site: "acme.atlassian.net",
+        token: key,
+      },
+    ],
+    [
+      "URL user:pw@",
+      "https://git.acme.example/team/app.git",
+      "a.env",
+      password,
+      { host: "git.acme.example", password, username: "svc01" },
+    ],
+  ])(
+    "keeps the location when SecretParts holds a %s",
+    (_shape, repository, file, secret, parts) => {
+      const base = {
+        ...gitResult,
+        SourceMetadata: {
+          Data: { Git: { ...gitResult.SourceMetadata.Data.Git, file, repository } },
+        },
+      };
+      const [plain] = findingsOf(upload(line(base)));
+      const record = {
+        ...base,
+        Raw: secret,
+        RawV2: Object.values(parts).join(":"),
+        SecretParts: parts,
+        VerificationError: `rejected ${secret}`,
+      };
+      const [finding] = findingsOf(upload(line(record)));
+      expect([finding?.org, finding?.repository, finding?.file]).toEqual([
+        plain?.org,
+        plain?.repository,
+        file,
+      ]);
+      expect(JSON.stringify(parseTruffleHogText(line(record)))).not.toContain(secret);
+    },
+  );
 
   it("keeps results whose SecretParts or ExtraData has an unexpected shape", () => {
     const token = "ghp_ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
@@ -585,6 +684,28 @@ describe("search and filters", () => {
     );
   });
 
+  it("scopes to one exact file path", () => {
+    const files = ["a/.env", "a/.env.production", "c.yml", "C.yml", `${"deep/".repeat(98)}x`, ""];
+    const atFiles = findingsOf(
+      upload(
+        files
+          .map((file) =>
+            line({
+              ...gitResult,
+              SourceMetadata: { Data: { Git: { ...gitResult.SourceMetadata.Data.Git, file } } },
+            }),
+          )
+          .join("\n"),
+      ),
+    );
+    for (const file of files) {
+      const scope = { file, org: null, repository: null };
+      expect(applyFilters(atFiles, { ...emptyFilters, scope }, 0).map((item) => item.file)).toEqual(
+        [file],
+      );
+    }
+  });
+
   it("ignores only the skipped field when counting a facet", () => {
     const detectors = [...new Set(findings.map((item) => item.detector))];
     const picked = { ...emptyFilters, detectors: ["URI"] };
@@ -937,6 +1058,52 @@ describe("KPI counts", () => {
   });
 });
 
+it("lists as many findings as a repository choice counts, per organization", () => {
+  const text = [
+    ["S3", 3, "AKIAS3S3S3S3S3S3"],
+    ["Gcs", 11, "AKIAGCS1GCS1GCS1"],
+    ["Gcs", 11, "AKIAGCS2GCS2GCS2"],
+  ].map(([source, sourceType, raw]) =>
+    line({
+      DetectorName: "AWS",
+      DetectorType: 2,
+      Raw: raw,
+      SourceMetadata: { Data: { [String(source)]: { bucket: "backups" } } },
+      SourceType: sourceType,
+      Verified: true,
+    }),
+  );
+  const findings = findingsOf(upload(text.join("\n")));
+  const choices = repositoryChoices(findings, null);
+  expect(choices.map((choice) => [choice.label, choice.count])).toEqual([
+    ["backups", 2],
+    ["backups", 1],
+  ]);
+  for (const choice of choices) {
+    const [org, repository] = JSON.parse(choice.key) as [string, string];
+    const scope = { org, repository };
+    expect(applyFilters(findings, { ...emptyFilters, scope }, 0)).toHaveLength(choice.count);
+  }
+});
+
+describe("KPI tiles", () => {
+  const findings = findingsOf(upload([gitResult, githubResult].map(line).join("\n")));
+  const spread = credentialSpread(findings);
+
+  it.each(["verified", "unknown", "unverified"] as const)(
+    "list what they count under Status %s",
+    (status) => {
+      const filters = { ...emptyFilters, verification: [status] };
+      for (const tile of tilesOf(kpiCounts(applyFilters(findings, filters, 0), spread), true)) {
+        const listed = applyFilters(findings, { ...filters, ...tile.filters }, 0);
+        expect(tile.disabledReason ? "0" : String(bucketCounts(listed).credentials)).toBe(
+          tile.value,
+        );
+      }
+    },
+  );
+});
+
 describe("timeline", () => {
   it("keeps day buckets on midnight across a daylight saving change", () => {
     const zone = process.env.TZ;
@@ -1008,7 +1175,7 @@ describe("repository and organization scans", () => {
   });
 });
 
-it("adds files in pick order, once per name and size, replacing the sample", () => {
+it("adds files in pick order, once per name, size and save time, replacing the sample", () => {
   const sample = { ...upload(line(gitResult), "sample"), sample: true as const };
   const withSample = reducer(
     { ...initialState, filters: { ...emptyFilters, files: ["sample"] } },
@@ -1023,6 +1190,21 @@ it("adds files in pick order, once per name and size, replacing the sample", () 
   );
   expect(loaded.files).toEqual([first, second]);
   expect(loaded.filters.files).toEqual([]);
+});
+
+it("keeps two files with the same name and size saved at different times", () => {
+  const older = { ...upload(line(gitResult), "r.json"), id: "a", lastModified: 1 };
+  const newer = {
+    ...upload(line(githubResult), "r.json"),
+    id: "b",
+    lastModified: 2,
+    size: older.size,
+  };
+  const loaded = [[older], [newer], [{ ...older, id: "c" }]].reduce(
+    (state, files) => reducer(state, { files, type: "addFiles" }),
+    initialState,
+  );
+  expect(loaded.files.map((file) => file.id)).toEqual(["a", "b"]);
 });
 
 describe("upload report", () => {
