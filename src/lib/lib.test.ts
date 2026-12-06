@@ -104,18 +104,13 @@ const githubResult = {
 const line = (value: unknown) => JSON.stringify(value);
 const logLine = line({ level: "info-0", msg: "finished scanning" });
 
-const upload = (
-  text: string,
-  name = "scan.json",
-  uploadedAt = "2024-01-01T00:00:00.000Z",
-): UploadedFile => ({
+const upload = (text: string, name = "scan.json"): UploadedFile => ({
   ...parseTruffleHogText(text),
   id: name,
   lastModified: 0,
   name,
   notChecked: false,
   size: text.length,
-  uploadedAt,
 });
 
 const findingsOf = (...files: Array<UploadedFile>) => groupFindings(buildOccurrences(files));
@@ -522,17 +517,12 @@ describe("hierarchy", () => {
       },
       Verified: false,
     };
-    const findings = findingsOf(
-      upload(line(gitResult), "old", "2024-01-01T00:00:00Z"),
-      upload(line(rotated), "new", "2024-02-01T00:00:00Z"),
-    );
+    const findings = findingsOf(upload(line(gitResult), "old"), upload(line(rotated), "new"));
     expect(findings).toHaveLength(1);
     expect(findings[0]?.verification).toBe("verified");
-    const swapped = findingsOf(
-      upload(line(rotated), "old", "2024-01-01T00:00:00Z"),
-      upload(line(gitResult), "new", "2024-02-01T00:00:00Z"),
-    );
+    const swapped = findingsOf(upload(line(rotated), "old"), upload(line(gitResult), "new"));
     expect(swapped[0]?.verification).toBe("verified");
+    expect([findings[0]?.latest.fileName, swapped[0]?.latest.fileName]).toEqual(["old", "new"]);
     expect(findings[0]?.occurrences).toHaveLength(2);
     expect(findings[0]?.commits).toHaveLength(2);
   });
@@ -997,16 +987,13 @@ describe("files marked as run with --no-verification", () => {
     expect(findingsOf(file)[0]?.verification).toBe("verification_skipped");
     const live = { ...upload(line(gitResult)), notChecked: true };
     expect(findingsOf(live)[0]?.verification).toBe("verified");
-    const later = {
-      ...upload(line(gitResult), "rescan.json", "2025-01-01T00:00:00.000Z"),
-      notChecked: true,
-    };
+    const later = { ...upload(line(gitResult), "rescan.json"), notChecked: true };
     expect(findingsOf(upload(line(gitResult)), later)[0]?.verification).toBe("verified");
   });
 
-  it("ranks Verification skipped above Unverified, since those secrets may be live", () => {
-    expect(verificationRank.verification_skipped).toBeGreaterThan(verificationRank.unverified);
-    expect(verificationRank.verification_skipped).toBeLessThan(verificationRank.unknown);
+  it("ranks a checked Unverified result above Verification skipped", () => {
+    expect(verificationRank.unverified).toBeGreaterThan(verificationRank.verification_skipped);
+    expect(verificationRank.unverified).toBeLessThan(verificationRank.unknown);
   });
 
   it("keeps credential IDs when a file is marked", () => {
@@ -1025,14 +1012,13 @@ describe("files marked as run with --no-verification", () => {
     expect(ids(true)).toEqual(ids(false));
   });
 
-  it("ranks a credential by its riskiest status", () => {
-    expect(credentialVerification(["verification_skipped", "unverified"])).toBe(
-      "verification_skipped",
-    );
+  it("ranks a credential by its checked results first", () => {
+    expect(credentialVerification(["verification_skipped", "unverified"])).toBe("unverified");
+    expect(credentialVerification(["verification_skipped"])).toBe("verification_skipped");
     expect(credentialVerification(["verification_skipped", "unknown"])).toBe("unknown");
   });
 
-  it("lifts Verification skipped locations to Verified or Unknown found in another file", () => {
+  it("shows a credential's checked result at its Verification skipped locations", () => {
     expect(statusesNextToMarked(true)).toEqual(
       expect.arrayContaining([
         ["verified", "verified"],
@@ -1042,9 +1028,50 @@ describe("files marked as run with --no-verification", () => {
     expect(statusesNextToMarked(false)).toEqual(
       expect.arrayContaining([
         ["unverified", "unverified"],
-        ["verification_skipped", "verification_skipped"],
+        ["unverified", "verification_skipped"],
       ]),
     );
+  });
+});
+
+const shown = (...files: Array<UploadedFile>) =>
+  findingsOf(...files)
+    .toSorted((a, b) => a.repository.localeCompare(b.repository))
+    .map(({ credentialId, latest, repository, verification }) => [
+      repository,
+      verification,
+      credentialId,
+      latest.fileName,
+    ]);
+
+describe("one status per credential", () => {
+  const unknown = upload(
+    line({ ...inRepo("a"), VerificationError: "timeout", Verified: false }),
+    "a.json",
+  );
+  const verified = upload(line(inRepo("b")), "b.json");
+  const marked = {
+    ...upload(line({ ...inRepo("c"), Verified: false }), "c.json"),
+    notChecked: true,
+  };
+
+  it("is the riskiest checked result at every location, in any upload order", () => {
+    const statuses = shown(unknown, verified, marked);
+    expect(statuses.map(([, status]) => status)).toEqual(["verified", "verified", "verified"]);
+    expect(shown(marked, verified, unknown)).toEqual(statuses);
+  });
+
+  it("does not change when a marked file is added", () => {
+    const [before] = shown(unknown);
+    expect(shown(unknown, marked)).toContainEqual(before);
+  });
+
+  it("lists each file's own result", () => {
+    expect(findingsOf(unknown, verified, marked)[0]?.fileResults).toEqual([
+      { fileId: "a.json", fileName: "a.json", verification: "unknown" },
+      { fileId: "b.json", fileName: "b.json", verification: "verified" },
+      { fileId: "c.json", fileName: "c.json", verification: "verification_skipped" },
+    ]);
   });
 });
 
@@ -1275,13 +1302,13 @@ it("adds files in pick order, once per name, size and save time, replacing the s
     { files: [sample], type: "addFiles" },
   );
   expect(reducer(withSample, { files: [], type: "addFiles" }).files).toEqual([sample]);
-  const first = upload(line(gitResult), "first", "2024-01-01T00:00:00.000Z");
-  const second = upload(line(gitResult), "second", "2024-01-01T00:00:00.001Z");
+  const first = upload(line(gitResult), "first");
+  const second = upload(line(gitResult), "second");
   const loaded = [[second], [first, { ...first, id: "again" }], [second]].reduce(
     (state, files) => reducer(state, { files, type: "addFiles" }),
     withSample,
   );
-  expect(loaded.files).toEqual([first, second]);
+  expect(loaded.files).toEqual([second, first]);
   expect(loaded.filters.files).toEqual([]);
 });
 

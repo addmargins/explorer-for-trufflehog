@@ -75,7 +75,6 @@ const upload = (records: Array<MaskedRecord>, notChecked: boolean): UploadedFile
   notChecked,
   records,
   size: 1,
-  uploadedAt: "",
 });
 const describe = (result: ParseResult) =>
   classifyUpload({ ...upload([], false), ...result }).detail;

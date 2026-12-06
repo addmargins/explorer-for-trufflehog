@@ -21,7 +21,6 @@ export type UploadedFile = ParseResult & {
   name: string;
   size: number;
   lastModified: number;
-  uploadedAt: string;
   notChecked: boolean;
   sample?: true;
 };
@@ -30,7 +29,6 @@ export interface Occurrence {
   id: string;
   fileId: string;
   fileName: string;
-  uploadedAt: string;
   index: number;
   /** 1-based; the item index for a JSON array. */
   fileLine: number;
@@ -80,17 +78,20 @@ export interface Occurrence {
   weakCredential: boolean;
 }
 
-export type PreparedOccurrence = Omit<
-  Occurrence,
-  "fileId" | "id" | "index" | "record" | "uploadedAt"
->;
+export type PreparedOccurrence = Omit<Occurrence, "fileId" | "id" | "index" | "record">;
+
+export interface FileResult {
+  fileId: string;
+  fileName: string;
+  verification: VerificationStatus;
+}
 
 export interface Finding {
   key: string;
   credentialId: string;
   credentialKey: string;
   weakCredential: boolean;
-  /** Newest upload first. */
+  /** Riskiest result first. */
   occurrences: Array<Occurrence>;
   latest: Occurrence;
 
@@ -103,8 +104,12 @@ export interface Finding {
   link: string;
   redacted: string;
 
+  /** The credential's status, the same at each of its locations. */
   verification: VerificationStatus;
+  /** This location's own results. */
   recordedVerification: VerificationStatus;
+  /** The credential's result in each uploaded file that holds it. */
+  fileResults: ReadonlyArray<FileResult>;
   testFile: boolean;
   users: Array<string>;
   commits: Array<string>;

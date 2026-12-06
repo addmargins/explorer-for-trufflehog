@@ -13,7 +13,6 @@ const maxFileBytes = 512 * 1024 * 1024;
 const toUpload = (
   { lastModified, name, size }: FileIdentity,
   result: ParseResult,
-  uploadedAt = Date.now(),
 ): UploadedFile => ({
   ...result,
   id: crypto.randomUUID(),
@@ -21,20 +20,19 @@ const toUpload = (
   name,
   notChecked: false,
   size,
-  uploadedAt: new Date(uploadedAt).toISOString(),
 });
 
 export const readResultFiles = (files: ReadonlyArray<File>, signal?: AbortSignal) => {
   const now = Date.now();
   return Promise.all(
-    files.map(async (file, index) => {
+    files.map(async (file) => {
       const result =
         file.size > maxFileBytes
           ? unreadable(
               `File is larger than ${maxFileBytes / 1024 / 1024} MB; split it and upload the parts`,
             )
           : await parseFile(file, now, signal);
-      return toUpload(file, result, now + index);
+      return toUpload(file, result);
     }),
   );
 };

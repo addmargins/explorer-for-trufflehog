@@ -5,6 +5,7 @@ import { maxTime, repositoriesOf } from "./summary.ts";
 import { asNumber, asString, asStringMap, getKey, isJsonObject } from "./json.ts";
 import { findingSchema, type TruffleHogFinding } from "./schema.ts";
 import type {
+  FileResult,
   Finding,
   Json,
   JsonObject,
@@ -366,7 +367,6 @@ export const toOccurrence = (
     id: `${file.id}:${index}`,
     index,
     record: stored.data,
-    uploadedAt: file.uploadedAt,
     verification:
       file.notChecked && prepared.verification === "unverified"
         ? "verification_skipped"
@@ -398,8 +398,24 @@ export const findingCounts = (
   return { added: keys.size - before, total: keys.size };
 };
 
-const newestFirst = (a: Occurrence, b: Occurrence) =>
-  b.uploadedAt.localeCompare(a.uploadedAt) || b.index - a.index;
+export const verificationRank: Record<VerificationStatus, number> = {
+  verification_skipped: 0,
+  unknown: 2,
+  unverified: 1,
+  verified: 3,
+};
+
+export const credentialVerification = (
+  statuses: ReadonlyArray<VerificationStatus>,
+): VerificationStatus =>
+  statuses.reduce((worst, status) =>
+    verificationRank[status] > verificationRank[worst] ? status : worst,
+  );
+
+const riskiestFirst = (a: Occurrence, b: Occurrence) =>
+  verificationRank[b.verification] - verificationRank[a.verification] ||
+  a.fileName.localeCompare(b.fileName) ||
+  b.index - a.index;
 
 const unique = (values: Iterable<string>) => [...new Set(values)].filter((value) => value !== "");
 
@@ -421,14 +437,9 @@ export const isTestPath = (file: string, kind: string): boolean => {
 };
 
 export const toFinding = (key: string, group: Array<Occurrence>): Finding => {
-  const occurrences = group.toSorted(newestFirst);
+  const occurrences = group.toSorted(riskiestFirst);
   const [latest] = occurrences as [Occurrence, ...Array<Occurrence>];
   const [firstSeen, lastSeen] = bounds(occurrences.map((item) => item.timestamp));
-  const checked = occurrences.flatMap(({ verification }) =>
-    verification === "verification_skipped" ? [] : [verification],
-  );
-  const verification =
-    checked.length === 0 ? "verification_skipped" : credentialVerification(checked);
   return {
     commits: unique(occurrences.map((item) => item.commit)),
     credentialId: "",
@@ -436,6 +447,7 @@ export const toFinding = (key: string, group: Array<Occurrence>): Finding => {
     detector: latest.detector,
     file: latest.file,
     fileIds: unique(occurrences.map((item) => item.fileId)),
+    fileResults: [],
     firstSeen,
     key,
     lastSeen,
@@ -451,25 +463,20 @@ export const toFinding = (key: string, group: Array<Occurrence>): Finding => {
     sources: unique(occurrences.map((item) => item.sourceType || item.sourceKind)),
     testFile: isTestPath(latest.file, latest.sourceKind),
     users: unique(occurrences.map((item) => item.user)),
-    recordedVerification: verification,
-    verification,
+    recordedVerification: latest.verification,
+    verification: latest.verification,
     weakCredential: latest.weakCredential,
   };
 };
 
-export const verificationRank: Record<VerificationStatus, number> = {
-  verification_skipped: 1,
-  unknown: 2,
-  unverified: 0,
-  verified: 3,
-};
-
-export const credentialVerification = (
-  statuses: ReadonlyArray<VerificationStatus>,
-): VerificationStatus =>
-  statuses.reduce((worst, status) =>
-    verificationRank[status] > verificationRank[worst] ? status : worst,
-  );
+const fileResultsOf = (occurrences: ReadonlyArray<Occurrence>): Array<FileResult> =>
+  [...Map.groupBy(occurrences, (item) => item.fileId)]
+    .map(([fileId, items]) => ({
+      fileId,
+      fileName: items[0]?.fileName ?? "",
+      verification: credentialVerification(items.map((item) => item.verification)),
+    }))
+    .toSorted((a, b) => a.fileName.localeCompare(b.fileName));
 
 const idRank = (status: VerificationStatus) =>
   verificationRank[status === "verification_skipped" ? "unverified" : status];
@@ -506,21 +513,18 @@ export const groupFindings = (occurrences: ReadonlyArray<Occurrence>): Array<Fin
     toFinding(key, group),
   );
   const ids = credentialIds(grouped);
-  const strongest = new Map(
+  const credentials = new Map(
     [...Map.groupBy(grouped, (finding) => finding.credentialKey)].map(([key, group]) => [
       key,
-      credentialVerification(group.map((finding) => finding.verification)),
+      {
+        fileResults: fileResultsOf(group.flatMap((finding) => finding.occurrences)),
+        verification: credentialVerification(group.map((finding) => finding.verification)),
+      },
     ]),
   );
-  return grouped.map((finding) => {
-    const elsewhere = strongest.get(finding.credentialKey) ?? finding.verification;
-    const inherits =
-      finding.verification === "verification_skipped" &&
-      (elsewhere === "verified" || elsewhere === "unknown");
-    return {
-      ...finding,
-      credentialId: ids.get(finding.credentialKey) ?? "",
-      verification: inherits ? elsewhere : finding.verification,
-    };
-  });
+  return grouped.map((finding) => ({
+    ...finding,
+    ...credentials.get(finding.credentialKey),
+    credentialId: ids.get(finding.credentialKey) ?? "",
+  }));
 };

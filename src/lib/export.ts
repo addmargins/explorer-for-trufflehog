@@ -1,4 +1,3 @@
-import { credentialVerification } from "./normalize.ts";
 import type { Finding } from "./types.ts";
 
 const formulaStart = /^[\s　]*[=+\-@＝＋－＠]|^[\t\r]/;
@@ -33,10 +32,16 @@ const place = ({ file, line, repository }: Finding) =>
 
 const credentialColumns: Array<[header: string, value: (group: Array<Finding>) => string]> = [
   ["credential_id", ([first]) => first?.credentialId ?? ""],
-  ["status", (group) => credentialVerification(group.map((finding) => finding.verification))],
+  ["status", ([first]) => first?.verification ?? ""],
   ["detector", ([first]) => first?.detector ?? ""],
   ["secret_preview", ([first]) => (first ? secretPreview(first) : "")],
-  ["locations", (group) => group.map(place).join(" | ")],
+  [
+    "locations",
+    (group) =>
+      group
+        .map((finding) => place(finding).replaceAll("%", "%25").replaceAll("|", "%7C"))
+        .join(" | "),
+  ],
   ["links", (group) => group.map((finding) => finding.link).join(" | ")],
   ["rotation_guide", ([first]) => (first ? rotationGuide(first) : "")],
 ];
