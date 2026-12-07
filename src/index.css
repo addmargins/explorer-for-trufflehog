@@ -1285,7 +1285,7 @@ small,
   font-size: 12px;
 }
 
-.drawer-crumbs .link-button {
+.drawer .link-button {
   overflow-wrap: anywhere;
   text-align: left;
 }

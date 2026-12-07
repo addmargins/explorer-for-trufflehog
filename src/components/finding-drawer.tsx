@@ -6,6 +6,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { verificationLabels } from "../lib/enums.ts";
 import { flattenRecord } from "../lib/normalize.ts";
 import type { FieldFilter, Finding, Json, Scope } from "../lib/types.ts";
 import {
@@ -94,22 +95,84 @@ const credential = (finding: Finding) => (
   </span>
 );
 
-const sectionsOf = (finding: Finding): Array<[string, Array<RowSpec>]> => {
+const location = (finding: Finding) =>
+  `${finding.file || "—"}${finding.line === null ? "" : `:${finding.line}`}`;
+
+type OpenFinding = (key: string) => void;
+
+const LocationLink = ({ finding, onOpen }: { finding: Finding; onOpen: OpenFinding }) => (
+  <button className="link-button" onClick={() => onOpen(finding.key)} type="button">
+    {finding.repository || finding.orgName} ·{" "}
+    {finding.file ? location(finding) : <DateTime time={finding.firstSeen} />}
+  </button>
+);
+
+export const statusRows = (
+  finding: Finding,
+  related: ReadonlyArray<Finding>,
+  onOpen: OpenFinding,
+): Array<RowSpec> => {
+  const deciders =
+    finding.recordedVerification === finding.verification
+      ? []
+      : related.filter((item) => item.recordedVerification === finding.verification);
+  const decider = deciders.at(0);
+  const byFile: Array<RowSpec> =
+    finding.fileResults.length > 1 ? [["Secret by uploaded file", fileResults(finding)]] : [];
+  const decided: Array<RowSpec> =
+    decider === undefined
+      ? []
+      : [
+          [
+            `${verificationLabels[finding.verification]} result at`,
+            <span key="from">
+              <LocationLink finding={decider} onOpen={onOpen} /> in {decider.latest.fileName}
+              {deciders.length > 1 ? ` and ${plural(deciders.length - 1, "other location")}` : ""}
+            </span>,
+          ],
+        ];
+  return [["Secret status", badge(finding)], ...byFile, ...decided];
+};
+
+type Section = [title: string, rows: Array<RowSpec>, hint?: string];
+
+export const verificationSections = (
+  finding: Finding,
+  related: ReadonlyArray<Finding>,
+  onOpen: OpenFinding,
+): Array<Section> => {
+  const { latest } = finding;
+  const status = statusRows(finding, related, onOpen);
+  const raw: Array<RowSpec> = [
+    ["Verified", String(latest.verification === "verified"), "Verified"],
+    ["VerificationError", latest.verificationError, "VerificationError"],
+    ["VerificationFromCache", String(latest.verificationFromCache), "VerificationFromCache"],
+  ];
+  if (status.length === 1) {
+    return [["TruffleHog verification", [...status, ...raw]]];
+  }
+  return [
+    [
+      "TruffleHog verification · secret",
+      status,
+      "Secret status is the riskiest result across all its locations and uploaded files.",
+    ],
+    [
+      "TruffleHog verification · this location",
+      [["Status", <VerificationBadge key="here" status={finding.recordedVerification} />], ...raw],
+    ],
+  ];
+};
+
+const sectionsOf = (
+  finding: Finding,
+  related: ReadonlyArray<Finding>,
+  onOpen: OpenFinding,
+): Array<Section> => {
   const { latest } = finding;
   const kindPath = latest.sourceKind.split(" / ").at(-1) ?? "";
   return [
-    [
-      "TruffleHog verification",
-      [
-        ["Status", badge(finding)],
-        ...(finding.fileResults.length > 1
-          ? [["Result by file", fileResults(finding)] satisfies RowSpec]
-          : []),
-        ["Verified", String(latest.verification === "verified"), "Verified"],
-        ["VerificationError", latest.verificationError, "VerificationError"],
-        ["VerificationFromCache", String(latest.verificationFromCache), "VerificationFromCache"],
-      ],
-    ],
+    ...verificationSections(finding, related, onOpen),
     [
       "Location",
       [
@@ -168,9 +231,6 @@ const secretRows = (finding: Finding): Array<RowSpec> => {
   ];
 };
 
-const location = (finding: Finding) =>
-  `${finding.file || "—"}${finding.line === null ? "" : `:${finding.line}`}`;
-
 const trapTab = (event: ReactKeyboardEvent<HTMLElement>) => {
   if (event.key !== "Tab") {
     return;
@@ -217,7 +277,7 @@ export const FindingDrawer = ({
   order: ReadonlyArray<string>;
   related: ReadonlyArray<Finding>;
   onClose: () => void;
-  onOpen: (key: string) => void;
+  onOpen: OpenFinding;
   onScope: (scope: Scope) => void;
   onFilter: AddFilter;
 }) => {
@@ -382,9 +442,10 @@ export const FindingDrawer = ({
         </div>
       </header>
       <div className="drawer-body">
-        {sectionsOf(finding).map(([title, rows]) => (
+        {sectionsOf(finding, related, onOpen).map(([title, rows, hint]) => (
           <section className="drawer-section" key={title}>
             <h3>{title}</h3>
+            {hint === undefined ? null : <p className="hint">{hint}</p>}
             <dl>
               <Rows fields={finding.latest.fields} onFilter={onFilter} rows={rows} />
             </dl>
@@ -406,9 +467,7 @@ export const FindingDrawer = ({
             <ul className="related">
               {related.map((item) => (
                 <li key={item.key}>
-                  <button className="link-button" onClick={() => onOpen(item.key)} type="button">
-                    {item.repository || item.orgName} · {location(item)}
-                  </button>
+                  <LocationLink finding={item} onOpen={onOpen} />
                 </li>
               ))}
             </ul>
