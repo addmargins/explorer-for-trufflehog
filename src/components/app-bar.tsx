@@ -151,9 +151,22 @@ export const AppBar = ({
   const hasFiles = files.length > 0;
   return (
     <header className="appbar row">
-      <h1 className="brand row">
-        <Logo />
-        <strong>Explorer for TruffleHog</strong>
+      <h1 className="brand">
+        <a
+          className="row"
+          href="./"
+          onClick={(event) => {
+            if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
+              return;
+            }
+            event.preventDefault();
+            onTab("overview");
+            window.scrollTo({ top: 0 });
+          }}
+        >
+          <Logo />
+          <strong>Explorer for TruffleHog</strong>
+        </a>
       </h1>
       <nav aria-label="Views" className="tabs">
         {(["overview", "findings"] as const).map((name) => (
