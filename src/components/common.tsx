@@ -29,6 +29,9 @@ export const invalidQueryReason = "Fix the search query first: it is not applied
 
 export const formatNumber = (value: number): string => value.toLocaleString();
 
+export const scrollBehavior = (): ScrollBehavior =>
+  window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth";
+
 export const plural = (count: number, one: string, many = `${one}s`): string =>
   `${formatNumber(count)} ${count === 1 ? one : many}`;
 

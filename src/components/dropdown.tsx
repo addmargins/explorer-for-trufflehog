@@ -1,5 +1,14 @@
-import { Button, formatNumber } from "./common.tsx";
-import { type ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { Button, formatNumber, plural, scrollBehavior } from "./common.tsx";
+import {
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 
 export const Popover = ({
   align = "left",
@@ -8,6 +17,9 @@ export const Popover = ({
   className = "",
   disabledReason,
   label,
+  onOpenChange,
+  open: controlledOpen,
+  opener,
 }: {
   button: ReactNode;
   label?: string;
@@ -15,17 +27,33 @@ export const Popover = ({
   children: (close: () => void) => ReactNode;
   align?: "left" | "right";
   className?: string;
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
+  /** Opened the popover from elsewhere, so it gets focus back instead of the trigger. */
+  opener?: HTMLElement;
 }) => {
-  const [open, setOpen] = useState(false);
+  const [ownOpen, setOwnOpen] = useState(false);
+  const open = controlledOpen ?? ownOpen;
+  const setOpen = useCallback(
+    (next: boolean) => {
+      setOwnOpen(next);
+      onOpenChange?.(next);
+    },
+    [onOpenChange],
+  );
   const root = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
   const panel = useRef<HTMLDivElement>(null);
   const wasOpen = useRef(false);
+  const returnTo = useRef<HTMLElement>(undefined);
   const [restoreFocus, setRestoreFocus] = useState(true);
-  const close = useCallback((restore: boolean) => {
-    setRestoreFocus(restore);
-    setOpen(false);
-  }, []);
+  const close = useCallback(
+    (restore: boolean) => {
+      setRestoreFocus(restore);
+      setOpen(false);
+    },
+    [setOpen],
+  );
 
   useEffect(() => {
     const focused = document.activeElement;
@@ -35,10 +63,17 @@ export const Popover = ({
       restoreFocus &&
       (focused === document.body || root.current?.contains(focused))
     ) {
-      trigger.current?.focus();
+      const target = returnTo.current;
+      if (target?.isConnected) {
+        target.focus({ preventScroll: true });
+        target.scrollIntoView({ behavior: scrollBehavior(), block: "nearest" });
+      } else {
+        trigger.current?.focus();
+      }
     }
     wasOpen.current = open;
-  }, [open, restoreFocus]);
+    returnTo.current = open ? opener : undefined;
+  }, [open, opener, restoreFocus]);
 
   useLayoutEffect(() => {
     const element = panel.current;
@@ -60,8 +95,14 @@ export const Popover = ({
       element.style[side] = `${align === "left" ? shift : -shift}px`;
     };
     keepPanelInViewport();
+    // A panel opened during a smooth scroll needs its height again once the scroll ends.
+    const scrolled = "onscrollend" in window ? "scrollend" : "scroll";
     window.addEventListener("resize", keepPanelInViewport);
-    return () => window.removeEventListener("resize", keepPanelInViewport);
+    window.addEventListener(scrolled, keepPanelInViewport, { passive: true });
+    return () => {
+      window.removeEventListener("resize", keepPanelInViewport);
+      window.removeEventListener(scrolled, keepPanelInViewport);
+    };
   }, [align, open]);
 
   useEffect(() => {
@@ -103,7 +144,7 @@ export const Popover = ({
         aria-label={label}
         className="popover-button"
         disabledReason={disabledReason}
-        onClick={() => setOpen((value) => !value)}
+        onClick={() => (open ? close(false) : setOpen(true))}
         ref={trigger}
       >
         {button}
@@ -124,12 +165,80 @@ export interface Option {
   count: number;
 }
 
-const maxShown = 200;
+export const capNotes = (limit: number, matches: number, total: number, searching: boolean) => {
+  if (matches <= limit) {
+    return {
+      end: null as string | null,
+      status: !searching ? "" : matches === 0 ? "No matches" : plural(matches, "match", "matches"),
+    };
+  }
+  const hidden = matches - limit;
+  return searching
+    ? {
+        end: `${formatNumber(hidden)} more ${hidden === 1 ? "match" : "matches"} not shown. Refine the search.`,
+        status: `Showing ${formatNumber(limit)} of ${formatNumber(matches)} matches. Refine the search.`,
+      }
+    : {
+        end: `${formatNumber(hidden)} more not shown. Type above to search all ${formatNumber(total)}.`,
+        status: `Showing ${formatNumber(limit)} of ${formatNumber(total)}. Type to search all.`,
+      };
+};
+
+const useDebounced = <T,>(value: T, delay: number) => {
+  const [settled, setSettled] = useState(value);
+  useEffect(() => {
+    const timer = setTimeout(() => setSettled(value), delay);
+    return () => clearTimeout(timer);
+  }, [delay, value]);
+  return settled;
+};
+
+// Not autoFocus: its scroll would cut short a smooth scroll to the filter bar.
+export const focusWithoutScroll = (input: HTMLInputElement | null) => {
+  input?.focus({ preventScroll: true });
+};
+
+export const CappedList = <T,>({
+  children,
+  empty,
+  limit,
+  matches,
+  searching,
+  statusId,
+  total,
+}: {
+  matches: ReadonlyArray<T>;
+  total: number;
+  searching: boolean;
+  limit: number;
+  empty: string;
+  statusId: string;
+  children: (item: T) => ReactNode;
+}) => {
+  const notes = capNotes(limit, matches.length, total, searching);
+  const status = useDebounced(notes.status, 400);
+  const capped = useDebounced(notes.end !== null, 400);
+  return (
+    <>
+      <p className={capped ? "multiselect-status" : "visually-hidden"} id={statusId} role="status">
+        {status}
+      </p>
+      <ul className="multiselect-list">
+        {matches.slice(0, limit).map(children)}
+        {matches.length === 0 ? <li className="empty">{empty}</li> : null}
+        {notes.end === null ? null : <li className="empty">{notes.end}</li>}
+      </ul>
+    </>
+  );
+};
 
 export const MultiSelect = ({
   label,
   onClear,
+  onOpenChange,
   onToggle,
+  open,
+  opener,
   options,
   selected,
 }: {
@@ -138,12 +247,28 @@ export const MultiSelect = ({
   selected: ReadonlyArray<string>;
   onToggle: (value: string, only: boolean) => void;
   onClear: () => void;
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
+  opener?: HTMLElement;
 }) => {
   const [search, setSearch] = useState("");
+  const [openedBy, setOpenedBy] = useState(opener);
+  if (opener !== openedBy) {
+    setOpenedBy(opener);
+    if (opener) {
+      setSearch("");
+    }
+  }
   const searchInput = useRef<HTMLInputElement>(null);
+  const focusSearch = useCallback((input: HTMLInputElement | null) => {
+    searchInput.current = input;
+    focusWithoutScroll(input);
+  }, []);
+  const statusId = useId();
   const needle = search.trim().toLowerCase();
-  const visible = options.filter(
-    (option) => needle === "" || option.label.toLowerCase().includes(needle),
+  const visible = useMemo(
+    () => options.filter((option) => needle === "" || option.label.toLowerCase().includes(needle)),
+    [needle, options],
   );
   const summary =
     selected.length === 0
@@ -164,16 +289,19 @@ export const MultiSelect = ({
         </>
       }
       className="facet"
+      onOpenChange={onOpenChange}
+      open={open}
+      opener={opener}
     >
       {() => (
         <div className="multiselect">
           <div className="multiselect-head">
             <input
+              aria-describedby={statusId}
               aria-label={`Search ${label}`}
-              autoFocus
               onChange={(event) => setSearch(event.target.value)}
               placeholder={`Search ${label.toLowerCase()}…`}
-              ref={searchInput}
+              ref={focusSearch}
               type="search"
               value={search}
             />
@@ -190,8 +318,15 @@ export const MultiSelect = ({
               Clear
             </button>
           </div>
-          <ul className="multiselect-list">
-            {visible.slice(0, maxShown).map((option) => (
+          <CappedList
+            empty="No values"
+            limit={200}
+            matches={visible}
+            searching={needle !== ""}
+            statusId={statusId}
+            total={options.length}
+          >
+            {(option) => (
               <li key={option.value}>
                 <label className="row" title="Alt-click to select only this value">
                   <input
@@ -213,14 +348,8 @@ export const MultiSelect = ({
                   Only
                 </button>
               </li>
-            ))}
-            {visible.length === 0 ? <li className="empty">No values</li> : null}
-            {visible.length > maxShown ? (
-              <li className="empty">
-                {formatNumber(visible.length - maxShown)} more: refine the search
-              </li>
-            ) : null}
-          </ul>
+            )}
+          </CappedList>
         </div>
       )}
     </Popover>

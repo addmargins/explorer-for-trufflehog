@@ -10,7 +10,8 @@ import {
 } from "../hooks.ts";
 import { percent } from "../components/common.tsx";
 import { valueCounts } from "../components/field-sidebar.tsx";
-import { tilesOf } from "../components/overview.tsx";
+import { capNotes } from "../components/dropdown.tsx";
+import { barListLimit, moreOf, tilesOf, topWithPicked } from "../components/overview.tsx";
 import { repositoryChoices } from "../components/scope-bar.tsx";
 import { defaultSorting, initialState, reducer } from "../state.ts";
 import { bounds } from "./collections.ts";
@@ -1172,6 +1173,80 @@ describe("KPI tiles", () => {
       }
     },
   );
+});
+
+describe("overview bar lists", () => {
+  const counts: Array<[string, number]> = [
+    ["a", 5],
+    ["b", 4],
+    ["c", 3],
+    ["d", 2],
+  ];
+
+  it("count the values they leave out", () => {
+    expect(topWithPicked(counts, [], 2)).toEqual([
+      [
+        ["a", 5],
+        ["b", 4],
+      ],
+      2,
+    ]);
+    expect(topWithPicked(counts, [], 8)).toEqual([counts, 0]);
+  });
+
+  it("do not count a picked value as left out", () => {
+    expect(topWithPicked(counts, ["d", "gone"], 2)).toEqual([
+      [
+        ["a", 5],
+        ["b", 4],
+        ["d", 2],
+        ["gone", 0],
+      ],
+      1,
+    ]);
+  });
+});
+
+describe("overview bar list size", () => {
+  it("shows 12 or fewer values in full and cuts longer lists to 10", () => {
+    expect([3, 12, 13, 262].map(barListLimit)).toEqual([3, 12, 10, 10]);
+  });
+
+  it("say how many values a cut list hides and where to search them", () => {
+    expect(moreOf(252, 262, "detector", "Detector")).toEqual({
+      description: "Opens the Detector filter.",
+      label: "252 more: search all 262 detectors",
+    });
+    expect(moreOf(1, 13, "user", "User")?.label).toBe("1 more: search all 13 users");
+    expect(moreOf(0, 12, "user", "User")).toBeUndefined();
+  });
+});
+
+describe("dropdown caps", () => {
+  it("only count matches for screen readers when every match fits", () => {
+    expect(capNotes(300, 418, 418, false).end).not.toBeNull();
+    expect([0, 1, 14].map((matches) => capNotes(300, matches, 418, true))).toEqual([
+      { end: null, status: "No matches" },
+      { end: null, status: "1 match" },
+      { end: null, status: "14 matches" },
+    ]);
+    expect(capNotes(300, 300, 300, false)).toEqual({ end: null, status: "" });
+  });
+
+  it("say how many are shown and point to the search", () => {
+    expect(capNotes(300, 418, 418, false)).toEqual({
+      end: "118 more not shown. Type above to search all 418.",
+      status: "Showing 300 of 418. Type to search all.",
+    });
+  });
+
+  it("ask to refine a search that still matches too many", () => {
+    expect(capNotes(200, 250, 262, true)).toEqual({
+      end: "50 more matches not shown. Refine the search.",
+      status: "Showing 200 of 250 matches. Refine the search.",
+    });
+    expect(capNotes(200, 201, 262, true).end).toBe("1 more match not shown. Refine the search.");
+  });
 });
 
 describe("KPI verdict tiles", () => {

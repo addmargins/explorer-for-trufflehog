@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useId, useState } from "react";
 import type { TimelineBucket } from "../lib/summary.ts";
 import { verificationLabels, verificationOrder } from "../lib/enums.ts";
 import { formatDay, formatDayRange, formatNumber, statusColors } from "./common.tsx";
@@ -106,6 +106,7 @@ export const Donut = ({
 export const BarList = ({
   empty = "No data",
   items,
+  more,
   onPick,
   selected,
 }: {
@@ -113,30 +114,49 @@ export const BarList = ({
   selected: ReadonlyArray<string>;
   onPick: (value: string) => void;
   empty?: string;
+  more?: { label: string; description: string; onClick: (button: HTMLElement) => void };
 }) => {
+  const descriptionId = useId();
   const max = Math.max(1, ...items.map(([, count]) => count));
   if (items.length === 0) {
     return <p className="empty">{empty}</p>;
   }
   return (
-    <ul className="picks">
-      {items.map(([value, count]) => (
-        <li key={value}>
-          <button {...pickProps(selected, value, count, onPick)} type="button">
-            <span aria-hidden="true" className="check">
-              ✓
-            </span>
-            <span className="bar-label" title={value}>
-              {value || "(empty)"}
-            </span>
-            <span className="bar-track">
-              <span className="bar-fill" style={{ width: `${(count / max) * 100}%` }} />
-            </span>
-            <span className="pick-value">{formatNumber(count)}</span>
+    <>
+      <ul className="picks">
+        {items.map(([value, count]) => (
+          <li key={value}>
+            <button {...pickProps(selected, value, count, onPick)} type="button">
+              <span aria-hidden="true" className="check">
+                ✓
+              </span>
+              <span className="bar-label" title={value}>
+                {value || "(empty)"}
+              </span>
+              <span className="bar-track">
+                <span className="bar-fill" style={{ width: `${(count / max) * 100}%` }} />
+              </span>
+              <span className="pick-value">{formatNumber(count)}</span>
+            </button>
+          </li>
+        ))}
+      </ul>
+      {more ? (
+        <div className="picks-more">
+          <button
+            aria-describedby={descriptionId}
+            className="link-button"
+            onClick={(event) => more.onClick(event.currentTarget)}
+            type="button"
+          >
+            {more.label}
           </button>
-        </li>
-      ))}
-    </ul>
+          <span className="visually-hidden" id={descriptionId}>
+            {more.description}
+          </span>
+        </div>
+      ) : null}
+    </>
   );
 };
 

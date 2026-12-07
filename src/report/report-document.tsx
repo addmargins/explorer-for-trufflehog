@@ -15,6 +15,7 @@ import cjk from "./fonts/report-cjk.woff2?inline";
 import bold from "./fonts/report-sans-bold.woff2?inline";
 import regular from "./fonts/report-sans-regular.woff2?inline";
 import {
+  listsNote,
   outsideLegend,
   outsideMark,
   plural,
@@ -362,6 +363,7 @@ const SummaryPage = ({ data }: { data: ReportData }) => (
         <Text style={styles.bold}>Covers: </Text>
         {data.covers.join(" ")}
       </Text>
+      <Text style={[styles.small, { marginTop: 2 }]}>{listsNote}</Text>
     </View>
     <Notices data={data} />
     <Kpis data={data} />
@@ -372,6 +374,7 @@ const SummaryPage = ({ data }: { data: ReportData }) => (
     <OutsideLegend rows={data.topRisks} />
     <Table columns={topRiskColumns} more={data.moreRisks} rows={data.topRisks} />
     <Text style={styles.h2}>By organization</Text>
+    <Text style={intro}>{data.orgsOrder}</Text>
     <Table columns={orgSummaryColumns} more={data.moreSummaryOrgs} rows={data.orgs.slice(0, 5)} />
     <Text style={[styles.small, { marginTop: 10 }]}>
       Credential IDs match the CSV exported from the same set of files. Definitions are in Appendix
@@ -390,9 +393,6 @@ const riskColumns = (first: string): Array<Column<ReportRow>> => [
   ["Top detectors", "17%", (row) => row.detectors.join(", ")],
   ["Latest timestamp", "12%", (row) => day(row.lastSeen), "right"],
 ];
-
-const morePlaces = (more: number, noun: string) =>
-  andMore(more, ` ${noun}. The CSV export lists all of them.`);
 
 const RiskPage = ({ data }: { data: ReportData }) => (
   <ReportPage data={data}>
@@ -428,15 +428,12 @@ const RiskPage = ({ data }: { data: ReportData }) => (
       findings. Sources without an organization, such as Slack or a filesystem, are listed by source
       type in brackets.
     </Text>
-    <Table
-      columns={riskColumns("Organization")}
-      more={morePlaces(data.moreOrgs, "organizations")}
-      rows={data.orgs}
-    />
+    <Table columns={riskColumns("Organization")} more={data.moreOrgs} rows={data.orgs} />
     <Text style={styles.h2}>Top repositories and locations</Text>
+    <Text style={intro}>{data.repositoriesOrder}</Text>
     <Table
       columns={riskColumns("Repository / location")}
-      more={morePlaces(data.moreRepositories, "repositories and locations")}
+      more={data.moreRepositories}
       rows={data.repositories}
     />
   </ReportPage>
@@ -457,28 +454,24 @@ const PatternsPage = ({ data }: { data: ReportData }) => (
     <View style={{ flexDirection: "row", gap: 24, marginTop: 8 }}>
       <View style={{ flex: 1 }}>
         <Text style={h2Top}>Detectors (findings)</Text>
-        <BarList
-          items={data.detectors}
-          more={
-            data.otherDetectors > 0 ? `Other detectors: ${number(data.otherDetectors)}` : undefined
-          }
-        />
+        <BarList items={data.detectors} more={data.moreDetectors} />
       </View>
       <View style={{ flex: 1 }}>
         <Text style={h2Top}>Sources (findings)</Text>
-        <BarList items={data.sources} />
+        <BarList items={data.sources} more={data.moreSources} />
       </View>
     </View>
     <Text style={styles.h2}>Credentials in 2 or more repositories</Text>
-    <Text style={intro}>
-      The credential ID matches the Credentials CSV exported from the same page load.
-    </Text>
     {data.spread.length === 0 ? (
       <Text>No credential appears in 2 or more repositories.</Text>
     ) : (
       <>
+        <Text style={intro}>
+          {data.spreadOrder} The credential ID matches the Credentials CSV exported from the same
+          page load.
+        </Text>
         <OutsideLegend rows={data.spread} />
-        <Table columns={credentialColumns} rows={data.spread} />
+        <Table columns={credentialColumns} more={data.moreSpread} rows={data.spread} />
       </>
     )}
   </ReportPage>
@@ -508,9 +501,18 @@ const actionColumns: Array<Column<ReportCredential>> = [
   ["Latest timestamp", "11%", (row) => day(row.lastSeen), "right"],
 ];
 
-const OrgSection = ({ data, section }: { data: ReportData; section: ReportSection }) => (
+const OrgSection = ({
+  data,
+  more,
+  section,
+}: {
+  data: ReportData;
+  section: ReportSection;
+  more?: string;
+}) => (
   <ReportPage data={data}>
     <Text style={styles.small}>Appendix C: Organization detail</Text>
+    {more ? <Text style={[styles.small, { marginBottom: 8 }]}>{more}</Text> : null}
     <Text style={styles.h1}>{section.org}</Text>
     <Text style={styles.muted}>
       {number(section.totals.total)} findings · {number(section.totals.verified)} verified ·{" "}
@@ -526,7 +528,7 @@ const OrgSection = ({ data, section }: { data: ReportData; section: ReportSectio
     </Text>
     <Table
       columns={riskColumns("Repository / location")}
-      more={morePlaces(section.moreRepositories, "repositories and locations")}
+      more={section.moreRepositories}
       rows={section.repositories}
     />
     <CredentialsHeading data={data} />
@@ -540,7 +542,7 @@ const OrgSection = ({ data, section }: { data: ReportData; section: ReportSectio
           columns={actionColumns}
           more={andMore(
             section.moreActions,
-            " credentials. Filter the dashboard to this organization for the full list.",
+            ` ${section.moreActions === 1 ? "credential" : "credentials"}. Scope the dashboard to this organization for the full list.`,
           )}
           rows={section.actions}
         />
@@ -580,8 +582,13 @@ export const ReportDocument = ({ data }: { data: ReportData }): ReactElement<Doc
     <SummaryPage data={data} />
     <RiskPage data={data} />
     <PatternsPage data={data} />
-    {data.sections.map((section) => (
-      <OrgSection data={data} key={section.org} section={section} />
+    {data.sections.map((section, index) => (
+      <OrgSection
+        data={data}
+        key={section.org}
+        more={index === 0 ? data.moreSections : undefined}
+        section={section}
+      />
     ))}
     <DefinitionsPage data={data} />
   </Document>

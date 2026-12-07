@@ -246,6 +246,25 @@ const top = <T>(items: ReadonlyArray<T>, count: number): [Array<T>, number] => [
 
 const number = (count: number) => count.toLocaleString("en-US");
 
+const andMore = (
+  more: number,
+  [one, many]: readonly [string, string],
+  where: string,
+  detail = "",
+) =>
+  more > 0 ? `…and ${number(more)} more ${more === 1 ? one : many}${detail}. ${where}` : undefined;
+
+const rankText = (shown: number, total: number, criterion: string) =>
+  total > shown ? `Top ${number(shown)} by ${criterion}.` : `Sorted by ${criterion}.`;
+
+const byRiskCriterion = "Verified, then Unknown, then findings";
+
+export const listsNote =
+  'Long lists are shortened to the highest-risk entries (for detectors and sources, the most findings), and each says how many it leaves out. "The dashboard" means Explorer for TruffleHog with the same scan files loaded.';
+
+const organizationNouns = ["organization", "organizations"] as const;
+const placeNouns = ["repository or location", "repositories and locations"] as const;
+
 export const plural = (count: number, one: string) =>
   `${number(count)} ${count === 1 ? one : `${one}s`}`;
 
@@ -266,7 +285,18 @@ const sectionOf = (
     urgentOf(credentialsOf(findings, context), hasVerification),
     25,
   );
-  return { actions, moreActions, moreRepositories, org, repositories, totals: totalsOf(findings) };
+  return {
+    actions,
+    moreActions,
+    moreRepositories: andMore(
+      moreRepositories,
+      placeNouns,
+      "Scope the dashboard to this organization for the full list.",
+    ),
+    org,
+    repositories,
+    totals: totalsOf(findings),
+  };
 };
 
 export type DrawableCodePoints = Pick<Set<number>, "has">;
@@ -348,6 +378,45 @@ const coversOf = (input: ReportInput): Array<string> => {
   return lines;
 };
 
+const topValues = (
+  findings: ReadonlyArray<Finding>,
+  values: (finding: Finding) => ReadonlyArray<string>,
+  count: number,
+  nouns: readonly [string, string],
+  filter: string,
+): [Array<[string, number]>, string | undefined] => {
+  const counts = countValues(findings, values);
+  const hidden = new Set(counts.slice(count).map(([value]) => value));
+  const inHidden = findings.filter((finding) => values(finding).some((value) => hidden.has(value)));
+  return [
+    counts.slice(0, count),
+    andMore(
+      hidden.size,
+      nouns,
+      `Search the dashboard's ${filter} filter for the rest.`,
+      ` (${plural(inHidden.length, "finding")})`,
+    ),
+  ];
+};
+
+const sectionsText = (shown: number, orgRows: ReadonlyArray<ReportRow>) => {
+  const others = orgRows.slice(shown);
+  if (others.length === 0) {
+    return undefined;
+  }
+  const atRisk = others.filter(({ totals }) => totals.verified + totals.unknown > 0).length;
+  const one = others.length === 1;
+  const subject = one ? "The other one" : `The other ${number(others.length)}`;
+  const scope = `scope the dashboard to ${atRisk === 1 ? "that organization" : "one organization"} and export its report`;
+  const rest =
+    atRisk === 0
+      ? `${subject} ${one ? "has" : "have"} no Verified or Unknown findings.`
+      : atRisk === others.length
+        ? `${subject} ${one ? "has" : "all have"} Verified or Unknown findings; to get ${one ? "its detail page" : "their detail pages"}, ${scope}.`
+        : `${subject} include ${number(atRisk)} with Verified or Unknown findings; to get ${atRisk === 1 ? "its detail page" : "their detail pages"}, ${scope}.`;
+  return `Detail pages cover the ${number(shown)} organizations with the most Verified, then Unknown, findings (of ${number(orgRows.length)}). ${rest}`;
+};
+
 const moreRisksText = (more: number, unlisted: ReadonlyArray<string>) => {
   const except =
     unlisted.length === 0
@@ -404,14 +473,32 @@ export const buildReportData = (
   const credentials = credentialsOf(findings, context);
   const hasVerification = !onlyVerificationSkipped(input.statusBase);
   const orgRows = rowsOf(findings, "org");
+  const byOrg = Map.groupBy(findings, (finding) => finding.org);
   const orgGroups = orgRows.map((row) => ({
-    findings: findings.filter((finding) => finding.org === row.key),
+    findings: byOrg.get(row.key) ?? [],
     label: row.detail === "" ? row.label : `${row.detail}/${row.label}`,
   }));
-  const detectorCounts = countValues(findings, (finding) => [finding.detector]);
-  const spread = credentials
+  const [detectors, moreDetectors] = topValues(
+    findings,
+    (finding) => [finding.detector],
+    8,
+    ["detector", "detectors"],
+    "Detector",
+  );
+  const [sources, moreSources] = topValues(
+    findings,
+    (finding) => finding.sources,
+    6,
+    ["source", "sources"],
+    "Source",
+  );
+  const allSpread = credentials
     .filter((credential) => credential.repositories > 1)
     .toSorted(byUrgency);
+  const [spread, moreSpread] = top(allSpread, 12);
+  const outsideRanked = allSpread.some(
+    ({ outside, verification }) => outside && actOn.has(verification),
+  );
   const counts = kpiCounts(findings, context.spread);
   const [orgs, moreOrgs] = top(orgRows, 10);
   const [repositories, moreRepositories] = top(rowsOf(findings, "repository"), 12);
@@ -474,7 +561,7 @@ export const buildReportData = (
         verificationLabels[status],
         verificationHelp[status],
       ]),
-      detectors: detectorCounts.slice(0, 8),
+      detectors,
       files: input.files.map((file) => ({
         name: file.name,
         notChecked: file.notChecked,
@@ -489,22 +576,51 @@ export const buildReportData = (
       }),
       elsewhere: elsewhereText(credentials, topRisks),
       filters: describeFilters(input.filters, input.files, input.dateWindow),
-      moreOrgs,
-      moreRepositories,
+      moreDetectors,
+      moreOrgs: andMore(
+        moreOrgs,
+        organizationNouns,
+        "The dashboard's Organizations table has the full list.",
+      ),
+      moreRepositories: andMore(
+        moreRepositories,
+        placeNouns,
+        "Scope the dashboard to one organization for its full list.",
+      ),
       moreRisks: moreRisksText(moreRisks, unlisted),
-      moreSummaryOrgs:
-        orgRows.length <= 5
-          ? undefined
-          : `…and ${number(orgRows.length - 5)} more${orgRows.length > 10 ? ". Appendix A lists 5 of them." : " in Appendix A."}`,
+      moreSections: sectionsText(sections.length, orgRows),
+      moreSources,
+      moreSpread: andMore(
+        moreSpread,
+        ["credential", "credentials"],
+        "Sort the dashboard's Findings table by Repositories to see them first.",
+      ),
+      moreSummaryOrgs: andMore(
+        orgRows.length - 5,
+        organizationNouns,
+        orgRows.length > 10
+          ? "Appendix A lists 5 of them; the dashboard's Organizations table has the full list."
+          : "Appendix A has the full list.",
+      ),
       orgs,
-      otherDetectors: detectorCounts.slice(8).reduce((sum, [, count]) => sum + count, 0),
+      orgsOrder: rankText(Math.min(5, orgRows.length), orgRows.length, byRiskCriterion),
       repositories,
+      repositoriesOrder: rankText(
+        repositories.length,
+        repositories.length + moreRepositories,
+        byRiskCriterion,
+      ),
       scope: input.scope,
       sections,
-      sources: countValues(findings, (finding) => finding.sources).slice(0, 6),
+      sources,
       period: `${periodOf(input.dateWindow, span)} (earliest timestamp of each finding; times in ${timeZone})`,
       span,
-      spread: spread.slice(0, 12),
+      spread,
+      spreadOrder: `All statuses; page 1 counts Verified only. ${rankText(
+        spread.length,
+        allSpread.length,
+        `status (Verified, then Unknown, ${outsideRanked ? `then the same marked ${outsideMark}, ` : ""}then the rest), then most repositories`,
+      )}`,
       takeaways,
       timeZone,
       topRisks,

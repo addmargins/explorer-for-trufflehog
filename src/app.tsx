@@ -17,7 +17,7 @@ import {
 } from "./components/app-bar.tsx";
 import { invalidQueryReason } from "./components/common.tsx";
 import { FieldSidebar } from "./components/field-sidebar.tsx";
-import { FilterBar } from "./components/filter-bar.tsx";
+import { FilterBar, type FilterBarHandle } from "./components/filter-bar.tsx";
 import { FindingDrawer } from "./components/finding-drawer.tsx";
 import { FindingsTable } from "./components/findings-table.tsx";
 import { Overview } from "./components/overview.tsx";
@@ -91,6 +91,7 @@ export default function App() {
   const [state, dispatch] = useReducer(reducer, initialState);
   const [tab, setTab] = useState<Tab>("overview");
   const [openKey, setOpenKey] = useState<string | null>(null);
+  const filterBar = useRef<FilterBarHandle>(null);
   const [order, setOrder] = useState<Array<string>>([]);
   const [toasts, setToasts] = useState<Array<Toast>>([]);
   const [uploadReport, setUploadReport] = useState<Report | null>(null);
@@ -453,6 +454,7 @@ export default function App() {
             facetFindings={facetFindings}
             files={state.files}
             filters={state.filters}
+            handle={filterBar}
           />
           <ScopeBar findings={unscoped} onScope={setScope} scope={state.filters.scope} />
           {tab === "overview" ? (
@@ -475,6 +477,7 @@ export default function App() {
                 setTab("findings");
                 focusCurrentTab();
               }}
+              onShowAll={(key, opener) => filterBar.current?.open({ key, opener })}
               onToggle={(key, value) => dispatch({ key, type: "toggleValue", value })}
               onViewFindings={() => {
                 setTab("findings");
