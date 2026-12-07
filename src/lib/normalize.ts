@@ -355,6 +355,11 @@ export const prepareOccurrence = (stored: MaskedRecord, fileName: string): Prepa
   };
 };
 
+const unchecked = (error: unknown): boolean =>
+  typeof error !== "string" ||
+  error === "" ||
+  error.startsWith("more than one detector has found this result");
+
 export const toOccurrence = (
   stored: MaskedRecord,
   file: UploadedFile,
@@ -368,7 +373,9 @@ export const toOccurrence = (
     index,
     record: stored.data,
     verification:
-      file.notChecked && prepared.verification === "unverified"
+      file.notChecked &&
+      prepared.verification !== "verified" &&
+      unchecked(prepared.verificationError)
         ? "verification_skipped"
         : prepared.verification,
   };
@@ -379,7 +386,7 @@ export const lacksVerification = (records: ReadonlyArray<MaskedRecord>): boolean
   records.every(
     ({ data }) =>
       data.Verified !== true &&
-      (typeof data.VerificationError !== "string" || data.VerificationError === "") &&
+      unchecked(data.VerificationError) &&
       data.VerificationFromCache !== true,
   );
 
