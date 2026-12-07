@@ -148,4 +148,4 @@ CI runs check, test and build on every pull request. A push to `main` deploys to
 
 ## License
 
-MIT. Bundled PDF fonts are SIL OFL 1.1; see [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
+MIT
