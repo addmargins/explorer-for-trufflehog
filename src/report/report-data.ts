@@ -499,10 +499,7 @@ export const buildReportData = (
       scope: input.scope,
       sections,
       sources: countValues(findings, (finding) => finding.sources).slice(0, 6),
-      period: `${periodOf(
-        input.dateWindow,
-        bounds(findings.flatMap((finding) => [finding.firstSeen, finding.lastSeen])),
-      )} (timestamps in ${timeZone})`,
+      period: `${periodOf(input.dateWindow, span)} (earliest timestamp of each finding; times in ${timeZone})`,
       span,
       spread: spread.slice(0, 12),
       takeaways,

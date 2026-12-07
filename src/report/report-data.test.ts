@@ -195,7 +195,9 @@ describe("PDF period and coverage", () => {
   it("covers everything and spans the findings' dates without filters", () => {
     const report = reportOf(sampleUpload());
     expect(report.covers).toEqual(["Everything in the uploaded scan files."]);
-    expect(report.period).toMatch(/ – .+, \d{4} \(timestamps in .*UTC/);
+    expect(report.period).toMatch(
+      / – .+, \d{4} \(earliest timestamp of each finding; times in .*UTC/,
+    );
     expect(report.timeZone).toMatch(/UTC/);
     expect(report.takeaways.join(" ")).not.toMatch(/days? ago/);
   });
@@ -210,7 +212,7 @@ describe("PDF period and coverage", () => {
     };
     const window = [local("2026-01-01"), local("2026-11-30") + 86_399_999] as const;
     const report = reportOf(sampleUpload(), filters, window, 3);
-    expect(report.period).toMatch(/^Jan 1 – Nov 30, 2026 \(timestamps in /);
+    expect(report.period).toMatch(/^Jan 1 – Nov 30, 2026 \(earliest timestamp of each finding; /);
     expect(report.covers).toEqual([
       "Verified secrets only.",
       "3 findings with no timestamp are not included.",
@@ -424,6 +426,18 @@ describe("PDF and CSV exports agree", () => {
           ]),
         ]).span,
       [Date.parse("2022-03-28T12:00:00Z"), Date.parse("2022-03-28T12:00:00Z")],
+    ],
+    [
+      "the period spans earliest timestamps, like Appendix A",
+      () =>
+        reportFrom([
+          uploadOf([
+            result("acme/a", "1", false, "x", "2025-01-10 09:00:00 +0000"),
+            result("acme/a", "1", false, "x", "2025-03-10 14:30:00 +0000"),
+            result("acme/a", "2", false, "y", "2025-02-01 11:15:00 +0000"),
+          ]),
+        ]).period.split(" (")[0],
+      "Jan 10 – Feb 1, 2025",
     ],
     [
       "a | inside a CSV location is encoded",
