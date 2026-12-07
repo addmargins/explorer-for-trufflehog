@@ -31,18 +31,18 @@ const mainText = (html: string) => words(/<main[^>]*>([\s\S]*?)<\/main>/.exec(ht
 
 describe("README matches the code", () => {
   it("lists only search fields the query supports", () => {
-    const listed = codeNames(readmeLine("- Fields:"));
+    const listed = codeNames(readmeLine("- **Fields:**"));
     expect(listed.length).toBeGreaterThan(0);
     expect(listed.filter((field) => !fieldAliases.has(field))).toEqual([]);
   });
 
   it("lists the Credentials CSV columns in order", () => {
     const header = toCredentialCsvExport([]).slice(1).split("\r\n")[0];
-    expect(codeNames(readmeLine("- **Credentials CSV:**")).join(",")).toBe(header);
+    expect(codeNames(readmeLine("- **Columns:**")).join(",")).toBe(header);
   });
 
   it("lists every status value", () => {
-    const sentence = readmeLine("- **Verification skipped:**").split("use the same values:")[1];
+    const sentence = readmeLine("- **Values:**").split(" search use ")[1];
     expect(codeNames(sentence ?? "").toSorted()).toEqual([...verificationOrder].toSorted());
   });
 });
