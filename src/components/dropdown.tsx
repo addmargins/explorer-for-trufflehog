@@ -1,4 +1,4 @@
-import { Button } from "./common.tsx";
+import { Button, formatNumber } from "./common.tsx";
 import { type ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 
 export const Popover = ({
@@ -150,7 +150,7 @@ export const MultiSelect = ({
       ? "All"
       : selected.length === 1
         ? (options.find((option) => option.value === selected[0])?.label ?? selected[0])
-        : `${selected.length} selected`;
+        : `${formatNumber(selected.length)} selected`;
 
   return (
     <Popover
@@ -202,7 +202,7 @@ export const MultiSelect = ({
                     type="checkbox"
                   />
                   <span className="option-label">{option.label || "(empty)"}</span>
-                  <span className="option-count">{option.count.toLocaleString()}</span>
+                  <span className="option-count">{formatNumber(option.count)}</span>
                 </label>
                 <button
                   aria-label={`Only ${option.label || "(empty)"}`}
@@ -216,7 +216,9 @@ export const MultiSelect = ({
             ))}
             {visible.length === 0 ? <li className="empty">No values</li> : null}
             {visible.length > maxShown ? (
-              <li className="empty">{visible.length - maxShown} more: refine the search</li>
+              <li className="empty">
+                {formatNumber(visible.length - maxShown)} more: refine the search
+              </li>
             ) : null}
           </ul>
         </div>

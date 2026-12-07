@@ -206,7 +206,7 @@ export const Timeline = ({
         {span === null ? null : (
           <span className="timeline-hover">
             {hover
-              ? `${bucketLabel(hover, unit)}: ${order.map((status) => `${hover.counts[status]} ${verificationLabels[status]}`).join(", ")}`
+              ? `${bucketLabel(hover, unit)}: ${order.map((status) => `${formatNumber(hover.counts[status])} ${verificationLabels[status]}`).join(", ")}`
               : "Click a column to filter to its dates, or use the Timestamp filter"}
           </span>
         )}
@@ -214,7 +214,7 @@ export const Timeline = ({
       <svg
         aria-label={`Findings over time: ${buckets
           .filter((bucket) => total(bucket) > 0)
-          .map((bucket) => `${bucketLabel(bucket, unit)} ${total(bucket)}`)
+          .map((bucket) => `${bucketLabel(bucket, unit)} ${formatNumber(total(bucket))}`)
           .join(", ")}`}
         preserveAspectRatio="none"
         role="img"

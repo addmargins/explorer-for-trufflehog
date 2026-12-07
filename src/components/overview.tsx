@@ -101,9 +101,20 @@ const hierarchyColumns = (level: HierarchyLevel) =>
       header: "Verified findings",
       id: "verified",
     }),
-    helper.accessor((row) => row.totals.unknown, { header: "Unknown findings", id: "unknown" }),
-    helper.accessor((row) => row.totals.total, { header: "Findings", id: "total" }),
-    helper.accessor("children", { header: levels[level][1] }),
+    helper.accessor((row) => row.totals.unknown, {
+      cell: (info) => formatNumber(info.getValue()),
+      header: "Unknown findings",
+      id: "unknown",
+    }),
+    helper.accessor((row) => row.totals.total, {
+      cell: (info) => formatNumber(info.getValue()),
+      header: "Findings",
+      id: "total",
+    }),
+    helper.accessor("children", {
+      cell: (info) => formatNumber(info.getValue()),
+      header: levels[level][1],
+    }),
     helper.display({
       cell: ({ row: { original } }) => (
         <span aria-hidden="true" className="riskbar">
@@ -111,7 +122,7 @@ const hierarchyColumns = (level: HierarchyLevel) =>
             <span
               key={status}
               style={{ background: statusColors[status], flexGrow: original.totals[status] }}
-              title={`${verificationLabels[status]}: ${original.totals[status]}`}
+              title={`${verificationLabels[status]}: ${formatNumber(original.totals[status])}`}
             />
           ))}
         </span>
@@ -211,7 +222,7 @@ const PanelFilter = ({
   ) : (
     <span className="panel-filter">
       <span className="panel-filter-text" title={values.join(", ")}>
-        Filtered: {values.length === 1 ? values[0] : `${values.length} selected`}
+        Filtered: {values.length === 1 ? values[0] : `${formatNumber(values.length)} selected`}
       </span>
       <button aria-label={`Clear ${title} filter`} onClick={onClear} type="button">
         ×

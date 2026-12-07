@@ -312,8 +312,8 @@ const Notices = ({ data }: { data: ReportData }) => {
     <View style={[styles.notice, { backgroundColor: "#f3f5f7", borderLeftColor: "#9aa3ad" }]}>
       <Text>
         <Text style={styles.bold}>
-          {unchecked.length === 1 ? "1 file is" : `${unchecked.length} files are`} marked as run
-          with --no-verification
+          {unchecked.length === 1 ? "1 file is" : `${number(unchecked.length)} files are`} marked as
+          run with --no-verification
         </Text>{" "}
         ({unchecked.map((file) => file.name).join(", ")}). Their Unverified results show as
         Verification skipped, unless another file checked the same secret.

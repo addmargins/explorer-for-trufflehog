@@ -249,10 +249,10 @@ export const describeLoaded = (report: UploadReport): string => {
     loaded.length === 0
       ? duplicates === 1
         ? `${report.rows[0]?.name ?? "This file"} is already loaded; nothing was added.`
-        : `These ${duplicates} files are already loaded; nothing was added.`
+        : `These ${formatNumber(duplicates)} files are already loaded; nothing was added.`
       : loaded.length === 1
         ? `${verbOf(report)} ${loaded[0]?.name ?? "1 file"}: ${countsOf(report)}.`
-        : `${verbOf(report)} ${loaded.length} files: ${countsOf(report)}.`,
+        : `${verbOf(report)} ${formatNumber(loaded.length)} files: ${countsOf(report)}.`,
     loaded.length > 0 ? noNewReason(report) : "",
     loaded.length > 0 && duplicates > 0
       ? `Skipped ${plural(duplicates, "file")} already loaded.`
