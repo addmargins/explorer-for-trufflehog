@@ -28,7 +28,6 @@ import type {
 
 export type ReportCredential = ReturnType<typeof credentialsOf>[number];
 export type ReportRow = ReturnType<typeof rowsOf>[number];
-export type ReportSection = ReturnType<typeof sectionOf>;
 export type ReportData = ReturnType<typeof buildReportData>;
 
 const newest = (a: Finding, b: Finding) => (b.lastSeen ?? 0) - (a.lastSeen ?? 0);
@@ -52,13 +51,10 @@ const credentialsOf = (findings: ReadonlyArray<Finding>, { inScope, spread }: Co
     const latest = group.toSorted(newest)[0] ?? group[0];
     const { verification } = latest;
     return {
-      allLocations: spread.get(latest.credentialKey)?.findings ?? group.length,
       detector: latest.detector,
-      file: latest.file,
       firstSeen: bounds(group.map((finding) => finding.firstSeen))[0],
       id: latest.credentialId,
       lastSeen: latest.lastSeen,
-      line: latest.line,
       locations: group.length,
       org: orgLabel(latest),
       outside: inScope.get(latest.credentialKey) !== verification,
@@ -287,31 +283,6 @@ const pluralCounts = ({ credentials, findings }: BucketCounts) =>
 const joinAnd = (items: ReadonlyArray<string>) =>
   items.length < 2 ? items.join("") : `${items.slice(0, -1).join(", ")} and ${items.at(-1)}`;
 
-const sectionOf = (
-  findings: ReadonlyArray<Finding>,
-  org: string,
-  hasVerification: boolean,
-  context: Context,
-) => {
-  const [repositories, moreRepositories] = top(rowsOf(findings, "repository"), 10);
-  const [actions, moreActions] = top(
-    urgentOf(credentialsOf(findings, context), hasVerification),
-    25,
-  );
-  return {
-    actions,
-    moreActions,
-    moreRepositories: andMore(
-      moreRepositories,
-      placeNouns,
-      "Scope the dashboard to this organization for the full list.",
-    ),
-    org,
-    repositories,
-    totals: totalsOf(findings),
-  };
-};
-
 export type DrawableCodePoints = Pick<Set<number>, "has">;
 
 // A character no font has prints as an unrelated Latin glyph, so write its code point.
@@ -412,33 +383,10 @@ const topValues = (
   ];
 };
 
-const sectionsText = (shown: number, orgRows: ReadonlyArray<ReportRow>) => {
-  const others = orgRows.slice(shown);
-  if (others.length === 0) {
-    return undefined;
-  }
-  const atRisk = others.filter(({ totals }) => totals.verified + totals.unknown > 0).length;
-  const one = others.length === 1;
-  const subject = one ? "The other one" : `The other ${number(others.length)}`;
-  const scope = `scope the dashboard to ${atRisk === 1 ? "that organization" : "one organization"} and export its report`;
-  const rest =
-    atRisk === 0
-      ? `${subject} ${one ? "has" : "have"} no Verified or Unknown findings.`
-      : atRisk === others.length
-        ? `${subject} ${one ? "has" : "all have"} Verified or Unknown findings; to get ${one ? "its detail page" : "their detail pages"}, ${scope}.`
-        : `${subject} include ${number(atRisk)} with Verified or Unknown findings; to get ${atRisk === 1 ? "its detail page" : "their detail pages"}, ${scope}.`;
-  return `Detail pages cover the ${number(shown)} organizations with the most Verified, then Unknown, findings (of ${number(orgRows.length)}). ${rest}`;
-};
-
-const moreRisksText = (more: number, unlisted: ReadonlyArray<string>) => {
-  const except =
-    unlisted.length === 0
-      ? ""
-      : `, except ${number(unlisted.length)} listed only in the Credentials CSV${unlisted.length <= 20 ? `: ${unlisted.join(", ")}` : ""}`;
-  return more > 0
-    ? `…and ${number(more)} more. Appendix C lists them by organization${except}.`
+const moreRisksText = (more: number) =>
+  more > 0
+    ? `…and ${number(more)} more. A Credentials CSV exported with this report's filters and no rows selected lists them all.`
     : undefined;
-};
 
 const elsewhereText = (
   credentials: ReadonlyArray<ReportCredential>,
@@ -452,8 +400,16 @@ const elsewhereText = (
   }
   const one = elsewhere.length === 1;
   const listedIds = new Set(listed.map(({ id }) => id));
-  const below = elsewhere.every(({ id }) => listedIds.has(id));
-  return `${plural(elsewhere.length, "credential")} ${one ? "is" : "are"} Verified or Unknown outside this report (marked ${outsideMark}); ${one ? "it is" : "they are"} listed below${below ? "" : " or in Appendix C"} and counted that way in the Credentials CSV.`;
+  const unlisted = elsewhere.flatMap(({ id }) => (listedIds.has(id) ? [] : [id]));
+  const lead = `${plural(elsewhere.length, "credential")} ${one ? "is" : "are"} Verified or Unknown outside this report`;
+  if (unlisted.length === 0) {
+    return `${lead} (marked ${outsideMark}); ${one ? "it is" : "they are"} listed below and counted that way in the Credentials CSV.`;
+  }
+  const names = unlisted.length <= 20 ? `: ${unlisted.join(", ")}` : "";
+  const notBelow = `${number(unlisted.length)} ${unlisted.length === 1 ? "is" : "are"} not listed below${names}`;
+  const marked =
+    unlisted.length < elsewhere.length ? ` Those listed below are marked ${outsideMark}.` : "";
+  return `${lead}, and counted that way in the Credentials CSV. ${notBelow}.${marked}`;
 };
 
 const markedFilesText = ({ files, findings }: ReportInput, skipped: number) => {
@@ -505,23 +461,11 @@ export const buildReportData = (
     ["source", "sources"],
     "Source",
   );
-  const allSpread = credentials
-    .filter((credential) => credential.repositories > 1)
-    .toSorted(byUrgency);
-  const [spread, moreSpread] = top(allSpread, 12);
-  const outsideRanked = allSpread.some(
-    ({ outside, verification }) => outside && actOn.has(verification),
-  );
   const counts = kpiCounts(findings, context.spread);
   const [orgs, moreOrgs] = top(orgRows, 10);
-  const [repositories, moreRepositories] = top(rowsOf(findings, "repository"), 12);
+  const [repositories, moreRepositories] = top(rowsOf(findings, "repository"), 10);
   const urgent = urgentOf(credentials, hasVerification);
-  const [topRisks, moreRisks] = top(urgent, 5);
-  const sections = orgGroups
-    .slice(0, 10)
-    .map((group) => sectionOf(group.findings, group.label, hasVerification, context));
-  const inAppendixC = new Set(sections.flatMap(({ actions }) => actions.map(({ id }) => id)));
-  const unlisted = urgent.slice(5).flatMap(({ id }) => (inAppendixC.has(id) ? [] : [id]));
+  const [topRisks, moreRisks] = top(urgent, 10);
   const takeaways: Array<string> = [];
   const span = bounds(findings.map((finding) => finding.firstSeen));
   const timeZone = timeZoneLabel(now);
@@ -598,25 +542,13 @@ export const buildReportData = (
       moreRepositories: andMore(
         moreRepositories,
         placeNouns,
-        "Scope the dashboard to one organization for its full list.",
+        input.filters.scope.org === null
+          ? "Pick each organization in the dashboard to see its full list."
+          : "The dashboard's Repository / locations table has the full list.",
       ),
-      moreRisks: moreRisksText(moreRisks, unlisted),
-      moreSections: sectionsText(sections.length, orgRows),
+      moreRisks: moreRisksText(moreRisks),
       moreSources,
-      moreSpread: andMore(
-        moreSpread,
-        ["credential", "credentials"],
-        "Sort the dashboard's Findings table by Repositories to see them first.",
-      ),
-      moreSummaryOrgs: andMore(
-        orgRows.length - 5,
-        organizationNouns,
-        orgRows.length > 10
-          ? "Appendix A lists 5 of them; the dashboard's Organizations table has the full list."
-          : "Appendix A has the full list.",
-      ),
       orgs,
-      orgsOrder: rankText(Math.min(5, orgRows.length), orgRows.length, byRiskCriterion),
       repositories,
       repositoriesOrder: rankText(
         repositories.length,
@@ -624,16 +556,9 @@ export const buildReportData = (
         byRiskCriterion,
       ),
       scope: input.scope,
-      sections,
       sources,
       period: `${periodOf(input.dateWindow, span)} (earliest timestamp of each finding; times in ${timeZone})`,
       span,
-      spread,
-      spreadOrder: `All statuses; page 1 counts Verified only. ${rankText(
-        spread.length,
-        allSpread.length,
-        `status (Verified, then Unknown, ${outsideRanked ? `then the same marked ${outsideMark}, ` : ""}then the rest), then most repositories`,
-      )}`,
       takeaways,
       timeZone,
       topRisks,
