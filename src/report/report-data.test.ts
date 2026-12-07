@@ -106,14 +106,14 @@ describe("PDF report data", () => {
     expect(report.counts).toEqual({
       spreadVerified: { credentials: 6, findings: 12 },
       total: { credentials: 120, findings: 126 },
-      unknown: { credentials: 17, findings: 17 },
-      verified: { credentials: 17, findings: 23 },
+      unknown: { credentials: 10, findings: 10 },
+      verified: { credentials: 24, findings: 30 },
     });
     expect(report.takeaways[0]).toMatch(
-      /^17 of 120 credentials were Verified by TruffleHog \(23 findings\)\./,
+      /^24 of 120 credentials were Verified by TruffleHog \(30 findings\)\./,
     );
     expect(report.takeaways).toContain(
-      "17 credentials (17 findings) are Unknown: verification failed with an error.",
+      "10 credentials (10 findings) are Unknown: verification failed with an error.",
     );
     expect(report.takeaways).toContain(
       "Verified credentials in 2 or more repositories: 6 (12 findings).",

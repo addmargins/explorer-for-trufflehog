@@ -19,51 +19,18 @@ import type {
 const repositoryKeys = [
   "repository",
   "project_name",
-  "project",
-  "repo",
-  "project_slug",
-  "package",
   "image",
   "bucket",
-  "container",
-  "pipeline",
-  "space",
-  "channel_name",
   "collection_name",
   "workspace_name",
   "index",
   "appname",
   "hostname",
 ];
-const orgKeys = [
-  "organization",
-  "project_owner",
-  "workspace",
-  "org",
-  "organization_slug",
-  "team_name",
-];
-const fileKeys = [
-  "file",
-  "filename",
-  "path",
-  "page",
-  "issue",
-  "document_id",
-  "request_name",
-  "secret_arn",
-  "locator",
-  "title",
-];
-const userKeys = ["email", "username", "author", "user", "user_id", "last_modified_by"];
-const timestampKeys = [
-  "timestamp",
-  "created_at",
-  "date_created",
-  "updated_at",
-  "uploaded",
-  "organization_date_created",
-];
+const orgKeys = ["project_owner"];
+const fileKeys = ["file", "filename", "document_id", "request_name"];
+const userKeys = ["email", "username"];
+const timestampKeys = ["timestamp", "created_at", "updated_at"];
 
 const pick = (metadata: JsonObject, keys: ReadonlyArray<string>): string => {
   for (const key of keys) {
@@ -75,22 +42,16 @@ const pick = (metadata: JsonObject, keys: ReadonlyArray<string>): string => {
   return "";
 };
 
-// Some kinds wrap one more oneof: `{"Forager": {"Metadata": {"Github": {...}}}}`.
 export const unwrapSourceMetadata = (value: Json | undefined) => {
-  let current = isJsonObject(value) ? getKey(value, "Data") : undefined;
-  const kinds: Array<string> = [];
-  while (isJsonObject(current)) {
-    const entries = Object.entries(current);
-    const [key, inner] = entries[0] ?? [];
-    if (entries.length !== 1 || key === undefined || !isJsonObject(inner)) {
-      break;
-    }
-    if (key !== "Metadata" && key !== "Data") {
-      kinds.push(key);
-    }
-    current = inner;
+  const data = isJsonObject(value) ? getKey(value, "Data") : undefined;
+  if (!isJsonObject(data)) {
+    return { kind: "", metadata: {} };
   }
-  return { kind: kinds.join(" / "), metadata: isJsonObject(current) ? current : {} };
+  const entries = Object.entries(data);
+  const [kind, metadata] = entries[0] ?? [];
+  return entries.length === 1 && kind !== undefined && isJsonObject(metadata)
+    ? { kind, metadata }
+    : { kind: "", metadata: data };
 };
 
 const timeZonePattern =
@@ -362,7 +323,6 @@ export const prepareOccurrence = (stored: MaskedRecord, fileName: string): Prepa
     verification: verificationOf(finding),
     verificationError: finding.VerificationError ?? "",
     verificationFromCache: finding.VerificationFromCache === true,
-    weakCredential: stored.weakCredential,
   };
 };
 
@@ -482,7 +442,6 @@ export const toFinding = (key: string, group: Array<Occurrence>): Finding => {
     users: unique(occurrences.map((item) => item.user)),
     recordedVerification: latest.verification,
     verification: latest.verification,
-    weakCredential: latest.weakCredential,
   };
 };
 

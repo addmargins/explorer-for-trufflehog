@@ -91,7 +91,6 @@ const credential = (finding: Finding) => (
     title="Numbered for the files loaded now: Verified first, then Unknown, then by repository count. Valid only within this report; the CSV and PDF exported now use the same ID."
   >
     {finding.credentialId}
-    {finding.weakCredential ? " (grouped by Redacted only)" : ""}
   </span>
 );
 

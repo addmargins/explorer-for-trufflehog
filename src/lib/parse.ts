@@ -26,7 +26,7 @@ const createCollector = () => {
       result.errors.push(message);
     }
   };
-  const add = (value: unknown, label: string, line: number) => {
+  const add = (value: unknown, line: number) => {
     if (!isJsonObject(value) || !looksLikeFinding(value)) {
       result.skipped++;
       if (!isLogLine(value)) {
@@ -39,10 +39,10 @@ const createCollector = () => {
       if (checked.success) {
         result.records.push({ ...sanitizeRecord(value, checked.data, upload, line), line });
       } else {
-        fail(`${label}: ${describeIssue(checked.error)}`);
+        fail(`Line ${line}: ${describeIssue(checked.error)}`);
       }
     } catch {
-      fail(`${label}: nested too deeply to read`);
+      fail(`Line ${line}: nested too deeply to read`);
     }
   };
   return { add, fail, result };
@@ -56,38 +56,7 @@ const parseJson = (text: string): { value: unknown } | null => {
   }
 };
 
-const documentItems = (value: unknown): Array<unknown> => {
-  if (Array.isArray(value)) {
-    return value;
-  }
-  if (isJsonObject(value) && Array.isArray(value.findings)) {
-    return value.findings;
-  }
-  return [value];
-};
-
-const tryWholeDocument = (text: string, progress?: () => void): ParseResult | null => {
-  const trimmed = text.trim();
-  if (!trimmed.startsWith("[") && !trimmed.startsWith("{")) {
-    return null;
-  }
-  const parsed = parseJson(trimmed);
-  if (!parsed) {
-    return null;
-  }
-  const collector = createCollector();
-  for (const [index, item] of documentItems(parsed.value).entries()) {
-    progress?.();
-    collector.add(item, `Item ${index + 1}`, index + 1);
-  }
-  return collector.result;
-};
-
 export const parseTruffleHogText = (text: string, progress?: () => void): ParseResult => {
-  const whole = tryWholeDocument(text, progress);
-  if (whole && (whole.records.length > 0 || !text.trim().includes("\n"))) {
-    return whole;
-  }
   const collector = createCollector();
   for (const [index, line] of text.split(/\r?\n/).entries()) {
     progress?.();
@@ -97,7 +66,7 @@ export const parseTruffleHogText = (text: string, progress?: () => void): ParseR
     }
     const parsed = parseJson(trimmed);
     if (parsed) {
-      collector.add(parsed.value, `Line ${index + 1}`, index + 1);
+      collector.add(parsed.value, index + 1);
     } else if (trimmed.startsWith("{")) {
       collector.fail(`Line ${index + 1}: not valid JSON`);
     } else {
