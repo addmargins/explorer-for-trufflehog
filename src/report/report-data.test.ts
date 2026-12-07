@@ -50,6 +50,7 @@ const reportOf = (
 };
 
 const search = (query: string) => describeFilters({ ...emptyFilters, query }, []);
+const unprinted = ["Search: a custom search (not printed because it may contain secrets or links)"];
 
 describe("PDF report data", () => {
   it("carries no secret, masked prefix or raw field", () => {
@@ -212,21 +213,43 @@ describe("PDF report data", () => {
     };
     const described = describeFilters(secretFilters, []).join(" ");
     expect(described).not.toContain("AKIA");
-    expect(described).toContain(
-      "Search: (hidden term) AND (-(hidden term) OR (hidden term) OR (hidden term)) NOT (hidden term) detector:aws",
-    );
+    expect(described).toContain(unprinted[0]);
     expect(describeFilters({ ...emptyFilters, query: "raw:AKIA OR" }, [])).toEqual([]);
-    expect(search("raw:001234")).toEqual(["Search: (hidden term)"]);
-    expect(search("aws 000789")).toEqual(["Search: (hidden term) (hidden term)"]);
-    expect(search("SecretParts.secret:1.500")).toEqual(["Search: (hidden term)"]);
+    expect(search("raw:001234")).toEqual(unprinted);
+    expect(search("aws 000789")).toEqual(unprinted);
+    expect(search("SecretParts.secret:1.500")).toEqual(unprinted);
     expect(
       search('detector:aws AND (raw:001234 OR line:[1 TO 5]) NOT file:"a b" -line:>007'),
-    ).toEqual([
-      'Search: detector:aws AND ((hidden term) OR line:[1 TO 5]) NOT file:"a b" -line:>007',
+    ).toEqual(unprinted);
+    expect(search('detector:aws AND line:[1 TO 5] NOT file:"a b" -line:>007')).toEqual([
+      'Search: detector:aws AND line:[1 TO 5] NOT file:"a b" -line:>007',
     ]);
-    expect(search(String.raw`commit:"\"\"\"AKIA12••"`)).toEqual(["Search: (hidden term)"]);
+    expect(search(String.raw`commit:"\"\"\"AKIA12••"`)).toEqual(unprinted);
     expect(search(String.raw`file:"a\"b"`)).toEqual([String.raw`Search: file:"a\"b"`]);
-    expect(search("file:/AKIA.*/")).toEqual(["Search: (hidden term)"]);
+    expect(search("file:/AKIA.*/")).toEqual(unprinted);
+    expect(search("commit:1111111111 OR verified:false")).toEqual([
+      "Search: commit:1111111111 OR verified:false",
+    ]);
+    expect(search("repo:https://github.com/o/r")).toEqual(unprinted);
+    expect(
+      describeFilters(
+        {
+          ...emptyFilters,
+          fields: [
+            { negate: false, path: "SourceMetadata.Data.Git.commit", value: "1".repeat(40) },
+            { negate: true, path: "SourceMetadata.Data.Github.link", value: "x" },
+            { negate: false, path: "SourceMetadata.Data.Git.repository", value: "https://a/b" },
+            { negate: false, path: "SourceMetadata.Data.Git.file", value: "a.env" },
+          ],
+        },
+        [],
+      ),
+    ).toEqual([
+      `Field SourceMetadata.Data.Git.commit is "${"1".repeat(40)}"`,
+      "Field SourceMetadata.Data.Github.link is not a specific value (not printed)",
+      "Field SourceMetadata.Data.Git.repository is a specific value (not printed)",
+      'Field SourceMetadata.Data.Git.file is "a.env"',
+    ]);
     expect(search("file:.env line:>5")).toEqual(['Search: file:".env" line:>5']);
     expect(search("file:config/* OR -file:=.env*")).toEqual([
       "Search: file:config/* OR -file:=.env*",

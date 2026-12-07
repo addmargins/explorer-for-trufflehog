@@ -33,7 +33,7 @@ Drop the files on the page. To try it first, click **Load sample data** on the f
 - **Credentials CSV:** one row per credential, for handing to the teams that revoke them: `credential_id`, `status`, `detector`, `secret_preview` (masked), `locations` (`repo file:line`), `links` and TruffleHog's `rotation_guide` when given. Several values in a cell are separated by `|`. A `|` inside a location is written as `%7C` (and `%` as `%25`).
 - It follows the current filters, or only the selected rows, and still lists every location of each picked credential.
 - **Credential IDs** (`C-0001`: Verified first, then Unknown, then by repository count; marking a file as run with `--no-verification` does not change them) match across the table, CSV and PDF exported from one set of loaded files. Search with `credential:C-0001`. They are valid only within that set: another scan or file set numbers them again.
-- **PDF report:** a one-page summary, then appendices: findings, patterns, each organization and definitions. **No secrets, links or commit hashes.** Search terms on non-built-in fields print as "(hidden term)".
+- **PDF report:** a one-page summary, then appendices: findings, patterns, each organization and definitions. **No secrets or links.** A search with bare words, `/regex/`, URLs or non-built-in fields is described, not printed. So is a field filter on a secret, link or URL.
 - **PDF fonts:** Latin, Vietnamese, Greek, Cyrillic, common Hangul, Han and kana. Anything else prints as `[U+XXXX]`.
 
 ## Terms
