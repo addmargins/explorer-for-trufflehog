@@ -347,12 +347,14 @@ const cedar = () =>
     ...emptyFilters,
     scope: { org: "github.com/cedar-labs", repository: null },
   });
+const lines = (count: number, line: (index: number) => string) =>
+  reportFrom([uploadOf(Array.from({ length: count }, (_, index) => line(index)))]);
 const orgs = (count: number) =>
-  reportFrom([
-    uploadOf(
-      Array.from({ length: count }, (_, index) => result(`org-${index}/repo`, `${index}`, true)),
-    ),
-  ]);
+  lines(count, (index) => result(`org-${index}/repo`, `${index}`, true));
+const inTwoRepositories = (credentials: number) =>
+  lines(credentials * 2, (index) =>
+    result(index % 2 === 0 ? "acme/a" : "acme/b", `${Math.floor(index / 2)}`),
+  );
 const unknownResult = (repo: string, secret: string) =>
   JSON.stringify({ ...JSON.parse(result(repo, secret)), VerificationError: "timeout" });
 const csvStatuses = (findings: Array<Finding>) =>
@@ -447,8 +449,103 @@ describe("PDF and CSV exports agree", () => {
     ],
     [
       "page one says how many organizations Appendix A lists",
-      () => orgs(12).moreSummaryOrgs,
-      "…and 7 more. Appendix A lists 5 of them.",
+      () => [orgs(7).moreSummaryOrgs, orgs(12).moreSummaryOrgs],
+      [
+        "…and 2 more organizations. Appendix A has the full list.",
+        "…and 7 more organizations. Appendix A lists 5 of them; the dashboard's Organizations table has the full list.",
+      ],
+    ],
+    [
+      "Appendix A says how many organizations, repositories and locations it leaves out",
+      () => [orgs(12).moreOrgs, orgs(12).moreRepositories, orgs(13).moreRepositories],
+      [
+        "…and 2 more organizations. The dashboard's Organizations table has the full list.",
+        undefined,
+        "…and 1 more repository or location. Scope the dashboard to one organization for its full list.",
+      ],
+    ],
+    [
+      "Appendix B says how many detectors and sources it leaves out, and their findings",
+      () => {
+        const report = lines(11, (index) =>
+          JSON.stringify({
+            ...JSON.parse(result("acme/a", `${index}`)),
+            DetectorName: `D${index}`,
+            SourceType: index % 8,
+          }),
+        );
+        return [report.detectors.length, report.moreDetectors, report.moreSources];
+      },
+      [
+        8,
+        "…and 3 more detectors (3 findings). Search the dashboard's Detector filter for the rest.",
+        "…and 2 more sources (2 findings). Search the dashboard's Source filter for the rest.",
+      ],
+    ],
+    [
+      "Appendix B says how many credentials in 2 or more repositories it leaves out",
+      () => {
+        const report = inTwoRepositories(13);
+        return [report.spread.length, report.moreSpread];
+      },
+      [
+        12,
+        "…and 1 more credential. Sort the dashboard's Findings table by Repositories to see them first.",
+      ],
+    ],
+    [
+      "Appendix C says how many repositories and organizations it leaves out",
+      () => {
+        const report = lines(12, (index) => result(`acme/repo-${index}`, `${index}`));
+        return [report.sections[0]?.moreRepositories, report.moreSections, orgs(12).moreSections];
+      },
+      [
+        "…and 2 more repositories and locations. Scope the dashboard to this organization for the full list.",
+        undefined,
+        "Detail pages cover the 10 organizations with the most Verified, then Unknown, findings (of 12). The other 2 all have Verified or Unknown findings; to get their detail pages, scope the dashboard to one organization and export its report.",
+      ],
+    ],
+    [
+      "Appendix C says whether the organizations without detail pages have Verified or Unknown findings",
+      () => {
+        const withTail = (tail: Array<string>) =>
+          lines(10 + tail.length, (index) =>
+            index < 10 ? result(`org-${index}/repo`, `${index}`, true) : (tail[index - 10] ?? ""),
+          ).moreSections;
+        return [
+          withTail([result("org-u1/repo", "u1"), result("org-u2/repo", "u2")]),
+          withTail([result("org-u1/repo", "u1")]),
+          withTail([unknownResult("org-k/repo", "k"), result("org-u1/repo", "u1")]),
+          withTail([
+            unknownResult("org-k1/repo", "k1"),
+            unknownResult("org-k2/repo", "k2"),
+            result("org-u1/repo", "u1"),
+          ]),
+        ];
+      },
+      [
+        "Detail pages cover the 10 organizations with the most Verified, then Unknown, findings (of 12). The other 2 have no Verified or Unknown findings.",
+        "Detail pages cover the 10 organizations with the most Verified, then Unknown, findings (of 11). The other one has no Verified or Unknown findings.",
+        "Detail pages cover the 10 organizations with the most Verified, then Unknown, findings (of 12). The other 2 include 1 with Verified or Unknown findings; to get its detail page, scope the dashboard to that organization and export its report.",
+        "Detail pages cover the 10 organizations with the most Verified, then Unknown, findings (of 13). The other 3 include 2 with Verified or Unknown findings; to get their detail pages, scope the dashboard to one organization and export its report.",
+      ],
+    ],
+    [
+      "capped lists say how they are sorted",
+      () => [orgs(12).orgsOrder, orgs(3).orgsOrder, orgs(13).repositoriesOrder],
+      [
+        "Top 5 by Verified, then Unknown, then findings.",
+        "Sorted by Verified, then Unknown, then findings.",
+        "Top 12 by Verified, then Unknown, then findings.",
+      ],
+    ],
+    [
+      "Appendix B's 2+ repositories list names its population and order",
+      () => [inTwoRepositories(13).spreadOrder, cedar().spreadOrder],
+      [
+        "All statuses; page 1 counts Verified only. Top 12 by status (Verified, then Unknown, then the rest), then most repositories.",
+        "All statuses; page 1 counts Verified only. Sorted by status (Verified, then Unknown, then the same marked *, then the rest), then most repositories.",
+      ],
     ],
     [
       "page one names credentials no Appendix C section lists",

@@ -1,7 +1,7 @@
-import { useMemo, useState } from "react";
+import { useId, useMemo, useState } from "react";
 import type { Finding, Scope } from "../lib/types.ts";
 import { formatNumber } from "./common.tsx";
-import { Popover } from "./dropdown.tsx";
+import { CappedList, focusWithoutScroll, Popover } from "./dropdown.tsx";
 
 interface Choice {
   key: string;
@@ -39,24 +39,38 @@ const ChoiceList = ({
   onPick: (key: string) => void;
 }) => {
   const [search, setSearch] = useState("");
+  const statusId = useId();
   const needle = search.trim().toLowerCase();
-  const visible = choices.filter(
-    (choice) => needle === "" || `${choice.label} ${choice.detail}`.toLowerCase().includes(needle),
+  const visible = useMemo(
+    () =>
+      choices.filter(
+        (choice) =>
+          needle === "" || `${choice.label} ${choice.detail}`.toLowerCase().includes(needle),
+      ),
+    [choices, needle],
   );
   return (
     <div className="multiselect">
       <div className="multiselect-head">
         <input
+          aria-describedby={statusId}
           aria-label={`Search ${noun}`}
-          autoFocus
           onChange={(event) => setSearch(event.target.value)}
           placeholder={`Search ${noun}…`}
+          ref={focusWithoutScroll}
           type="search"
           value={search}
         />
       </div>
-      <ul className="multiselect-list">
-        {visible.slice(0, 300).map((choice) => (
+      <CappedList
+        empty={`No ${noun}`}
+        limit={300}
+        matches={visible}
+        searching={needle !== ""}
+        statusId={statusId}
+        total={choices.length}
+      >
+        {(choice) => (
           <li key={choice.key}>
             <button
               aria-current={choice.key === current ? "true" : undefined}
@@ -71,9 +85,8 @@ const ChoiceList = ({
               <span className="option-count">{formatNumber(choice.count)}</span>
             </button>
           </li>
-        ))}
-        {visible.length === 0 ? <li className="empty">No {noun}</li> : null}
-      </ul>
+        )}
+      </CappedList>
     </div>
   );
 };

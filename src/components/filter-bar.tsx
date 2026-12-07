@@ -1,6 +1,14 @@
-import { type Dispatch, useMemo } from "react";
+import {
+  type Dispatch,
+  type Ref,
+  useEffect,
+  useImperativeHandle,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import type { Action } from "../state.ts";
-import { Button, keepFocus } from "./common.tsx";
+import { Button, keepFocus, scrollBehavior } from "./common.tsx";
 import { verificationLabels, verificationOrder } from "../lib/enums.ts";
 import { activeFilterCount, listFilterValues } from "../lib/filters.ts";
 import { countValues } from "../lib/summary.ts";
@@ -48,17 +56,43 @@ const optionsFor = (
   }));
 };
 
+export interface OpenFacet {
+  key: ListFilterKey;
+  opener?: HTMLElement;
+}
+
+export interface FilterBarHandle {
+  open: (facet: OpenFacet) => void;
+}
+
 export const FilterBar = ({
   dispatch,
   facetFindings,
   files,
   filters,
+  handle,
 }: {
   dispatch: Dispatch<Action>;
   facetFindings: Record<ListFilterKey, ReadonlyArray<Finding>>;
   files: ReadonlyArray<UploadedFile>;
   filters: Filters;
+  handle?: Ref<FilterBarHandle>;
 }) => {
+  const [openFacet, setOpenFacet] = useState<OpenFacet | null>(null);
+  useImperativeHandle(handle, () => ({ open: setOpenFacet }), []);
+  const onOpenChange = useMemo(
+    () =>
+      Object.fromEntries(
+        facets.map(([key]) => [key, (open: boolean) => setOpenFacet(open ? { key } : null)]),
+      ) as Record<ListFilterKey, (open: boolean) => void>,
+    [],
+  );
+  const bar = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (openFacet?.opener) {
+      bar.current?.scrollIntoView({ behavior: scrollBehavior(), block: "nearest" });
+    }
+  }, [openFacet]);
   const counts = useMemo(
     () =>
       Object.fromEntries(
@@ -69,17 +103,27 @@ export const FilterBar = ({
       ) as Record<ListFilterKey, Map<string, number>>,
     [facetFindings],
   );
+  const options = useMemo(
+    () =>
+      Object.fromEntries(
+        facets.map(([key]) => [key, optionsFor(key, counts[key], files, filters[key])]),
+      ) as Record<ListFilterKey, Array<Option>>,
+    [counts, files, filters],
+  );
   const setFilters = (next: Partial<Filters>) => dispatch({ filters: next, type: "setFilters" });
   const active = activeFilterCount(filters);
   return (
-    <div className="filterbar row" onClick={keepFocus}>
+    <div className="filterbar row" onClick={keepFocus} ref={bar}>
       {facets.map(([key, label]) => (
         <MultiSelect
           key={key}
           label={label}
           onClear={() => setFilters({ [key]: [] })}
+          onOpenChange={onOpenChange[key]}
           onToggle={(value, only) => dispatch({ key, only, type: "toggleValue", value })}
-          options={optionsFor(key, counts[key], files, filters[key])}
+          open={openFacet?.key === key}
+          opener={openFacet?.key === key ? openFacet.opener : undefined}
+          options={options[key]}
           selected={filters[key]}
         />
       ))}

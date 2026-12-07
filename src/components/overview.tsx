@@ -182,30 +182,54 @@ const barLists: Array<
     Exclude<FacetKey, "verification">,
     (finding: Finding) => ReadonlyArray<string>,
     string | undefined,
+    string,
+    string,
   ]
 > = [
-  ["Top detectors", "detectors", (finding) => [finding.detector], undefined],
+  [
+    "Top detectors",
+    "detectors",
+    (finding) => [finding.detector],
+    undefined,
+    "detector",
+    "Detector",
+  ],
   [
     "Top users (commit author / poster)",
     "users",
     (finding) => finding.users,
     "No user data in these findings",
+    "user",
+    "User",
   ],
-  ["Sources", "sources", (finding) => finding.sources, undefined],
+  ["Sources", "sources", (finding) => finding.sources, undefined, "source", "Source"],
 ];
 
 type FacetKey = Exclude<ListFilterKey, "files">;
 
-const topWithPicked = (
+export const barListLimit = (values: number) => (values <= 12 ? values : 10);
+
+export const moreOf = (hidden: number, total: number, noun: string, filter: string) =>
+  hidden > 0
+    ? {
+        description: `Opens the ${filter} filter.`,
+        label: `${formatNumber(hidden)} more: search all ${plural(total, noun)}`,
+      }
+    : undefined;
+
+export const topWithPicked = (
   counts: ReadonlyArray<[string, number]>,
   picked: ReadonlyArray<string>,
   limit: number,
-): Array<[string, number]> => {
+): [Array<[string, number]>, number] => {
   const top = counts.slice(0, limit);
   const shown = new Set(top.map(([value]) => value));
   const countOf = new Map(counts);
   const missing = picked.filter((value) => !shown.has(value));
-  return [...top, ...missing.map((value): [string, number] => [value, countOf.get(value) ?? 0])];
+  return [
+    [...top, ...missing.map((value): [string, number] => [value, countOf.get(value) ?? 0])],
+    counts.length - top.length - missing.filter((value) => countOf.has(value)).length,
+  ];
 };
 
 const PanelFilter = ({
@@ -240,6 +264,7 @@ export const Overview = ({
   onRange,
   onTile,
   onToggle,
+  onShowAll,
   onViewFindings,
   spread,
 }: {
@@ -253,6 +278,7 @@ export const Overview = ({
   onToggle: (key: ListFilterKey, value: string) => void;
   onRange: (start: number, end: number) => void;
   onDrill: (key: string) => void;
+  onShowAll: (key: FacetKey, opener: HTMLElement) => void;
   onViewFindings: () => void;
 }) => {
   const [fullRange, setFullRange] = useState(false);
@@ -260,12 +286,17 @@ export const Overview = ({
   const verificationTotals = useMemo(() => totalsOf(facets.verification), [facets.verification]);
   const lists = useMemo(
     () =>
-      barLists.map(([title, key, values, empty]) => ({
-        empty,
-        items: topWithPicked(countValues(facets[key], values), filters[key], 8),
-        key,
-        title,
-      })),
+      barLists.map(([title, key, values, empty, noun, filter]) => {
+        const counts = countValues(facets[key], values);
+        const [items, hidden] = topWithPicked(counts, filters[key], barListLimit(counts.length));
+        return {
+          empty,
+          items,
+          key,
+          more: moreOf(hidden, counts.length, noun, filter),
+          title,
+        };
+      }),
     [facets, filters],
   );
   const counts = useMemo(() => kpiCounts(findings, spread), [findings, spread]);
@@ -322,7 +353,7 @@ export const Overview = ({
           }))}
         />
       </Panel>
-      {lists.map(({ empty, items, key, title }) => (
+      {lists.map(({ empty, items, key, more, title }) => (
         <Panel
           actions={<PanelFilter onClear={() => onClear(key)} title={title} values={filters[key]} />}
           key={key}
@@ -331,6 +362,7 @@ export const Overview = ({
           <BarList
             empty={empty}
             items={items}
+            more={more && { ...more, onClick: (button) => onShowAll(key, button) }}
             onPick={(value) => onToggle(key, value)}
             selected={filters[key]}
           />

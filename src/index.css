@@ -478,6 +478,14 @@ small,
   flex: 1;
 }
 
+.multiselect-status {
+  margin: 0;
+  padding: 4px 12px;
+  border-bottom: 1px solid var(--border);
+  color: var(--muted);
+  font-size: 12px;
+}
+
 .multiselect-list {
   list-style: none;
   margin: 0;
@@ -578,6 +586,7 @@ small,
 
 .filterbar {
   flex-wrap: wrap;
+  scroll-margin-top: calc(var(--appbar-height) + 8px);
 }
 
 .chip {
@@ -852,6 +861,16 @@ small,
 
 .picks button[aria-disabled="true"] {
   cursor: not-allowed;
+}
+
+.picks-more {
+  padding: 0 4px 0 22px;
+}
+
+.picks-more .link-button {
+  min-height: 32px;
+  padding: 0 2px;
+  font-size: 12px;
 }
 
 .panel-hint {
