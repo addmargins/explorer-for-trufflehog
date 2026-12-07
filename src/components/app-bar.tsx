@@ -151,7 +151,7 @@ export const AppBar = ({
   const hasFiles = files.length > 0;
   return (
     <header className="appbar row">
-      <h1 className="brand">
+      <div className="brand">
         <a
           className="row"
           href="./"
@@ -167,7 +167,7 @@ export const AppBar = ({
           <Logo />
           <strong>Explorer for TruffleHog</strong>
         </a>
-      </h1>
+      </div>
       <nav aria-label="Views" className="tabs">
         {(["overview", "findings"] as const).map((name) => (
           <button
@@ -245,6 +245,9 @@ export const EmptyState = ({
       </li>
       <li>Nothing is stored. Reloading clears everything; export the CSV or PDF report first.</li>
     </ul>
+    <p>
+      <a href="https://github.com/addmargins/explorer-for-trufflehog">Source code on GitHub</a>
+    </p>
   </main>
 );
 

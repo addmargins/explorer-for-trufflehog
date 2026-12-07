@@ -8,11 +8,12 @@
     />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="color-scheme" content="dark" />
+    <meta name="theme-color" content="#0e1013" />
     <meta
       name="description"
-      content="Explore TruffleHog --json results in one static HTML page: drill down by org and repo, search and filter, export a Credentials CSV and a PDF report. Secrets are masked on load; no backend."
+      content="A static HTML viewer for TruffleHog --json results. Secrets are masked on load, nothing leaves the browser. Drill down by repo, export CSVs and a PDF report."
     />
-    <title>Explorer for TruffleHog</title>
+    <title>Explorer for TruffleHog: JSON results viewer, CSV and PDF report</title>
     <link rel="canonical" href="https://addmargins.github.io/explorer-for-trufflehog/" />
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content="AddMargins" />
@@ -33,10 +34,91 @@
       content="Explore every TruffleHog finding: a trufflehog --json command and its results sorted into verified, unknown and unverified."
     />
     <meta name="twitter:card" content="summary_large_image" />
-    <!-- licence-notices -->
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "WebApplication",
+        "name": "Explorer for TruffleHog",
+        "description": "A static HTML viewer for TruffleHog --json results. Secrets are masked on load, nothing leaves the browser. Drill down by repo, export CSVs and a PDF report.",
+        "url": "https://addmargins.github.io/explorer-for-trufflehog/",
+        "image": "https://addmargins.github.io/explorer-for-trufflehog/og.png",
+        "applicationCategory": "SecurityApplication",
+        "operatingSystem": "Any",
+        "browserRequirements": "Requires JavaScript",
+        "isAccessibleForFree": true,
+        "license": "https://opensource.org/licenses/MIT",
+        "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
+        "author": { "@type": "Organization", "name": "AddMargins" },
+        "sameAs": "https://github.com/addmargins/explorer-for-trufflehog"
+      }
+    </script>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root">
+      <!-- What crawlers and the first paint see; React replaces it. Keep in step with EmptyState. -->
+      <div class="app">
+        <header class="appbar row">
+          <div class="brand row">
+            <svg aria-hidden="true" class="logo" shape-rendering="crispEdges" viewBox="0 0 16 16">
+              <path d="M3 7h1v1h-1zM12 7h1v1h-1z" fill="#3A1A20" />
+              <path d="M5 10h1v1h-1zM10 10h1v1h-1z" fill="#6E2433" />
+              <path
+                d="M1 1h2v1h-2zM13 1h2v1h-2zM1 2h1v1h-1zM3 2h1v1h-1zM12 2h1v1h-1zM14 2h1v1h-1zM1 3h1v1h-1zM4 3h8v1h-8zM14 3h1v1h-1zM1 4h1v1h-1zM14 4h1v1h-1zM0 5h1v1h-1zM15 5h1v1h-1zM0 6h1v1h-1zM15 6h1v1h-1zM0 7h1v1h-1zM15 7h1v1h-1zM0 8h1v1h-1zM4 8h8v1h-8zM15 8h1v1h-1zM0 9h1v1h-1zM3 9h1v1h-1zM12 9h1v1h-1zM15 9h1v1h-1zM0 10h1v1h-1zM3 10h1v1h-1zM12 10h1v1h-1zM15 10h1v1h-1zM0 11h1v1h-1zM3 11h1v1h-1zM12 11h1v1h-1zM15 11h1v1h-1zM0 12h1v1h-1zM4 12h8v1h-8zM15 12h1v1h-1zM1 13h1v1h-1zM14 13h1v1h-1zM2 14h12v1h-12z"
+                fill="#B4475C"
+              />
+              <path d="M2 2h1v1h-1zM13 2h1v1h-1zM2 3h2v1h-2zM12 3h2v1h-2z" fill="#E0607A" />
+              <path
+                d="M2 4h12v1h-12zM1 5h14v1h-14zM1 6h14v1h-14zM1 7h2v1h-2zM4 7h8v1h-8zM13 7h2v1h-2zM1 8h3v1h-3zM12 8h3v1h-3zM1 9h2v1h-2zM13 9h2v1h-2zM1 10h2v1h-2zM13 10h2v1h-2zM1 11h2v1h-2zM13 11h2v1h-2zM1 12h3v1h-3zM12 12h3v1h-3zM2 13h12v1h-12z"
+                fill="#FF8687"
+              />
+              <path
+                d="M4 9h8v1h-8zM4 10h1v1h-1zM6 10h4v1h-4zM11 10h1v1h-1zM4 11h8v1h-8z"
+                fill="#FFB0B2"
+              />
+            </svg>
+            <strong>Explorer for TruffleHog</strong>
+          </div>
+        </header>
+        <main class="empty-state">
+          <h1>Load TruffleHog JSON. Explore every finding.</h1>
+          <p class="tagline">
+            Drill down by org and repo, group findings by credential, filter by verified status,
+            detector and date, then export CSVs and a PDF report.
+          </p>
+          <p>
+            Drop one or more files from <code>trufflehog … --json</code> anywhere on this page, or
+            pick them below. Everything runs in this browser.
+          </p>
+          <div class="empty-actions">
+            <button class="primary" disabled type="button">Choose JSON files</button>
+            <button disabled type="button">Load sample data</button>
+          </div>
+          <pre class="command">
+trufflehog git https://github.com/your-org/your-repo --json &gt; results.json
+trufflehog github --org=your-org --json &gt; org.json
+trufflehog filesystem ./path --json &gt; fs.json</pre>
+          <ul class="promises">
+            <li>Secrets are masked on load. Only the first few characters are kept, for search.</li>
+            <li>
+              No backend, no analytics, no network requests. The page&apos;s security policy blocks
+              them.
+            </li>
+            <li>
+              Nothing is stored. Reloading clears everything; export the CSV or PDF report first.
+            </li>
+          </ul>
+          <p>
+            <a href="https://github.com/addmargins/explorer-for-trufflehog"
+              >Source code on GitHub</a
+            >
+          </p>
+        </main>
+      </div>
+    </div>
+    <noscript
+      ><p class="empty-state">This page needs JavaScript to load and explore files.</p></noscript
+    >
+    <!-- licence-notices -->
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

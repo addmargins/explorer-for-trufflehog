@@ -1,7 +1,12 @@
 import { describe, expect, it } from "vite-plus/test";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { withContentSecurityPolicy } from "../csp-plugin.ts";
+import indexHtml from "../index.html?raw";
 import packageJson from "../package.json";
 import readme from "../README.md?raw";
+import { withScriptsLast } from "../scripts-last-plugin.ts";
+import { EmptyState } from "./components/app-bar.tsx";
 import { verificationOrder } from "./lib/enums.ts";
 import { toCredentialCsvExport } from "./lib/export.ts";
 import { fieldAliases } from "./lib/query.ts";
@@ -16,6 +21,13 @@ const readmeLine = (start: string) => {
 
 const codeNames = (text: string) =>
   [...text.matchAll(/`([a-z_]+)`/g)].map(([, name]) => name ?? "");
+
+const words = (html: string) =>
+  html
+    .replaceAll(/<svg[\s\S]*?<\/svg>|<[^>]+>/g, " ")
+    .replaceAll(/\s+/g, " ")
+    .trim();
+const mainText = (html: string) => words(/<main[^>]*>([\s\S]*?)<\/main>/.exec(html)?.[1] ?? "");
 
 describe("README matches the code", () => {
   it("lists only search fields the query supports", () => {
@@ -42,6 +54,27 @@ describe("build", () => {
     expect(policy).toContain("default-src 'none'");
     expect(policy).toContain("connect-src data:;");
     expect(policy).not.toMatch(/https?:|\*/);
+  });
+
+  it("puts the inlined bundle after the page's text", () => {
+    const html = withScriptsLast(
+      '<head><script type="module" crossorigin>"$&"</script></head><body><h1>Hi</h1></body>',
+    );
+    expect(html).toBe(
+      '<head></head><body><h1>Hi</h1><script type="module" crossorigin>"$&"</script>\n  </body>',
+    );
+  });
+
+  it("serves the empty state's text before the app runs", () => {
+    const rendered = renderToStaticMarkup(
+      createElement(EmptyState, {
+        notice: null,
+        onFiles: () => {},
+        onSample: () => {},
+        reading: false,
+      }),
+    );
+    expect(mainText(indexHtml).replaceAll("&apos;", "&#x27;")).toBe(mainText(rendered));
   });
 
   it("runs TypeScript with vpx, not tsx or ts-node", () => {
