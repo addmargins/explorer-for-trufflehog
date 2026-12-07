@@ -319,6 +319,7 @@ export default function App() {
           dateWindow: dateRange(state.filters, presetPickedAt),
           undatedByDateFilter: undatedByDateFilter(allFindings, state.filters, presetPickedAt),
           scope: scopeLabel(),
+          statusBase: facetFindings.verification,
         }),
       )
       .then((blob) => {

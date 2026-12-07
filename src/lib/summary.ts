@@ -1,6 +1,12 @@
 import { bounds } from "./collections.ts";
 import type { Finding, VerificationStatus } from "./types.ts";
 
+export const skippedOnlyDetail = "Verification skipped for every finding";
+
+export const onlyVerificationSkipped = (findings: ReadonlyArray<Finding>) =>
+  findings.length > 0 &&
+  findings.every((finding) => finding.verification === "verification_skipped");
+
 export const totalsOf = (findings: ReadonlyArray<Finding>) => {
   const totals = {
     credentials: new Set(findings.map((finding) => finding.credentialKey)).size,

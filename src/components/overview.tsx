@@ -9,6 +9,8 @@ import {
   hierarchyRows,
   type KpiCounts,
   kpiCounts,
+  onlyVerificationSkipped,
+  skippedOnlyDetail,
   timelineOf,
   totalsOf,
 } from "../lib/summary.ts";
@@ -19,10 +21,10 @@ import { verificationOrder } from "../lib/enums.ts";
 import { DataTable, features, type Features } from "./data-table.tsx";
 import type { Spread } from "./findings-table.tsx";
 
-const verdictTile = (hasVerification: boolean, count: number, tone: string) =>
-  hasVerification
-    ? { tone: count > 0 ? tone : "ok", value: formatNumber(count) }
-    : { tone: "neutral", value: "—" };
+const verdictTile = (skippedOnly: boolean, count: number, empty: boolean, tone: string) =>
+  skippedOnly
+    ? { tone: "neutral", value: "—" }
+    : { tone: count > 0 ? tone : empty ? "neutral" : "ok", value: formatNumber(count) };
 
 const countsDetail = ({ credentials, findings }: BucketCounts) =>
   `${credentials === 1 ? "credential" : "credentials"} (${plural(findings, "finding")})`;
@@ -36,15 +38,11 @@ interface Tile {
   disabledReason?: string | false;
 }
 
-export const tilesOf = (counts: KpiCounts, hasVerification: boolean): Array<Tile> => {
-  const noData =
-    counts.total.findings === 0
-      ? "no findings in this view"
-      : "no verification results in these files";
+export const tilesOf = (counts: KpiCounts, skippedOnly: boolean): Array<Tile> => {
   const verdict = (bucket: BucketCounts, tone: string) => ({
-    detail: hasVerification ? countsDetail(bucket) : noData,
+    detail: skippedOnly ? skippedOnlyDetail : countsDetail(bucket),
     disabledReason: bucket.credentials === 0 && "No credentials to show",
-    ...verdictTile(hasVerification, bucket.credentials, tone),
+    ...verdictTile(skippedOnly, bucket.credentials, counts.total.findings === 0, tone),
   });
   return [
     {
@@ -260,13 +258,12 @@ export const Overview = ({
     [facets, filters],
   );
   const counts = useMemo(() => kpiCounts(findings, spread), [findings, spread]);
-  const hasVerification =
-    verificationTotals.verified + verificationTotals.unknown + verificationTotals.unverified > 0;
+  const skippedOnly = onlyVerificationSkipped(facets.verification);
 
   return (
     <div className="dashboard">
       <div className="kpis">
-        {tilesOf(counts, hasVerification).map((tile) => (
+        {tilesOf(counts, skippedOnly).map((tile) => (
           <Button
             className={`kpi col tone-${tile.tone}`}
             disabledReason={tile.disabledReason}

@@ -11,6 +11,7 @@ import {
   credentialSpread,
   hierarchyRows,
   kpiCounts,
+  onlyVerificationSkipped,
   orgLabel,
   repositoriesOf,
   totalsOf,
@@ -304,6 +305,8 @@ export interface ReportInput {
   dateWindow: readonly [number, number] | null;
   /** Findings with no timestamp that the date filter leaves out, or keeps when asked to. */
   undatedByDateFilter: number;
+  /** Findings under every filter except Status, as the app's Status facet counts them. */
+  statusBase: ReadonlyArray<Finding>;
 }
 
 const periodOf = (
@@ -399,7 +402,7 @@ export const buildReportData = (
     spread: credentialSpread(input.allFindings),
   };
   const credentials = credentialsOf(findings, context);
-  const hasVerification = totals.verified + totals.unknown + totals.unverified > 0;
+  const hasVerification = !onlyVerificationSkipped(input.statusBase);
   const orgRows = rowsOf(findings, "org");
   const orgGroups = orgRows.map((row) => ({
     findings: findings.filter((finding) => finding.org === row.key),
@@ -422,7 +425,9 @@ export const buildReportData = (
   const takeaways: Array<string> = [];
   const span = bounds(findings.map((finding) => finding.firstSeen));
   const timeZone = timeZoneLabel(now);
-  if (hasVerification) {
+  if (findings.length === 0) {
+    takeaways.push("No findings match this report's scope and filters.");
+  } else if (hasVerification) {
     const hotspots = orgGroups
       .map(({ findings: group, label }): [string, number] => [
         label,
@@ -457,9 +462,7 @@ export const buildReportData = (
     takeaways.push(...markedFilesText(input, totals.verification_skipped));
   } else {
     takeaways.push(
-      counts.total.findings === 0
-        ? "No findings match this report's scope and filters."
-        : "No finding in this report has a TruffleHog verification result.",
+      "Every finding in this report is Verification skipped: it comes from files marked as run with --no-verification, so none can be counted as Verified or Unknown.",
     );
   }
   return printableDeep(
