@@ -4,6 +4,7 @@ import { viteSingleFile } from "vite-plugin-singlefile";
 import { defineConfig, lazyPlugins } from "vite-plus";
 import { contentSecurityPolicy } from "./csp-plugin.ts";
 import { licenceNotices } from "./licence-notices-plugin.ts";
+import { scriptsLast } from "./scripts-last-plugin.ts";
 
 export default defineConfig({
   base: "./",
@@ -32,6 +33,7 @@ export default defineConfig({
     react(),
     licenceNotices(),
     viteSingleFile(),
+    scriptsLast(),
     contentSecurityPolicy(),
   ]),
   test: {

@@ -1,8 +1,12 @@
-<img src="docs/logo.svg" width="64" height="64" alt="">
+<img src="docs/logo.svg" width="64" height="64" alt="Explorer for TruffleHog logo">
 
 # Explorer for TruffleHog
 
 **Explore [TruffleHog](https://github.com/trufflesecurity/trufflehog) results in one static HTML file. Nothing leaves the browser.**
+
+**[Open the app →](https://addmargins.github.io/explorer-for-trufflehog/)** An HTML viewer and report for `trufflehog --json` output: drill down by org and repo, filter findings, and export Credentials and Findings CSVs and a PDF report.
+
+![Explorer for TruffleHog showing sample findings grouped by organization and repository](docs/screenshot.png)
 
 ## Use
 
