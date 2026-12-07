@@ -1,6 +1,7 @@
 :root {
   scroll-padding-top: 56px;
   --appbar-height: 48px;
+  --side-panel-width: clamp(480px, 40vw, 640px);
   --layout-gap: 12px;
   --bg: #0e1013;
   --page: #171d21;
@@ -1262,6 +1263,14 @@ small,
   border-left: 1px solid var(--border-strong);
   box-shadow: -12px 0 32px rgb(0 0 0 / 45%);
   z-index: 25;
+}
+
+.drawer[role="complementary"] {
+  width: var(--side-panel-width);
+}
+
+.app:has(> .drawer[role="complementary"]) .main {
+  padding-right: calc(var(--side-panel-width) + 16px);
 }
 
 .drawer-header {

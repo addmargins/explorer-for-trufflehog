@@ -1,4 +1,4 @@
-import { type RefObject, useEffect, useState } from "react";
+import { type RefObject, useEffect, useState, useSyncExternalStore } from "react";
 import { formatNumber, plural } from "./components/common.tsx";
 import { type ParseResult, parseTruffleHogText } from "./lib/parse.ts";
 import { parseFile, unreadable } from "./lib/parse-file.ts";
@@ -332,3 +332,15 @@ export const useGlobalKeys = (search: RefObject<HTMLInputElement | null>) => {
     return () => document.removeEventListener("keydown", onKey);
   }, [search]);
 };
+
+const wideQuery = "(min-width: 1280px)";
+
+const subscribeWide = (onChange: () => void) => {
+  const query = window.matchMedia(wideQuery);
+  query.addEventListener("change", onChange);
+  return () => query.removeEventListener("change", onChange);
+};
+
+const isWide = () => window.matchMedia(wideQuery).matches;
+
+export const useWideLayout = (): boolean => useSyncExternalStore(subscribeWide, isWide);
