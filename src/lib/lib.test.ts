@@ -991,6 +991,27 @@ describe("files marked as run with --no-verification", () => {
     expect(findingsOf(upload(line(gitResult)), later)[0]?.verification).toBe("verified");
   });
 
+  it("treats TruffleHog's detector-overlap error as no verification", () => {
+    const overlap = {
+      ...gitResult,
+      Verified: false,
+      VerificationError:
+        "more than one detector has found this result; for your safety, verification has been disabled. You can override this behavior by using the --allow-verification-overlap flag",
+    };
+    const plain = { ...gitResult, Verified: false };
+    expect(lacksVerification(parseTruffleHogText(`${line(overlap)}\n${line(plain)}`).records)).toBe(
+      true,
+    );
+    expect(findingsOf(upload(line(overlap)))[0]?.verification).toBe("unknown");
+    const marked = { ...upload(line(overlap)), notChecked: true };
+    expect(findingsOf(marked)[0]?.verification).toBe("verification_skipped");
+    const failed = { ...gitResult, Verified: false, VerificationError: "timeout" };
+    expect(lacksVerification(parseTruffleHogText(line(failed)).records)).toBe(false);
+    expect(findingsOf({ ...upload(line(failed)), notChecked: true })[0]?.verification).toBe(
+      "unknown",
+    );
+  });
+
   it("ranks a checked Unverified result above Verification skipped", () => {
     expect(verificationRank.unverified).toBeGreaterThan(verificationRank.verification_skipped);
     expect(verificationRank.unverified).toBeLessThan(verificationRank.unknown);
