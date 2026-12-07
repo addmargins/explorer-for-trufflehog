@@ -22,7 +22,6 @@ import {
   type ReportCredential,
   type ReportData,
   type ReportRow,
-  type ReportSection,
   reportDay,
 } from "./report-data.ts";
 
@@ -186,9 +185,6 @@ const Table = <T,>({
   </View>
 );
 
-const andMore = (more: number, rest: string) =>
-  more > 0 ? `…and ${number(more)} more${rest}` : undefined;
-
 const Swatch = ({ color }: { color: string }) => (
   <View style={[styles.swatch, { backgroundColor: color }]} />
 );
@@ -206,9 +202,9 @@ const CredentialStatus = ({ row }: { row: ReportCredential }) => (
 const OutsideLegend = ({ rows }: { rows: ReadonlyArray<ReportCredential> }) =>
   rows.some((row) => row.outside) ? <Text style={intro}>{outsideLegend}</Text> : null;
 
-const Label = ({ bold, row }: { bold?: boolean; row: ReportRow }) => (
+const Label = ({ row }: { row: ReportRow }) => (
   <View>
-    <Text style={bold ? styles.bold : {}}>{row.label}</Text>
+    <Text style={styles.bold}>{row.label}</Text>
     {row.detail ? <Text style={styles.small}>{row.detail}</Text> : null}
   </View>
 );
@@ -343,14 +339,6 @@ const topRiskColumns: Array<Column<ReportCredential>> = [
   ["Earliest timestamp", "13%", (row) => day(row.firstSeen), "right"],
 ];
 
-const orgSummaryColumns: Array<Column<ReportRow>> = [
-  ["Organization", "40%", (row) => <Label row={row} />],
-  ["Verified findings", "15%", (row) => <Verified row={row} />, "right"],
-  ["Unknown findings", "15%", (row) => number(row.totals.unknown), "right"],
-  ["Credentials", "15%", (row) => number(row.totals.credentials), "right"],
-  ["Findings", "15%", (row) => number(row.totals.total), "right"],
-];
-
 const SummaryPage = ({ data }: { data: ReportData }) => (
   <ReportPage data={data}>
     <Text style={styles.h1}>TruffleHog results: summary</Text>
@@ -373,18 +361,15 @@ const SummaryPage = ({ data }: { data: ReportData }) => (
     <CredentialsHeading data={data} />
     <OutsideLegend rows={data.topRisks} />
     <Table columns={topRiskColumns} more={data.moreRisks} rows={data.topRisks} />
-    <Text style={styles.h2}>By organization</Text>
-    <Text style={intro}>{data.orgsOrder}</Text>
-    <Table columns={orgSummaryColumns} more={data.moreSummaryOrgs} rows={data.orgs.slice(0, 5)} />
     <Text style={[styles.small, { marginTop: 10 }]}>
       Credential IDs match the CSV exported from the same set of files. Definitions are in Appendix
-      D.
+      B.
     </Text>
   </ReportPage>
 );
 
 const riskColumns = (first: string): Array<Column<ReportRow>> => [
-  [first, "26%", (row) => <Label bold row={row} />],
+  [first, "26%", (row) => <Label row={row} />],
   ["Verified findings", "9%", (row) => <Verified row={row} />, "right"],
   ["Unknown findings", "9%", (row) => number(row.totals.unknown), "right"],
   ["Verification skipped", "9%", (row) => number(row.totals.verification_skipped), "right"],
@@ -393,6 +378,30 @@ const riskColumns = (first: string): Array<Column<ReportRow>> => [
   ["Top detectors", "17%", (row) => row.detectors.join(", ")],
   ["Latest timestamp", "12%", (row) => day(row.lastSeen), "right"],
 ];
+
+const Definitions = ({ data }: { data: ReportData }) => (
+  <View>
+    <Text minPresenceAhead={60} style={[styles.h1, { marginTop: 18 }]}>
+      Appendix B: Definitions
+    </Text>
+    {data.definitions.map(([term, meaning]) => (
+      <View key={term} style={{ flexDirection: "row", marginBottom: 4 }} wrap={false}>
+        <Text style={{ fontWeight: 700, width: 90 }}>{term}</Text>
+        <Text style={{ flex: 1 }}>{meaning}</Text>
+      </View>
+    ))}
+    <Text style={styles.h2}>How this report is built</Text>
+    <Bullets
+      lines={[
+        "Finding: one secret at one location (repository, file and line). Rescans of the same location count once.",
+        "Credential: one secret wherever it appears, so counts of credentials can be lower than counts of findings.",
+        "Credential IDs (C-0001) are valid only within this report. Another scan or set of files numbers them again.",
+        "A credential has one status, its riskiest checked result across the uploaded files: Verified, then Unknown, then Unverified. Every location of the credential shows it. Verified means the provider accepted the secret at scan time, not necessarily today.",
+        "Secrets are masked when a file is loaded. This report contains no secret values or parts of them.",
+      ]}
+    />
+  </View>
+);
 
 const RiskPage = ({ data }: { data: ReportData }) => (
   <ReportPage data={data}>
@@ -436,22 +445,7 @@ const RiskPage = ({ data }: { data: ReportData }) => (
       more={data.moreRepositories}
       rows={data.repositories}
     />
-  </ReportPage>
-);
-
-const credentialColumns: Array<Column<ReportCredential>> = [
-  ["Credential", "11%", (row) => <Text style={styles.mono}>{row.id}</Text>],
-  ["Detector", "14%", (row) => row.detector],
-  ["TruffleHog", "14%", (row) => <CredentialStatus row={row} />],
-  ["Repos\n(all files)", "10%", (row) => number(row.repositories), "right"],
-  ["Locations\n(all files)", "11%", (row) => number(row.allLocations), "right"],
-  ["Newest location in this report", "40%", (row) => row.repository || row.org],
-];
-
-const PatternsPage = ({ data }: { data: ReportData }) => (
-  <ReportPage data={data}>
-    <Text style={styles.h1}>Appendix B: Patterns</Text>
-    <View style={{ flexDirection: "row", gap: 24, marginTop: 8 }}>
+    <View style={{ flexDirection: "row", gap: 24, marginTop: 14 }} wrap={false}>
       <View style={{ flex: 1 }}>
         <Text style={h2Top}>Detectors (findings)</Text>
         <BarList items={data.detectors} more={data.moreDetectors} />
@@ -461,115 +455,7 @@ const PatternsPage = ({ data }: { data: ReportData }) => (
         <BarList items={data.sources} more={data.moreSources} />
       </View>
     </View>
-    <Text style={styles.h2}>Credentials in 2 or more repositories</Text>
-    {data.spread.length === 0 ? (
-      <Text>No credential appears in 2 or more repositories.</Text>
-    ) : (
-      <>
-        <Text style={intro}>
-          {data.spreadOrder} The credential ID matches the Credentials CSV exported from the same
-          page load.
-        </Text>
-        <OutsideLegend rows={data.spread} />
-        <Table columns={credentialColumns} more={data.moreSpread} rows={data.spread} />
-      </>
-    )}
-  </ReportPage>
-);
-
-const fileLine = (row: ReportCredential) => {
-  const parts = row.file.split("/");
-  const short = parts.length > 3 ? `…/${parts.slice(-2).join("/")}` : row.file;
-  return `${short}${row.line === null ? "" : `:${row.line}`}`;
-};
-
-const actionColumns: Array<Column<ReportCredential>> = [
-  ["Credential", "10%", (row) => <Text style={styles.mono}>{row.id}</Text>],
-  ["Detector", "12%", (row) => row.detector],
-  ["TruffleHog", "13%", (row) => <CredentialStatus row={row} />],
-  [
-    "Repository / location",
-    "44%",
-    (row) => (
-      <View>
-        <Text>{row.repository || "—"}</Text>
-        {row.file ? <Text style={styles.small}>{fileLine(row)}</Text> : null}
-      </View>
-    ),
-  ],
-  ["Locations\nin this org", "10%", (row) => number(row.locations), "right"],
-  ["Latest timestamp", "11%", (row) => day(row.lastSeen), "right"],
-];
-
-const OrgSection = ({
-  data,
-  more,
-  section,
-}: {
-  data: ReportData;
-  section: ReportSection;
-  more?: string;
-}) => (
-  <ReportPage data={data}>
-    <Text style={styles.small}>Appendix C: Organization detail</Text>
-    {more ? <Text style={[styles.small, { marginBottom: 8 }]}>{more}</Text> : null}
-    <Text style={styles.h1}>{section.org}</Text>
-    <Text style={styles.muted}>
-      {number(section.totals.total)} findings · {number(section.totals.verified)} verified ·{" "}
-      {number(section.totals.unknown)} unknown ·{" "}
-      {section.totals.verification_skipped > 0
-        ? `${number(section.totals.verification_skipped)} verification skipped · `
-        : ""}
-      {number(section.totals.credentials)} credentials
-    </Text>
-    <Text style={styles.h2}>Repositories and locations</Text>
-    <Text style={intro}>
-      Counts are findings in this organization, by the status of their credential.
-    </Text>
-    <Table
-      columns={riskColumns("Repository / location")}
-      more={section.moreRepositories}
-      rows={section.repositories}
-    />
-    <CredentialsHeading data={data} />
-    {section.actions.length === 0 ? (
-      <Text>No Verified or Unknown credential in this organization.</Text>
-    ) : (
-      <>
-        <Text style={intro}>Verified first. Status comes from all uploaded files.</Text>
-        <OutsideLegend rows={section.actions} />
-        <Table
-          columns={actionColumns}
-          more={andMore(
-            section.moreActions,
-            ` ${section.moreActions === 1 ? "credential" : "credentials"}. Scope the dashboard to this organization for the full list.`,
-          )}
-          rows={section.actions}
-        />
-      </>
-    )}
-  </ReportPage>
-);
-
-const DefinitionsPage = ({ data }: { data: ReportData }) => (
-  <ReportPage data={data}>
-    <Text style={styles.h1}>Appendix D: Definitions</Text>
-    {data.definitions.map(([term, meaning]) => (
-      <View key={term} style={{ flexDirection: "row", marginBottom: 4 }} wrap={false}>
-        <Text style={{ fontWeight: 700, width: 90 }}>{term}</Text>
-        <Text style={{ flex: 1 }}>{meaning}</Text>
-      </View>
-    ))}
-    <Text style={styles.h2}>How this report is built</Text>
-    <Bullets
-      lines={[
-        "Finding: one secret at one location (repository, file and line). Rescans of the same location count once.",
-        "Credential: one secret wherever it appears, so counts of credentials can be lower than counts of findings.",
-        "Credential IDs (C-0001) are valid only within this report. Another scan or set of files numbers them again.",
-        "A credential has one status, its riskiest checked result across the uploaded files: Verified, then Unknown, then Unverified. Every location of the credential shows it. Verified means the provider accepted the secret at scan time, not necessarily today.",
-        "Secrets are masked when a file is loaded. This report contains no secret values or parts of them.",
-      ]}
-    />
+    <Definitions data={data} />
   </ReportPage>
 );
 
@@ -581,15 +467,5 @@ export const ReportDocument = ({ data }: { data: ReportData }): ReactElement<Doc
   >
     <SummaryPage data={data} />
     <RiskPage data={data} />
-    <PatternsPage data={data} />
-    {data.sections.map((section, index) => (
-      <OrgSection
-        data={data}
-        key={section.org}
-        more={index === 0 ? data.moreSections : undefined}
-        section={section}
-      />
-    ))}
-    <DefinitionsPage data={data} />
   </Document>
 );

@@ -76,7 +76,7 @@ One row per credential, for the teams that revoke them.
 
 ### PDF report
 
-- **Contents:** a one-page summary, then appendices: findings, patterns, each organization, definitions.
+- **Contents:** a one-page summary, then two appendices: findings with detectors and sources, and definitions. The full credential list is in the Credentials CSV.
 - **No secrets or links.** A search with bare words, `/regex/`, URLs or non-built-in fields is described, not printed. So is a field filter on a secret, link or URL.
 - **Fonts:** Latin, Vietnamese, Greek, Cyrillic, common Hangul, Han and kana. Anything else prints as `[U+XXXX]`.
 

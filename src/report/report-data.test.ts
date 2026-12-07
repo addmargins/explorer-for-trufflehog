@@ -73,7 +73,7 @@ describe("PDF report data", () => {
     expect(report.counts.total.credentials).toBeGreaterThan(0);
     expect(report.counts.verified.credentials).toBeLessThanOrEqual(report.counts.total.credentials);
     expect(report.orgs.length).toBeLessThanOrEqual(10);
-    expect(report.repositories.length).toBeLessThanOrEqual(12);
+    expect(report.repositories.length).toBeLessThanOrEqual(10);
     expect(report.hasVerification).toBe(true);
     expect(report.filtered).toBe(false);
   });
@@ -99,7 +99,9 @@ describe("PDF report data", () => {
       },
       everything,
     );
-    expect(report.spread.map((credential) => credential.id)).toContain(shared?.credentialId);
+    expect(
+      report.topRisks.find(({ id }) => id === shared?.credentialId)?.repositories,
+    ).toBeGreaterThan(1);
   });
 
   it("counts credentials and findings for each tile, as the screen does", () => {
@@ -123,9 +125,7 @@ describe("PDF report data", () => {
 
   it("lists only Verified and Unknown credentials to act on", () => {
     const report = reportOf(sampleUpload());
-    const statuses = report.sections.flatMap((section) =>
-      section.actions.map((credential) => credential.verification),
-    );
+    const statuses = report.topRisks.map((credential) => credential.verification);
     expect(statuses.length).toBeGreaterThan(0);
     expect(statuses.every((status) => status === "verified" || status === "unknown")).toBe(true);
   });
@@ -133,7 +133,7 @@ describe("PDF report data", () => {
   it("puts the most urgent credentials on page one, named as in the CSV", () => {
     const report = reportOf(sampleUpload());
     expect(report.topRisks.length).toBeGreaterThan(0);
-    expect(report.topRisks.length).toBeLessThanOrEqual(5);
+    expect(report.topRisks.length).toBeLessThanOrEqual(10);
     expect(report.topRisks.every((row) => /^C-\d{4}$/.test(row.id))).toBe(true);
     expect(report.topRisks[0]?.verification).toBe("verified");
     expect(report.takeaways[0]).toMatch(/Most in .+: \d+/);
@@ -141,13 +141,12 @@ describe("PDF report data", () => {
   });
 
   it("keeps Verification skipped credentials among those to act on next to verified files", () => {
-    const report = reportOf([sampleUpload(), sampleUpload(true, 11)]);
+    const report = marked();
     expect(report.hasVerification).toBe(true);
-    const statuses = report.sections.flatMap((section) =>
-      section.actions.map((credential) => credential.verification),
-    );
-    expect(statuses).toContain("verification_skipped");
-    expect(statuses).not.toContain("unverified");
+    expect(report.topRisks.map((credential) => credential.verification)).toEqual([
+      "verified",
+      "verification_skipped",
+    ]);
   });
 
   it("says when nothing was verified", () => {
@@ -364,7 +363,6 @@ const shared = [
   ]),
 ];
 const inCedar = (finding: Finding) => finding.org.endsWith("cedar-labs");
-const inAmber = (finding: Finding) => finding.org.endsWith("amber-labs");
 const cedar = () =>
   reportFrom(shared, inCedar, {
     ...emptyFilters,
@@ -374,10 +372,6 @@ const lines = (count: number, line: (index: number) => string) =>
   reportFrom([uploadOf(Array.from({ length: count }, (_, index) => line(index)))]);
 const orgs = (count: number) =>
   lines(count, (index) => result(`org-${index}/repo`, `${index}`, true));
-const inTwoRepositories = (credentials: number) =>
-  lines(credentials * 2, (index) =>
-    result(index % 2 === 0 ? "acme/a" : "acme/b", `${Math.floor(index / 2)}`),
-  );
 const unknownResult = (repo: string, secret: string) =>
   JSON.stringify({ ...JSON.parse(result(repo, secret)), VerificationError: "timeout" });
 const csvStatuses = (findings: Array<Finding>) =>
@@ -413,8 +407,8 @@ describe("PDF and CSV exports agree", () => {
   it.each([
     [
       "a scoped PDF shows the status the CSV gives a credential",
-      () => cedar().topRisks.map((row) => [row.verification, row.outside, row.allLocations]),
-      [["verified", true, 3]],
+      () => cedar().topRisks.map((row) => [row.verification, row.outside]),
+      [["verified", true]],
     ],
     [
       "page one says why a credential is listed",
@@ -422,42 +416,69 @@ describe("PDF and CSV exports agree", () => {
       "1 credential is Verified or Unknown outside this report (marked *); it is listed below and counted that way in the Credentials CSV.",
     ],
     [
+      "page one names Verified credentials from outside the report that its top 10 leaves out",
+      () =>
+        reportFrom(
+          [
+            uploadOf([
+              result("amber-labs/billing", "shared", true),
+              result("cedar-labs/payments", "shared", false, "a.txt"),
+              ...Array.from({ length: 10 }, (_, index) =>
+                result("cedar-labs/payments", `own-${index}`, true, `${index}.txt`),
+              ),
+            ]),
+          ],
+          inCedar,
+          { ...emptyFilters, scope: { org: "github.com/cedar-labs", repository: null } },
+        ).elsewhere,
+      expect.stringMatching(
+        /^1 credential is Verified or Unknown outside this report, and counted that way in the Credentials CSV\. 1 is not listed below: C-\d{4}\.$/,
+      ),
+    ],
+    [
+      "an organization's report points to the dashboard's repository table for the rest",
+      () =>
+        reportFrom(
+          [
+            uploadOf(
+              Array.from({ length: 12 }, (_, index) =>
+                result(`cedar-labs/repo-${index}`, `${index}`),
+              ),
+            ),
+          ],
+          inCedar,
+          { ...emptyFilters, scope: { org: "github.com/cedar-labs", repository: null } },
+        ).moreRepositories,
+      "…and 2 more repositories and locations. The dashboard's Repository / locations table has the full list.",
+    ],
+    [
       "Unverified in one file and skipped in a marked file is Unverified in the CSV",
       () => [...csvStatuses(groupFindings(buildOccurrences(halfMarked))).values()],
       ["unverified"],
     ],
     [
-      "Unverified in one file and skipped in a marked file is Unverified in the PDF, marked only where the report leaves the checked file out",
-      () =>
-        [inCedar, inAmber].map((pick) =>
-          reportFrom(halfMarked, pick).spread.map((row) => [row.verification, row.outside]),
-        ),
-      [[["unverified", false]], [["unverified", true]]],
-    ],
-    [
-      "Appendix C lists each credential with the status the CSV gives it",
+      "page one lists each credential with the status the CSV gives it",
       () => {
         const statuses = csvStatuses(groupFindings(buildOccurrences(mixed)));
-        return reportFrom(mixed).sections.flatMap(({ actions, org }) =>
-          actions.map((row) => [org, row.verification, statuses.get(row.id)]),
-        );
+        return reportFrom(mixed).topRisks.map((row) => [
+          row.org,
+          row.verification,
+          statuses.get(row.id),
+        ]);
       },
-      [
-        ["github.com/amber-labs", "verified", "verified"],
-        ["github.com/cedar-labs", "verified", "verified"],
-      ],
+      [["github.com/cedar-labs", "verified", "verified"]],
     ],
     ["a scoped PDF names its scope", () => cedar().covers, ["cedar-labs only."]],
     [
       "an organization's finding counts use the status its credential list shows",
       () =>
         Object.fromEntries(
-          reportFrom(shared).sections.map(({ org, totals }) => [
-            org,
+          reportFrom(shared).orgs.map(({ label, totals }) => [
+            label,
             [totals.verified, totals.unverified],
           ]),
         ),
-      { "github.com/amber-labs": [1, 0], "github.com/cedar-labs": [2, 0] },
+      { "amber-labs": [1, 0], "cedar-labs": [2, 0] },
     ],
     [
       "the report prints when it was created",
@@ -465,30 +486,16 @@ describe("PDF and CSV exports agree", () => {
       expect.stringMatching(/^Jun 1[56], 2026, \d{1,2}:\d{2} [AP]M$/),
     ],
     [
-      "each organization section uses the report-wide status",
-      () =>
-        reportFrom(shared).sections.map(({ actions }) => actions.map((row) => row.verification)),
-      [["verified"], ["verified"]],
-    ],
-    [
-      "page one says how many organizations Appendix A lists",
-      () => [orgs(7).moreSummaryOrgs, orgs(12).moreSummaryOrgs],
-      [
-        "…and 2 more organizations. Appendix A has the full list.",
-        "…and 7 more organizations. Appendix A lists 5 of them; the dashboard's Organizations table has the full list.",
-      ],
-    ],
-    [
       "Appendix A says how many organizations, repositories and locations it leaves out",
       () => [orgs(12).moreOrgs, orgs(12).moreRepositories, orgs(13).moreRepositories],
       [
         "…and 2 more organizations. The dashboard's Organizations table has the full list.",
-        undefined,
-        "…and 1 more repository or location. Scope the dashboard to one organization for its full list.",
+        "…and 2 more repositories and locations. Pick each organization in the dashboard to see its full list.",
+        "…and 3 more repositories and locations. Pick each organization in the dashboard to see its full list.",
       ],
     ],
     [
-      "Appendix B says how many detectors and sources it leaves out, and their findings",
+      "Appendix A says how many detectors and sources it leaves out, and their findings",
       () => {
         const report = lines(11, (index) =>
           JSON.stringify({
@@ -506,76 +513,20 @@ describe("PDF and CSV exports agree", () => {
       ],
     ],
     [
-      "Appendix B says how many credentials in 2 or more repositories it leaves out",
-      () => {
-        const report = inTwoRepositories(13);
-        return [report.spread.length, report.moreSpread];
-      },
-      [
-        12,
-        "…and 1 more credential. Sort the dashboard's Findings table by Repositories to see them first.",
-      ],
-    ],
-    [
-      "Appendix C says how many repositories and organizations it leaves out",
-      () => {
-        const report = lines(12, (index) => result(`acme/repo-${index}`, `${index}`));
-        return [report.sections[0]?.moreRepositories, report.moreSections, orgs(12).moreSections];
-      },
-      [
-        "…and 2 more repositories and locations. Scope the dashboard to this organization for the full list.",
-        undefined,
-        "Detail pages cover the 10 organizations with the most Verified, then Unknown, findings (of 12). The other 2 all have Verified or Unknown findings; to get their detail pages, scope the dashboard to one organization and export its report.",
-      ],
-    ],
-    [
-      "Appendix C says whether the organizations without detail pages have Verified or Unknown findings",
-      () => {
-        const withTail = (tail: Array<string>) =>
-          lines(10 + tail.length, (index) =>
-            index < 10 ? result(`org-${index}/repo`, `${index}`, true) : (tail[index - 10] ?? ""),
-          ).moreSections;
-        return [
-          withTail([result("org-u1/repo", "u1"), result("org-u2/repo", "u2")]),
-          withTail([result("org-u1/repo", "u1")]),
-          withTail([unknownResult("org-k/repo", "k"), result("org-u1/repo", "u1")]),
-          withTail([
-            unknownResult("org-k1/repo", "k1"),
-            unknownResult("org-k2/repo", "k2"),
-            result("org-u1/repo", "u1"),
-          ]),
-        ];
-      },
-      [
-        "Detail pages cover the 10 organizations with the most Verified, then Unknown, findings (of 12). The other 2 have no Verified or Unknown findings.",
-        "Detail pages cover the 10 organizations with the most Verified, then Unknown, findings (of 11). The other one has no Verified or Unknown findings.",
-        "Detail pages cover the 10 organizations with the most Verified, then Unknown, findings (of 12). The other 2 include 1 with Verified or Unknown findings; to get its detail page, scope the dashboard to that organization and export its report.",
-        "Detail pages cover the 10 organizations with the most Verified, then Unknown, findings (of 13). The other 3 include 2 with Verified or Unknown findings; to get their detail pages, scope the dashboard to one organization and export its report.",
-      ],
-    ],
-    [
       "capped lists say how they are sorted",
-      () => [orgs(12).orgsOrder, orgs(3).orgsOrder, orgs(13).repositoriesOrder],
+      () => [orgs(10).repositoriesOrder, orgs(13).repositoriesOrder],
       [
-        "Top 5 by Verified, then Unknown, then findings.",
         "Sorted by Verified, then Unknown, then findings.",
-        "Top 12 by Verified, then Unknown, then findings.",
+        "Top 10 by Verified, then Unknown, then findings.",
       ],
     ],
     [
-      "Appendix B's 2+ repositories list names its population and order",
-      () => [inTwoRepositories(13).spreadOrder, cedar().spreadOrder],
+      "page one points to the Credentials CSV for the credentials it leaves out",
+      () => [orgs(10).moreRisks, orgs(12).moreRisks],
       [
-        "All statuses; page 1 counts Verified only. Top 12 by status (Verified, then Unknown, then the rest), then most repositories.",
-        "All statuses; page 1 counts Verified only. Sorted by status (Verified, then Unknown, then the same marked *, then the rest), then most repositories.",
+        undefined,
+        "…and 2 more. A Credentials CSV exported with this report's filters and no rows selected lists them all.",
       ],
-    ],
-    [
-      "page one names credentials no Appendix C section lists",
-      () => orgs(12).moreRisks,
-      expect.stringMatching(
-        /^…and 7 more\. Appendix C lists them by organization, except 1 listed only in the Credentials CSV: C-\d{4}\.$/,
-      ),
     ],
     [
       "the --no-verification takeaway counts every finding from marked files",
