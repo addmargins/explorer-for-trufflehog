@@ -218,11 +218,13 @@ const deriveLink = (metadata: JsonObject, repository: string): string => {
   );
 };
 
-const verificationOf = (finding: TruffleHogFinding): VerificationStatus => {
-  if (finding.Verified === true) {
+const verificationOf = ({ Verified, VerificationError }: JsonObject): VerificationStatus => {
+  if (Verified === true) {
     return "verified";
   }
-  return (finding.VerificationError ?? "") === "" ? "unverified" : "unknown";
+  return typeof VerificationError === "string" && VerificationError !== ""
+    ? "unknown"
+    : "unverified";
 };
 
 export const flattenRecord = (
@@ -359,7 +361,7 @@ export const prepareOccurrence = (stored: MaskedRecord, fileName: string): Prepa
     sourceName,
     sourceType,
     sourceTypeId,
-    verification: verificationOf(finding),
+    verification: verificationOf(record),
     verificationError: finding.VerificationError ?? "",
     verificationFromCache: finding.VerificationFromCache === true,
     weakCredential: stored.weakCredential,
@@ -495,8 +497,12 @@ const fileResultsOf = (occurrences: ReadonlyArray<Occurrence>): Array<FileResult
     }))
     .toSorted((a, b) => a.fileName.localeCompare(b.fileName));
 
-const idRank = (status: VerificationStatus) =>
-  verificationRank[status === "verification_skipped" ? "unverified" : status];
+const idRank = (group: ReadonlyArray<Finding>) =>
+  verificationRank[
+    credentialVerification(
+      group.flatMap((finding) => finding.occurrences.map((item) => verificationOf(item.record))),
+    )
+  ];
 
 const credentialIds = (findings: ReadonlyArray<Finding>): Map<string, string> => {
   const ranks = [...Map.groupBy(findings, (finding) => finding.credentialKey)].map(
@@ -507,7 +513,7 @@ const credentialIds = (findings: ReadonlyArray<Finding>): Map<string, string> =>
       key,
       place: group.map((finding) => finding.latest.placeKey).toSorted()[0] ?? "",
       repositories: repositoriesOf(group).size,
-      verification: idRank(credentialVerification(group.map((finding) => finding.verification))),
+      verification: idRank(group),
     }),
   );
   return new Map(

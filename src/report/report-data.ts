@@ -139,6 +139,9 @@ const listText = (label: string, values: ReadonlyArray<string>, name = (value: s
   values.length === 0 ? [] : [`${label}: ${values.map(name).join(", ")}`];
 
 const secretPath = /^(?:raw|rawv2|redacted|secretparts)(?:\.|$)/i;
+const linkPath = /(?:^|\.)link$/i;
+const isHiddenText = (value: string) => value.includes("•") || value.includes("://");
+const hiddenTerm = "\u0000hidden";
 
 /**
  * Only our own field aliases print: other names can suffix-match a secret field (`key` matches
@@ -150,14 +153,14 @@ const printTerm = ({ expression, field, operator }: TagToken, query: string) => 
     !fieldAliases.has(field.name.toLowerCase()) ||
     expression.type === "RegexExpression"
   ) {
-    return "(hidden term)";
+    return hiddenTerm;
   }
   // liqe's location of a quoted value is cut short by backslash escapes, so print the parsed value.
   const value =
     expression.type === "LiteralExpression" && quotedByUser(expression)
       ? `"${String(expression.value).replaceAll(/["\\]/g, String.raw`\$&`)}"`
       : expressionText(expression, query);
-  return value.includes("•") ? "(hidden term)" : `${field.name}${operator.operator}${value}`;
+  return isHiddenText(value) ? hiddenTerm : `${field.name}${operator.operator}${value}`;
 };
 
 const printQuery = (ast: ParserAst, query: string): string => {
@@ -183,6 +186,16 @@ const printQuery = (ast: ParserAst, query: string): string => {
 
 const dateFilterLabel = "Timestamp";
 const statusFilterLabel = "Status";
+
+const isHiddenValue = (path: string, value: string) =>
+  secretPath.test(path) || linkPath.test(path) || isHiddenText(value);
+
+const printSearch = (ast: ParserAst, query: string) => {
+  const printed = printQuery(ast, query);
+  return printed.includes(hiddenTerm)
+    ? "Search: a custom search (not printed because it may contain secrets or links)"
+    : `Search: ${printed}`;
+};
 
 export const describeFilters = (
   filters: Filters,
@@ -216,13 +229,13 @@ export const describeFilters = (
     ),
     ...filters.fields.map(
       ({ negate, path, value }) =>
-        `Field ${path} ${negate ? "is not" : "is"} ${secretPath.test(path) || value.includes("•") ? "(masked secret value)" : `"${value}"`}`,
+        `Field ${path} ${negate ? "is not" : "is"} ${isHiddenValue(path, value) ? "a specific value (not printed)" : `"${value}"`}`,
     ),
     ...(filters.spreadOnly ? ["Only secrets in 2 or more repositories"] : []),
     ...(filters.hideTestFiles
       ? ["Test files hidden (judged by path; Verified findings are kept)"]
       : []),
-    ...("error" in compiled ? [] : [`Search: ${printQuery(compiled.ast, compiled.text)}`]),
+    ...("error" in compiled ? [] : [printSearch(compiled.ast, compiled.text)]),
   ];
 };
 

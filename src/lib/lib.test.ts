@@ -1057,6 +1057,29 @@ describe("files marked as run with --no-verification", () => {
     expect(ids(true)).toEqual(ids(false));
   });
 
+  it("keeps credential IDs when marking turns an Unknown result into Verification skipped", () => {
+    const overlap = upload(
+      line({
+        ...inRepo("a"),
+        VerificationError: "more than one detector has found this result",
+        Verified: false,
+      }),
+      "a.json",
+    );
+    const spread = upload(
+      [inRepo("b"), inRepo("c")]
+        .map((result) => line({ ...result, Raw: "OTHERKEY00000000", RawV2: "", Verified: false }))
+        .join("\n"),
+      "b.json",
+    );
+    const ids = (marked: boolean) =>
+      findingsOf({ ...overlap, notChecked: marked }, spread).map(
+        ({ credentialId, verification }) => [credentialId, verification],
+      );
+    expect(ids(false)[0]).toEqual(["C-0001", "unknown"]);
+    expect(ids(true)[0]).toEqual(["C-0001", "verification_skipped"]);
+  });
+
   it("ranks a credential by its checked results first", () => {
     expect(credentialVerification(["verification_skipped", "unverified"])).toBe("unverified");
     expect(credentialVerification(["verification_skipped"])).toBe("verification_skipped");
