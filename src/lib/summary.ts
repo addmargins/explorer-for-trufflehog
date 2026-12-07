@@ -238,7 +238,11 @@ export const countValues = (
 };
 
 export const repositoriesOf = (findings: ReadonlyArray<Finding>): Set<string> =>
-  new Set(findings.flatMap((finding) => (finding.repository === "" ? [] : [finding.repository])));
+  new Set(
+    findings.flatMap((finding) =>
+      finding.repository === "" ? [] : [JSON.stringify([finding.org, finding.repository])],
+    ),
+  );
 
 export const credentialSpread = (findings: ReadonlyArray<Finding>) =>
   new Map(

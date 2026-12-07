@@ -1430,6 +1430,58 @@ describe("repository and organization scans", () => {
     expect(found).toHaveLength(1);
     expect(found[0]?.occurrences).toHaveLength(2);
   });
+
+  it("merge ssh and https clones of the same repository", () => {
+    const result = { DetectorName: "Github", DetectorType: 8, Raw: `ghp_${"y".repeat(36)}` };
+    const place = { commit: "abc", file: ".env", line: 3 };
+    const found = findingsOf(
+      upload(
+        [
+          line({
+            ...result,
+            SourceMetadata: {
+              Data: { Git: { ...place, repository: "git@github.com:acme/api.git" } },
+            },
+          }),
+          line({
+            ...result,
+            SourceMetadata: {
+              Data: { Github: { ...place, repository: "https://github.com/acme/api.git" } },
+            },
+          }),
+        ].join("\n"),
+      ),
+    );
+    expect(found).toHaveLength(1);
+    expect(found[0]?.occurrences).toHaveLength(2);
+  });
+
+  it("keep same-named buckets in different storage services apart", () => {
+    const result = {
+      DetectorName: "AWS",
+      DetectorType: 2,
+      Raw: "EXAMPLEKEYID0001",
+      Verified: true,
+    };
+    const found = findingsOf(
+      upload(
+        [
+          line({
+            ...result,
+            SourceMetadata: { Data: { S3: { bucket: "backups", file: "db/dump.sql" } } },
+            SourceType: 13,
+          }),
+          line({
+            ...result,
+            SourceMetadata: { Data: { GCS: { bucket: "backups", filename: "db/dump.sql" } } },
+            SourceType: 6,
+          }),
+        ].join("\n"),
+      ),
+    );
+    expect(found.map((finding) => finding.org).toSorted()).toEqual(["(GCS)", "(S3)"]);
+    expect([...credentialSpread(found).values()][0]?.repositories.size).toBe(2);
+  });
 });
 
 it("adds files in pick order, once per name, size and save time, replacing the sample", () => {
