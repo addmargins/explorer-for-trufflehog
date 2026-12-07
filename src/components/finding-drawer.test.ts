@@ -18,12 +18,12 @@ const result = (file: string, status: { Verified?: boolean; VerificationError?: 
   ...status,
 });
 
-const slackResult = (timestamp: string, Verified: boolean) => ({
+const syslogResult = (timestamp: string, Verified: boolean) => ({
   DetectorName: "Slack",
   DetectorType: 8,
   Raw: "xoxb-EXAMPLE",
-  SourceMetadata: { Data: { Slack: { channel_name: "general", timestamp } } },
-  SourceType: 12,
+  SourceMetadata: { Data: { Syslog: { appname: "nginx", hostname: "web-1", timestamp } } },
+  SourceType: 25,
   Verified,
 });
 
@@ -154,11 +154,11 @@ describe("finding drawer status rows", () => {
 
   it("tells locations without a file apart by timestamp", () => {
     const scan = upload("scan.json", [
-      slackResult("2025-01-10 10:00:00 +0000", true),
-      slackResult("2025-02-10 10:00:00 +0000", false),
+      syslogResult("2025-01-10 10:00:00 +0000", true),
+      syslogResult("2025-02-10 10:00:00 +0000", false),
     ]);
     const rows = rowsWhere((item) => item.recordedVerification === "unverified", scan);
-    expect(statusFrom(rows)).toMatch(/^general · .*2025.* in scan\.json$/);
+    expect(statusFrom(rows)).toMatch(/^nginx · .*2025.* in scan\.json$/);
     expect(statusFrom(rows)).not.toContain("—");
   });
 });

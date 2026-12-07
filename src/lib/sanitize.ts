@@ -151,11 +151,6 @@ const stripCredentialsDeep = (value: Json, known: Known): Json => {
   return mapObject(value, (_key, item) => stripCredentialsDeep(item, known));
 };
 
-interface CredentialKey {
-  key: string;
-  weak: boolean;
-}
-
 export let sessionSalt = Array.from(crypto.getRandomValues(new Uint8Array(32)), (byte) =>
   byte.toString(16).padStart(2, "0"),
 ).join("");
@@ -167,17 +162,11 @@ export const adoptSessionSalt = (salt: string) => {
 const saltedKey = (...parts: Array<number | string>) =>
   sha256([sessionSalt, ...parts].join("\u0000"));
 
-const credentialOf = (finding: TruffleHogFinding, upload: string, line: number): CredentialKey => {
-  const detector = finding.DetectorType ?? finding.DetectorName ?? "";
+const credentialKeyOf = (finding: TruffleHogFinding, upload: string, line: number): string => {
   const secret = finding.RawV2 || finding.Raw || "";
-  const isAlreadyMasked = secret !== "" && maskSecret(secret) === secret;
-  if (isAlreadyMasked) {
-    return { key: saltedKey("masked", upload, line), weak: true };
-  }
-  if (secret !== "") {
-    return { key: saltedKey(detector, secret), weak: false };
-  }
-  return { key: saltedKey(detector, "redacted", finding.Redacted ?? ""), weak: true };
+  return secret === ""
+    ? saltedKey("no secret", upload, line)
+    : saltedKey(finding.DetectorType ?? finding.DetectorName ?? "", secret);
 };
 
 const minKnownSecretLength = 8;
@@ -246,10 +235,9 @@ export const sanitizeRecord = (
   upload: string,
   line: number,
 ): Omit<MaskedRecord, "line"> => {
-  const credential = credentialOf(finding, upload, line);
   const known = knownOf(knownSecrets(record));
   const data: JsonObject = Object.fromEntries(
     Object.entries(record).map(([key, value]) => [key, sanitizeField(key, value, known)]),
   );
-  return { credentialKey: credential.key, data, weakCredential: credential.weak };
+  return { credentialKey: credentialKeyOf(finding, upload, line), data };
 };

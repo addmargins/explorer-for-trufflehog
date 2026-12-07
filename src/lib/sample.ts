@@ -176,18 +176,14 @@ const otherMetadata = (gen: Generator, time: number, scanType: number): JsonObje
     };
   }
   if (scanType === 3) {
-    const channel = gen.pickOne(["deploys", "backend", "incident-42"]);
+    const job = gen.pickOne(["deploy-api", "nightly-build", "release"]);
+    const build = 1 + Math.floor(gen.random() * 300);
     return {
       Data: {
-        Slack: {
-          channel_id: `C0${gen.token(8).toUpperCase()}`,
-          channel_name: channel,
-          email: gen.pickOne(people).replaceAll(/^.*<|>$/g, ""),
-          link: `https://acme.slack.com/archives/${channel}`,
-          location: "message",
-          timestamp: String(Math.floor(time / 1000)),
-          user_id: `U0${gen.token(8).toUpperCase()}`,
-          visibility: 1,
+        Jenkins: {
+          build_number: build,
+          link: `https://jenkins.acme.example/job/${job}/${build}/consoleText`,
+          project_name: job,
         },
       },
     };
@@ -210,7 +206,7 @@ const sourceFor = [
   { name: "trufflehog - git", type: 16 },
   { name: "trufflehog - github", type: 7 },
   { name: "trufflehog - filesystem", type: 15 },
-  { name: "trufflehog - slack", type: 14 },
+  { name: "trufflehog - Jenkins", type: 22 },
   { name: "trufflehog - s3", type: 13 },
 ];
 

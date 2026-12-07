@@ -425,8 +425,8 @@ const RiskPage = ({ data }: { data: ReportData }) => (
     <Text style={styles.h2}>Findings by organization</Text>
     <Text style={intro}>
       Counts are findings (one secret at one location), sorted by Verified, then Unknown, then
-      findings. Sources without an organization, such as Slack or a filesystem, are listed by source
-      type in brackets.
+      findings. Sources without an organization, such as Jenkins or a filesystem, are listed by
+      source type in brackets.
     </Text>
     <Table columns={riskColumns("Organization")} more={data.moreOrgs} rows={data.orgs} />
     <Text style={styles.h2}>Top repositories and locations</Text>

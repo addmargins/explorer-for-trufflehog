@@ -18,7 +18,7 @@ trufflehog filesystem ./path --json > fs.json
 
 Drop the files on the page. To try it first, click **Load sample data** on the first screen; uploading a scan removes the sample.
 
-- **Input:** `--json` output or a JSON array. Log lines are skipped. **Max 512 MB per file.**
+- **Input:** `--json` output. Log lines are skipped. **Max 512 MB per file.**
 - **Explore:** Organization › Repository › Finding. Filter by verification, detector, user, source, uploaded file, timestamp, any field, or **in 2+ repositories**.
 - **Search:** ignores case. `field:value` (value anywhere in the field; `repo:` also takes https:// and git@ clone URLs), `field:=value` (whole value; `credential`, `line`, `status`, `verified` and `test` always match whole values), `wild*` (a wildcard value must fit the whole field: `file:*.env` ends in .env), `AND` / `OR` / `NOT` / `-`, `"phrase"`, `/regex/`, `line:[10 TO 20]`, `line:>10`, `field:*`.
   - Fields: `credential` `status` `verified` `detector` `repo` `file` `line` `user` `org` `source` `upload` `commit` `test`, or a record path like `Git.commit`.

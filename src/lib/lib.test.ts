@@ -144,10 +144,6 @@ describe("parseTruffleHogText", () => {
     );
     expect([result.skipped, result.ignored]).toEqual([3, 1]);
   });
-
-  it("reads a JSON array", () => {
-    expect(parseTruffleHogText(JSON.stringify([gitResult, githubResult])).records).toHaveLength(2);
-  });
 });
 
 describe("secret protection", () => {
@@ -321,12 +317,11 @@ describe("secret protection", () => {
     expect(maskSecret("EXAM••••••••")).toBe("EXAM••••••••");
   });
 
-  it("never groups different secrets from an already-masked file", () => {
-    const masked = { ...gitResult, Raw: "", RawV2: `EXAMPL${"•".repeat(8)}` };
-    const text = [line(masked), line({ ...masked, Verified: false })].join("\n");
+  it("never groups results that have no secret", () => {
+    const empty = { ...gitResult, Raw: "", RawV2: "" };
+    const text = [line(empty), line({ ...empty, Verified: false })].join("\n");
     const records = parseTruffleHogText(text).records;
     expect(records[0]?.credentialKey).not.toBe(records[1]?.credentialKey);
-    expect(records.every((record) => record.weakCredential)).toBe(true);
   });
 
   it("exports no key that confirms a guessed secret", () => {
@@ -477,13 +472,13 @@ describe("hierarchy", () => {
   });
 
   it("uses the source type as organization when there is none", () => {
-    const slack = {
+    const jenkins = {
       ...githubResult,
-      SourceMetadata: { Data: { Slack: { channel_name: "deploys", timestamp: "1678901234.1" } } },
-      SourceType: 14,
+      SourceMetadata: { Data: { Jenkins: { build_number: 5, project_name: "deploy-api" } } },
+      SourceType: 22,
     };
-    const [finding] = findingsOf(upload(line(slack)));
-    expect(finding).toMatchObject({ org: "(Slack)", repository: "deploys" });
+    const [finding] = findingsOf(upload(line(jenkins)));
+    expect(finding).toMatchObject({ org: "(Jenkins)", repository: "deploy-api" });
   });
 
   it("keeps same-named organizations on different hosts apart and skips empty repositories", () => {
@@ -498,14 +493,10 @@ describe("hierarchy", () => {
         },
       },
     };
-    const jira = {
-      ...gitResult,
-      SourceMetadata: { Data: { Jira: { link: "https://example.atlassian.net/browse/A-1" } } },
-      SourceType: 10,
-    };
-    const findings = findingsOf(upload([line(gitResult), line(gitlab), line(jira)].join("\n")));
+    const stdin = { ...gitResult, SourceMetadata: { Data: { Stdin: {} } }, SourceType: 40 };
+    const findings = findingsOf(upload([line(gitResult), line(gitlab), line(stdin)].join("\n")));
     expect(new Set(findings.map(orgLabel))).toEqual(
-      new Set(["github.com/Example-Org", "gitlab.com/Example-Org", "(Jira)"]),
+      new Set(["github.com/Example-Org", "gitlab.com/Example-Org", "(Stdin)"]),
     );
     expect(repositoriesOf(findings).size).toBe(2);
   });
@@ -545,12 +536,10 @@ describe("hierarchy", () => {
     expect(a?.credentialKey).toBe(b?.credentialKey);
   });
 
-  it("unwraps nested oneofs", () => {
-    expect(
-      unwrapSourceMetadata({ Data: { Forager: { Metadata: { Npm: { package: "left-pad" } } } } }),
-    ).toEqual({
-      kind: "Forager / Npm",
-      metadata: { package: "left-pad" },
+  it("reads the source kind and its metadata", () => {
+    expect(unwrapSourceMetadata({ Data: { Docker: { image: "example/api" } } })).toEqual({
+      kind: "Docker",
+      metadata: { image: "example/api" },
     });
   });
 

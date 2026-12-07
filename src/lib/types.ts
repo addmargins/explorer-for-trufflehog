@@ -7,9 +7,8 @@ export type VerificationStatus = "verified" | "unknown" | "unverified" | "verifi
 
 export interface MaskedRecord {
   credentialKey: string;
-  weakCredential: boolean;
   data: JsonObject;
-  /** 1-based; the item index for a JSON array. */
+  /** 1-based. */
   line: number;
   prepared?: PreparedOccurrence;
 }
@@ -30,7 +29,7 @@ export interface Occurrence {
   fileId: string;
   fileName: string;
   index: number;
-  /** 1-based; the item index for a JSON array. */
+  /** 1-based. */
   fileLine: number;
   record: JsonObject;
 
@@ -57,7 +56,7 @@ export interface Occurrence {
   extraData: Record<string, string>;
   secretParts: Record<string, string>;
 
-  /** Organization key, such as `github.com/acme` or `(Slack)`. */
+  /** Organization key, such as `github.com/acme` or `(Jenkins)`. */
   org: string;
   orgName: string;
   repository: string;
@@ -75,7 +74,6 @@ export interface Occurrence {
   groupKey: string;
   placeKey: string;
   credentialKey: string;
-  weakCredential: boolean;
 }
 
 export type PreparedOccurrence = Omit<Occurrence, "fileId" | "id" | "index" | "record">;
@@ -90,7 +88,6 @@ export interface Finding {
   key: string;
   credentialId: string;
   credentialKey: string;
-  weakCredential: boolean;
   /** Riskiest result first. */
   occurrences: Array<Occurrence>;
   latest: Occurrence;
