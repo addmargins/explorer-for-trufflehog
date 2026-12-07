@@ -978,6 +978,14 @@ const statusesNextToMarked = (verified: boolean) =>
     notChecked: true,
   }).map((finding) => [finding.verification, finding.recordedVerification]);
 
+const encryptedKey = (VerificationError: string) => ({
+  ...gitResult,
+  DetectorName: "PrivateKey",
+  ExtraData: { encrypted: "true" },
+  Verified: false,
+  VerificationError,
+});
+
 describe("files marked as run with --no-verification", () => {
   it("flags files with no verification signal and shows them as Verification skipped", () => {
     const plain = parseTruffleHogText(line({ ...gitResult, Verified: false }));
@@ -1011,6 +1019,21 @@ describe("files marked as run with --no-verification", () => {
     expect(findingsOf({ ...upload(line(failed)), notChecked: true })[0]?.verification).toBe(
       "unknown",
     );
+  });
+
+  it("treats a private key's local passphrase-cracking error as no verification", () => {
+    for (const error of [
+      "unable to crack encryption",
+      "context deadline exceeded",
+      "ssh: not an encrypted key",
+    ]) {
+      expect(lacksVerification(parseTruffleHogText(line(encryptedKey(error))).records)).toBe(true);
+      expect(
+        findingsOf({ ...upload(line(encryptedKey(error))), notChecked: true })[0]?.verification,
+      ).toBe("verification_skipped");
+    }
+    const failed = encryptedKey("verification failures: github.com: timeout");
+    expect(lacksVerification(parseTruffleHogText(line(failed)).records)).toBe(false);
   });
 
   it("ranks a checked Unverified result above Verification skipped", () => {

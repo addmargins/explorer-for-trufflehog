@@ -355,10 +355,14 @@ export const prepareOccurrence = (stored: MaskedRecord, fileName: string): Prepa
   };
 };
 
-const unchecked = (error: unknown): boolean =>
+const unchecked = ({ DetectorName, ExtraData, VerificationError: error }: JsonObject): boolean =>
   typeof error !== "string" ||
   error === "" ||
-  error.startsWith("more than one detector has found this result");
+  error.startsWith("more than one detector has found this result") ||
+  (DetectorName === "PrivateKey" &&
+    isJsonObject(ExtraData) &&
+    ExtraData.encrypted === "true" &&
+    !error.startsWith("verification failures"));
 
 export const toOccurrence = (
   stored: MaskedRecord,
@@ -373,9 +377,7 @@ export const toOccurrence = (
     index,
     record: stored.data,
     verification:
-      file.notChecked &&
-      prepared.verification !== "verified" &&
-      unchecked(prepared.verificationError)
+      file.notChecked && prepared.verification !== "verified" && unchecked(stored.data)
         ? "verification_skipped"
         : prepared.verification,
   };
@@ -384,10 +386,7 @@ export const toOccurrence = (
 export const lacksVerification = (records: ReadonlyArray<MaskedRecord>): boolean =>
   records.length > 0 &&
   records.every(
-    ({ data }) =>
-      data.Verified !== true &&
-      unchecked(data.VerificationError) &&
-      data.VerificationFromCache !== true,
+    ({ data }) => data.Verified !== true && unchecked(data) && data.VerificationFromCache !== true,
   );
 
 export const buildOccurrences = (files: ReadonlyArray<UploadedFile>): Array<Occurrence> =>
