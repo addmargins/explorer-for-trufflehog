@@ -279,6 +279,7 @@ export const FindingDrawer = ({
       aria-modal="true"
       className="drawer col"
       ref={drawer}
+      tabIndex={-1}
       onKeyDown={(event) => {
         if (event.key !== "Tab") {
           return;
