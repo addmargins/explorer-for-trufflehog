@@ -36,6 +36,7 @@ import {
   useDropzone,
   uploadedFindingCounts,
   useGlobalKeys,
+  useWideLayout,
   useLeaveWarning,
 } from "./hooks.ts";
 import { downloadBlob, timestampForFile, toCredentialCsvExport } from "./lib/export.ts";
@@ -239,6 +240,7 @@ export default function App() {
   };
   const dragging = useDropzone(addFiles);
   useGlobalKeys(searchRef);
+  const wide = useWideLayout();
 
   const filters = useDeferredValue(state.filters);
   const allFindings = useMemo(() => groupFindings(buildOccurrences(state.files)), [state.files]);
@@ -384,6 +386,7 @@ export default function App() {
   ) : null;
 
   const open = allFindings.find((finding) => finding.key === openKey) ?? null;
+  const modalDrawer = open !== null && !wide;
   const related = open
     ? allFindings.filter(
         (finding) => finding.credentialKey === open.credentialKey && finding.key !== open.key,
@@ -401,7 +404,7 @@ export default function App() {
 
   return (
     <div className={`app ${dragging ? "dragging" : ""}`}>
-      <div inert={open !== null} style={transparentToLayout}>
+      <div inert={modalDrawer} style={transparentToLayout}>
         {state.files.length > 0 ? (
           <a className="skip-link" href="#main">
             Skip to search and results
@@ -444,7 +447,7 @@ export default function App() {
           reading={isReading}
         />
       ) : (
-        <main className="main col" id="main" inert={open !== null} tabIndex={-1}>
+        <main className="main col" id="main" inert={modalDrawer} tabIndex={-1}>
           {uploadNotice}
           <SampleBanner files={state.files} onRemove={removeFile} />
           <NotCheckedBanner files={state.files} onNotChecked={onNotChecked} />
@@ -506,6 +509,7 @@ export default function App() {
       {open ? (
         <FindingDrawer
           finding={open}
+          modal={!wide}
           onClose={() => setOpenKey(null)}
           onFilter={addFieldFilter}
           onOpen={setOpenKey}

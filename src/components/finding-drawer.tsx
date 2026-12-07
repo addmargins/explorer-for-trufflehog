@@ -1,4 +1,11 @@
-import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
+import {
+  type KeyboardEvent as ReactKeyboardEvent,
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import { flattenRecord } from "../lib/normalize.ts";
 import type { FieldFilter, Finding, Json, Scope } from "../lib/types.ts";
 import {
@@ -164,8 +171,40 @@ const secretRows = (finding: Finding): Array<RowSpec> => {
 const location = (finding: Finding) =>
   `${finding.file || "—"}${finding.line === null ? "" : `:${finding.line}`}`;
 
+const trapTab = (event: ReactKeyboardEvent<HTMLElement>) => {
+  if (event.key !== "Tab") {
+    return;
+  }
+  const drawer = event.currentTarget;
+  const focusable = [
+    ...drawer.querySelectorAll<HTMLElement>(
+      "a[href], button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex='0']",
+    ),
+  ];
+  const first = focusable[0];
+  const last = focusable.at(-1);
+  const active = document.activeElement;
+  if (event.shiftKey && (active === first || active === drawer || active?.id === "drawer-title")) {
+    event.preventDefault();
+    last?.focus();
+  } else if (!event.shiftKey && active === last) {
+    event.preventDefault();
+    first?.focus();
+  }
+};
+
+const modalProps = { "aria-modal": true, onKeyDown: trapTab, role: "dialog" } as const;
+const panelProps = { role: "complementary" } as const;
+
+const isDrawerKeyTarget = (target: HTMLElement) =>
+  (target === document.body ||
+    target.id === "main" ||
+    target.closest(".drawer, .findings-table")) &&
+  !/^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName);
+
 export const FindingDrawer = ({
   finding,
+  modal,
   onClose,
   onFilter,
   onOpen,
@@ -174,6 +213,7 @@ export const FindingDrawer = ({
   related,
 }: {
   finding: Finding;
+  modal: boolean;
   order: ReadonlyArray<string>;
   related: ReadonlyArray<Finding>;
   onClose: () => void;
@@ -209,6 +249,9 @@ export const FindingDrawer = ({
   }, [focusedBeforeOpen]);
 
   useEffect(() => {
+    if (!modal) {
+      return;
+    }
     const keepFocusInDrawer = () => heading.current?.focus({ preventScroll: true });
     const onFocusOut = (event: FocusEvent) => {
       if (event.relatedTarget !== null) {
@@ -233,7 +276,7 @@ export const FindingDrawer = ({
       document.removeEventListener("focusout", onFocusOut);
       document.removeEventListener("keydown", onKeyDown);
     };
-  }, []);
+  }, [modal]);
 
   const initialKey = useRef<string | null>(finding.key);
   useEffect(() => {
@@ -264,8 +307,7 @@ export const FindingDrawer = ({
       ["k", () => step(-1)],
     ]);
     const onKey = (event: KeyboardEvent) => {
-      const target = event.target as HTMLElement | null;
-      if (!target || !/^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName)) {
+      if (isDrawerKeyTarget(event.target as HTMLElement)) {
         keys.get(event.key)?.();
       }
     };
@@ -276,34 +318,10 @@ export const FindingDrawer = ({
   return (
     <div
       aria-labelledby="drawer-title"
-      aria-modal="true"
       className="drawer col"
       ref={drawer}
       tabIndex={-1}
-      onKeyDown={(event) => {
-        if (event.key !== "Tab") {
-          return;
-        }
-        const focusable = [
-          ...event.currentTarget.querySelectorAll<HTMLElement>(
-            "a[href], button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex='0']",
-          ),
-        ];
-        const first = focusable[0];
-        const last = focusable.at(-1);
-        const active = document.activeElement;
-        if (
-          event.shiftKey &&
-          (active === first || active === heading.current || active === event.currentTarget)
-        ) {
-          event.preventDefault();
-          last?.focus();
-        } else if (!event.shiftKey && active === last) {
-          event.preventDefault();
-          first?.focus();
-        }
-      }}
-      role="dialog"
+      {...(modal ? modalProps : panelProps)}
     >
       <header className="drawer-header">
         <nav aria-label="Finding location" className="drawer-crumbs row">
