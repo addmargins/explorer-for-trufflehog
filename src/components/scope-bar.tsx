@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
 import type { Finding, Scope } from "../lib/types.ts";
+import { formatNumber } from "./common.tsx";
 import { Popover } from "./dropdown.tsx";
 
 interface Choice {
@@ -67,7 +68,7 @@ const ChoiceList = ({
                 {choice.label || `(no ${noun})`}
                 {choice.detail ? <small className="muted"> {choice.detail}</small> : null}
               </span>
-              <span className="option-count">{choice.count.toLocaleString()}</span>
+              <span className="option-count">{formatNumber(choice.count)}</span>
             </button>
           </li>
         ))}
@@ -143,7 +144,7 @@ export const ScopeBar = ({
           <span
             className={`crumb ${scope.org !== null && scope.repository === null ? "current" : ""}`}
           >
-            {scope.org === null ? `Organization (${orgs.length})` : orgLabel}{" "}
+            {scope.org === null ? `Organization (${formatNumber(orgs.length)})` : orgLabel}{" "}
             <span aria-hidden="true">▾</span>
           </span>
         }
@@ -168,7 +169,7 @@ export const ScopeBar = ({
         button={
           <span className={`crumb ${scope.repository === null ? "" : "current"}`}>
             {scope.repository === null
-              ? `Repository / location (${repositories.length})`
+              ? `Repository / location (${formatNumber(repositories.length)})`
               : scope.repository || "(no repository)"}{" "}
             <span aria-hidden="true">▾</span>
           </span>

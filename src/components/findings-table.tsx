@@ -118,13 +118,14 @@ const buildColumns = (spread: Spread) =>
           className={info.getValue() > 1 ? "spread multi" : "spread"}
           title="Repositories with this same secret"
         >
-          {info.getValue()}
+          {formatNumber(info.getValue())}
         </span>
       ),
       header: "Repositories",
       id: "spread",
     }),
     helper.accessor((finding) => finding.occurrences.length, {
+      cell: (info) => formatNumber(info.getValue()),
       header: () => <span title="TruffleHog results (JSON lines) for this finding">Results</span>,
       id: "results",
     }),
@@ -214,7 +215,7 @@ export const FindingsTable = ({
         </span>
         <span className="spacer" />
         <span className="muted">
-          Export {selected.length > 0 ? `${selected.length} selected` : "all rows"}:
+          Export {selected.length > 0 ? `${formatNumber(selected.length)} selected` : "all rows"}:
         </span>
         <Button
           disabledReason={noRows}

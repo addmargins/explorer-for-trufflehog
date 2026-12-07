@@ -1,7 +1,7 @@
 import { lacksVerification } from "../lib/normalize.ts";
 import { type ReactNode, useRef } from "react";
 import type { UploadedFile } from "../lib/types.ts";
-import { Button, invalidQueryReason, keepFocus, plural } from "./common.tsx";
+import { Button, formatNumber, invalidQueryReason, keepFocus, plural } from "./common.tsx";
 import { Popover } from "./dropdown.tsx";
 import { Logo } from "./logo.tsx";
 
@@ -52,7 +52,7 @@ export const FilesMenu = ({
     align="right"
     button={
       <span>
-        Files ({files.length}) <span aria-hidden="true">▾</span>
+        Files ({formatNumber(files.length)}) <span aria-hidden="true">▾</span>
       </span>
     }
   >
@@ -76,7 +76,7 @@ export const FilesMenu = ({
                           <li key={error}>{error}</li>
                         ))}
                         {file.failed > file.errors.length ? (
-                          <li>…and {file.failed - file.errors.length} more</li>
+                          <li>…and {formatNumber(file.failed - file.errors.length)} more</li>
                         ) : null}
                       </ul>
                     </details>
@@ -295,7 +295,7 @@ export const NotCheckedBanner = ({
       <strong>
         {unsure.length === 1
           ? `No result in ${unsure[0]?.name ?? "this file"} is Verified or has a VerificationError.`
-          : `No result in ${unsure.length} files is Verified or has a VerificationError.`}
+          : `No result in ${formatNumber(unsure.length)} files is Verified or has a VerificationError.`}
       </strong>{" "}
       So <em>Verified 0</em> here does not mean no live secrets. If you ran TruffleHog with{" "}
       <code>--no-verification</code>,{" "}

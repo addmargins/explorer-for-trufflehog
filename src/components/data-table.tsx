@@ -14,6 +14,7 @@ import {
   type RowData,
 } from "@tanstack/react-table";
 import { useRef } from "react";
+import { formatNumber } from "./common.tsx";
 
 export const features = tableFeatures({
   rowPaginationFeature,
@@ -192,7 +193,7 @@ export const Pagination = <Row extends RowData>({
   return (
     <div className="pagination row">
       <span>
-        {from.toLocaleString()}–{to.toLocaleString()} of {total.toLocaleString()}
+        {formatNumber(from)}–{formatNumber(to)} of {formatNumber(total)}
       </span>
       <label className="row">
         Rows
@@ -214,7 +215,7 @@ export const Pagination = <Row extends RowData>({
         ‹ Prev
       </PageButton>
       <span>
-        Page {pageIndex + 1} / {Math.max(1, table.getPageCount())}
+        Page {formatNumber(pageIndex + 1)} / {formatNumber(Math.max(1, table.getPageCount()))}
       </span>
       <PageButton enabled={canNext} go={() => table.nextPage()}>
         Next ›

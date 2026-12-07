@@ -137,7 +137,11 @@ export const FieldSidebar = ({
       <h2>
         Fields{" "}
         <span className="muted">
-          ({needle === "" ? stats.length : `${visible.length} of ${stats.length}`})
+          (
+          {needle === ""
+            ? formatNumber(stats.length)
+            : `${formatNumber(visible.length)} of ${formatNumber(stats.length)}`}
+          )
         </span>
       </h2>
       <input
@@ -160,7 +164,7 @@ export const FieldSidebar = ({
             >
               <span className="truncate mono">{stat.path}</span>
               <span className="field-meta">
-                {stat.distinct} · {percent(stat.findings, findings.length)}
+                {formatNumber(stat.distinct)} · {percent(stat.findings, findings.length)}
               </span>
             </button>
             {open === stat.path ? (

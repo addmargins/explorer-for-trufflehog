@@ -1,7 +1,14 @@
 import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import { flattenRecord } from "../lib/normalize.ts";
 import type { FieldFilter, Finding, Json, Scope } from "../lib/types.ts";
-import { Button, DateTime, ExternalLink, VerificationBadge } from "./common.tsx";
+import {
+  Button,
+  DateTime,
+  ExternalLink,
+  formatNumber,
+  plural,
+  VerificationBadge,
+} from "./common.tsx";
 
 type AddFilter = (filter: FieldFilter) => void;
 
@@ -329,7 +336,9 @@ export const FindingDrawer = ({
             {finding.credentialId}
           </span>
           <span className="spacer" />
-          <span className="muted">{index === -1 ? "" : `${index + 1} / ${order.length}`}</span>
+          <span className="muted">
+            {index === -1 ? "" : `${formatNumber(index + 1)} / ${formatNumber(order.length)}`}
+          </span>
           <Button
             aria-label="Previous finding (k)"
             disabledReason={(index === -1 && notInTable) || (index === 0 && "First finding")}
@@ -374,9 +383,7 @@ export const FindingDrawer = ({
         </section>
         {related.length === 0 ? null : (
           <section className="drawer-section">
-            <h3>
-              Same secret at {related.length} other location{related.length === 1 ? "" : "s"}
-            </h3>
+            <h3>Same secret at {plural(related.length, "other location")}</h3>
             <ul className="related">
               {related.map((item) => (
                 <li key={item.key}>
@@ -389,7 +396,7 @@ export const FindingDrawer = ({
           </section>
         )}
         <section className="drawer-section">
-          <h3>Results ({finding.occurrences.length})</h3>
+          <h3>Results ({formatNumber(finding.occurrences.length)})</h3>
           <table className="mini-table">
             <thead>
               <tr>
