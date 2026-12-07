@@ -43,6 +43,7 @@ const reportOf = (
       undatedByDateFilter,
       scope: "All organizations",
       allFindings: findings,
+      statusBase: findings,
     },
     everything,
   );
@@ -93,6 +94,7 @@ describe("PDF report data", () => {
         undatedByDateFilter: 0,
         scope: "One repository",
         allFindings: findings,
+        statusBase: inRepository,
       },
       everything,
     );
@@ -151,8 +153,51 @@ describe("PDF report data", () => {
     const report = reportOf(sampleUpload(true));
     expect(report.hasVerification).toBe(false);
     expect(report.takeaways[0]).toBe(
-      "No finding in this report has a TruffleHog verification result.",
+      "Every finding in this report is Verification skipped: it comes from files marked as run with --no-verification, so none can be counted as Verified or Unknown.",
     );
+  });
+
+  it("shows numbers when only the Status filter leaves Verification skipped findings", () => {
+    const files = [sampleUpload(), sampleUpload(true, 11)];
+    const all = groupFindings(buildOccurrences(files));
+    const skipped = all.filter((finding) => finding.verification === "verification_skipped");
+    expect(skipped.length).toBeGreaterThan(0);
+    const report = buildReportData(
+      {
+        allFindings: all,
+        dateWindow: null,
+        files,
+        filters: { ...emptyFilters, verification: ["verification_skipped"] },
+        findings: skipped,
+        scope: "All organizations",
+        statusBase: all,
+        undatedByDateFilter: 0,
+      },
+      everything,
+    );
+    expect(report.hasVerification).toBe(true);
+    expect(report.counts.verified.credentials).toBe(0);
+    expect(report.takeaways).toContainEqual(
+      expect.stringMatching(/^Findings from files marked as run with --no-verification/),
+    );
+  });
+
+  it("shows numbers for an empty report", () => {
+    const empty = buildReportData(
+      {
+        allFindings: [],
+        dateWindow: null,
+        files: [],
+        filters: emptyFilters,
+        findings: [],
+        scope: "All organizations",
+        statusBase: [],
+        undatedByDateFilter: 0,
+      },
+      everything,
+    );
+    expect(empty.hasVerification).toBe(true);
+    expect(empty.takeaways).toEqual(["No findings match this report's scope and filters."]);
   });
 
   it("spells out active filters", () => {
@@ -278,6 +323,7 @@ const reportFrom = (
       filters,
       findings: allFindings.filter(pick),
       scope: "cedar-labs",
+      statusBase: allFindings,
       undatedByDateFilter: 0,
     },
     everything,

@@ -9,7 +9,7 @@ import {
 } from "@react-pdf/renderer";
 import type { ReactElement, ReactNode } from "react";
 import { verificationLabels, verificationOrder } from "../lib/enums.ts";
-import type { BucketCounts } from "../lib/summary.ts";
+import { type BucketCounts, skippedOnlyDetail } from "../lib/summary.ts";
 import type { VerificationStatus } from "../lib/types.ts";
 import cjk from "./fonts/report-cjk.woff2?inline";
 import bold from "./fonts/report-sans-bold.woff2?inline";
@@ -274,14 +274,7 @@ const countsDetail = ({ credentials, findings }: BucketCounts) =>
 const Kpis = ({ data }: { data: ReportData }) => {
   const { counts, hasVerification } = data;
   const verdict = (bucket: BucketCounts) =>
-    hasVerification
-      ? [number(bucket.credentials), countsDetail(bucket)]
-      : [
-          "—",
-          counts.total.findings === 0
-            ? "no findings in this report"
-            : "no verification results in these files",
-        ];
+    hasVerification ? [number(bucket.credentials), countsDetail(bucket)] : ["—", skippedOnlyDetail];
   const kpis = [
     ["Verified", printColors.verified, ...verdict(counts.verified)],
     ["Unknown", printColors.unknown, ...verdict(counts.unknown)],
@@ -335,7 +328,7 @@ const CredentialsHeading = ({ data }: { data: ReportData }) => (
       ? data.skippedFindings > 0
         ? "Credentials that are Verified, Unknown or Verification skipped"
         : "Verified and Unknown credentials"
-      : "Credentials (no verification results)"}
+      : "Credentials that are Verification skipped"}
   </Text>
 );
 

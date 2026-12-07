@@ -1164,7 +1164,7 @@ describe("KPI tiles", () => {
     "list what they count under Status %s",
     (status) => {
       const filters = { ...emptyFilters, verification: [status] };
-      for (const tile of tilesOf(kpiCounts(applyFilters(findings, filters, 0), spread), true)) {
+      for (const tile of tilesOf(kpiCounts(applyFilters(findings, filters, 0), spread), false)) {
         const listed = applyFilters(findings, { ...filters, ...tile.filters }, 0);
         expect(tile.disabledReason ? "0" : String(bucketCounts(listed).credentials)).toBe(
           tile.value,
@@ -1172,6 +1172,24 @@ describe("KPI tiles", () => {
       }
     },
   );
+});
+
+describe("KPI verdict tiles", () => {
+  const counts = kpiCounts([], new Map());
+
+  it("show a dash only when every finding is Verification skipped", () => {
+    const [verified] = tilesOf(counts, true);
+    expect(verified).toMatchObject({
+      detail: "Verification skipped for every finding",
+      tone: "neutral",
+      value: "—",
+    });
+  });
+
+  it("show 0 in a neutral tone when there are no findings", () => {
+    const [verified] = tilesOf(counts, false);
+    expect(verified).toMatchObject({ tone: "neutral", value: "0" });
+  });
 });
 
 const withZone = (zone: string, run: () => void) => {
