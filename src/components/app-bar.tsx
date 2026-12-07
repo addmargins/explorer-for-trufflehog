@@ -218,7 +218,7 @@ export const EmptyState = ({
     <h1>Load TruffleHog JSON. Explore every finding.</h1>
     <p className="tagline">
       Drill down by org and repo, group findings by credential, filter by verified status, detector
-      and date, then export CSVs and a PDF report.
+      and date, then export a Credentials CSV and a PDF report.
     </p>
     <p>
       Drop one or more files from <code>trufflehog … --json</code> anywhere on this page, or pick

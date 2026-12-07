@@ -4,7 +4,7 @@
 
 **Explore [TruffleHog](https://github.com/trufflesecurity/trufflehog) results in one static HTML file. Nothing leaves the browser.**
 
-**[Open the app →](https://addmargins.github.io/explorer-for-trufflehog/)** An HTML viewer and report for `trufflehog --json` output: drill down by org and repo, filter findings, and export Credentials and Findings CSVs and a PDF report.
+**[Open the app →](https://addmargins.github.io/explorer-for-trufflehog/)** An HTML viewer and report for `trufflehog --json` output: drill down by org and repo, filter findings, and export a Credentials CSV and a PDF report.
 
 ![Explorer for TruffleHog showing sample findings grouped by organization and repository](docs/screenshot.png)
 
@@ -16,38 +16,117 @@ trufflehog git https://github.com/your-org/your-repo --json > repo.json
 trufflehog filesystem ./path --json > fs.json
 ```
 
-Drop the files on the page. To try it first, click **Load sample data** on the first screen; uploading a scan removes the sample.
+Drop the files on the page.
 
-- **Input:** `--json` output. Log lines are skipped. **Max 512 MB per file.**
-- **Explore:** Organization › Repository › Finding. Filter by verification, detector, user, source, uploaded file, timestamp, any field, or **in 2+ repositories**.
-- **Search:** ignores case. `field:value` (value anywhere in the field; `repo:` also takes https:// and git@ clone URLs), `field:=value` (whole value; `credential`, `line`, `status`, `verified` and `test` always match whole values), `wild*` (a wildcard value must fit the whole field: `file:*.env` ends in .env), `AND` / `OR` / `NOT` / `-`, `"phrase"`, `/regex/`, `line:[10 TO 20]`, `line:>10`, `field:*`.
-  - Fields: `credential` `status` `verified` `detector` `repo` `file` `line` `user` `org` `source` `upload` `commit` `test`, or a record path like `Git.commit`.
-  - A bare credential ID (`C-0001`) matches only that credential. Quote it (`"C-0001"`) to search the text instead.
-  - Quote values with spaces. Paths and URLs work as typed: `file:src/app.ts`, `github.com/org/repo`.
-  - **Not supported:** `field:(a OR b)`, `[10 TO *]`, `&&` `||` `!` `+`, date ranges (use the Timestamp filter).
-- **Test files:** code in a test layout (`*.test.ts`, `_test.go`, `test_*.py`, `FooTest.java`, `tests/`, `spec/`, `fixtures/`) and anything under `__tests__/`, `__mocks__/`, `testdata/`. Config such as `config.test.json` does not count. **Hide test files** keeps Verified findings.
+- **Try it first:** click **Load sample data**. Uploading a scan with results removes the sample.
+- **Input:** `--json` output. Log lines are skipped.
+- **Size:** **max 512 MB per file.**
 - **Nothing is saved.** Reload clears the page.
+
+### Explore
+
+- **Drill down:** Organization › Repository › File › Finding.
+- **Filter by:** verification, detector, user, source, uploaded file, timestamp, any field, or **in 2+ repositories**.
+
+### Search
+
+Case is ignored.
+
+| Syntax                       | Matches                                    |
+| ---------------------------- | ------------------------------------------ |
+| `field:value`                | value anywhere in the field                |
+| `field:=value`               | the whole value                            |
+| `wild*`                      | the whole field: `file:*.env` ends in .env |
+| `AND` `OR` `NOT` `-`         | boolean logic                              |
+| `"phrase"`                   | the text, spaces included                  |
+| `/regex/`                    | regular expression                         |
+| `line:[10 TO 20]` `line:>10` | number range                               |
+| `field:*`                    | field is not empty                         |
+
+- **Fields:** `credential` `status` `verified` `detector` `repo` `repository` `file` `line` `user` `email` `org` `source` `kind` `upload` `commit` `decoder` `test`, or a record path like `Git.commit`.
+- **Always whole value:** `credential`, `line`, `status`, `verified`, `test`.
+- **Clone URLs:** `repo:` also takes https:// and git@ URLs.
+- **Credential ID:** a bare `C-0001` matches only that credential. Quote it (`"C-0001"`) to search the text.
+- **Spaces:** quote the value. Paths and URLs work as typed: `file:src/app.ts`, `github.com/org/repo`.
+- **Not supported:** `field:(a OR b)`, `[10 TO *]`, `&&` `||` `!` `+`, date ranges (use the Timestamp filter).
+
+### Test files
+
+- **Counted:** code in a test layout (`*.test.ts`, `_test.go`, `test_*.py`, `FooTest.java`, `test/`, `tests/`, `spec/`, `fixtures/`, `mocks/`), and anything under `__tests__/`, `__mocks__/`, `testdata/`.
+- **Not counted:** config such as `config.test.json`.
+- **Filesystem scans:** judged by **file name only**, since their paths are absolute.
+- **Hide test files** keeps Verified findings.
 
 ## Share
 
-- **Credentials CSV:** one row per credential, for handing to the teams that revoke them: `credential_id`, `status`, `detector`, `secret_preview` (masked), `locations` (`repo file:line`), `links` and TruffleHog's `rotation_guide` when given. Several values in a cell are separated by `|`. A `|` inside a location is written as `%7C` (and `%` as `%25`).
-- It follows the current filters, or only the selected rows, and still lists every location of each picked credential.
-- **Credential IDs** (`C-0001`: Verified first, then Unknown, then by repository count; marking a file as run with `--no-verification` does not change them) match across the table, CSV and PDF exported from one set of loaded files. Search with `credential:C-0001`. They are valid only within that set: another scan or file set numbers them again.
-- **PDF report:** a one-page summary, then appendices: findings, patterns, each organization and definitions. **No secrets or links.** A search with bare words, `/regex/`, URLs or non-built-in fields is described, not printed. So is a field filter on a secret, link or URL.
-- **PDF fonts:** Latin, Vietnamese, Greek, Cyrillic, common Hangul, Han and kana. Anything else prints as `[U+XXXX]`.
+### Credentials CSV
+
+One row per credential, for the teams that revoke them.
+
+- **Columns:** `credential_id`, `status`, `detector`, `secret_preview` (masked), `locations` (`repo file:line`), `links`, `rotation_guide` (only a howtorotate.com link).
+- **Several values in a cell:** separated by `|`. A `|` inside a location is `%7C`, and `%` is `%25`.
+- **Rows:** the current filters, or only the selected rows. **Every location** of each picked credential is listed.
+
+### Credential IDs
+
+- **Order:** `C-0001` is Verified first, then Unknown, then by repository count.
+- **Stable:** marking a file as run with `--no-verification` does not change them.
+- **Shared:** the table, CSV and PDF exported from one set of loaded files use the same IDs. Search with `credential:C-0001`.
+- **Valid only within that set.** Another scan or file set numbers them again.
+
+### PDF report
+
+- **Contents:** a one-page summary, then appendices: findings, patterns, each organization, definitions.
+- **No secrets or links.** A search with bare words, `/regex/`, URLs or non-built-in fields is described, not printed. So is a field filter on a secret, link or URL.
+- **Fonts:** Latin, Vietnamese, Greek, Cyrillic, common Hangul, Han and kana. Anything else prints as `[U+XXXX]`.
 
 ## Terms
 
-- **Finding:** one secret at one location (repository, file, line). Rescans count once. A repository given by URL is one location whatever source scanned it (an ssh and an https clone match); a bare name such as a bucket is one only within its source, so an S3 and a GCS bucket with the same name stay apart.
+- **Finding:** one secret at one location (repository, file, line).
+  - Rescans count once.
+  - A repository given by URL is one location whatever source scanned it: an ssh and an https clone match.
+  - A bare name, such as a bucket, is one location only within its source: an S3 and a GCS bucket with the same name stay apart.
 - **Credential:** one secret per detector, wherever it appears.
-- **Verified / Unknown / Unverified:** TruffleHog's verification outcome. Unknown means `VerificationError` is set. Unverified means the secret did not work when TruffleHog checked it, or its detector cannot verify it (e.g. custom regex detectors without a verification server); it does not mean safe.
-- **One status per credential:** a secret has one status wherever it appears, its riskiest checked result across the loaded files (Verified, then Unknown, then Unverified), whatever order the files were loaded in. Every location of the secret shows it. When another location decided it, the finding's details link to that location and show this location's own result. They also list the secret's result in each uploaded file. Scan files carry no scan time, so the page cannot tell which file is newer: to see only the current state, load only the latest scan.
-- **Verification skipped:** a file you mark as run with `--no-verification` (in **Files**, or from the banner shown when no result in a file is Verified or has a `VerificationError`). TruffleHog writes `Verified: false` either way, so the page cannot tell on its own. TruffleHog's detector-overlap error ("more than one detector has found this result") is written even with `--no-verification`, and so are the PrivateKey detector's errors for an encrypted key whose passphrase it could not crack locally (`ExtraData.encrypted: "true"`, e.g. "unable to crack encryption"); in a marked file those results are Verification skipped too. A marked file's Unverified results take no part in a secret's status: the secret is Verification skipped only when no loaded file checked it. In a PDF, `*` after a status means the result that decided it is outside that report. The CSV `status` column and the `status:` search use the same values: `verified`, `unknown`, `verification_skipped`, `unverified`.
-- **Timestamp:** when the commit, message or file holding the secret was made, not when it was scanned. The timeline, the Timestamp filter and the PDF's Period use each finding's earliest timestamp.
+- **Timestamp:** when the commit, file or log entry holding the secret was made, **not when it was scanned**.
+  - The timeline, the Timestamp filter and the PDF's Period use each finding's **earliest** timestamp.
+
+### Status
+
+| Status                   | Meaning                                                                                                                                           |
+| ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Verified**             | TruffleHog confirmed the secret works.                                                                                                            |
+| **Unknown**              | `VerificationError` is set: the check failed with an error.                                                                                       |
+| **Unverified**           | The secret did not work when checked, or its detector cannot verify it (e.g. custom regex detectors without a verification server). **Not safe.** |
+| **Verification skipped** | From a file you marked as run with `--no-verification`.                                                                                           |
+
+- **Values:** the CSV `status` column and the `status:` search use `verified`, `unknown`, `verification_skipped`, `unverified`.
+
+### One status per credential
+
+- **Rule:** a secret has one status everywhere: its riskiest checked result across the loaded files (Verified, then Unknown, then Unverified). Load order does not matter.
+- **Every location** of the secret shows it.
+- **When another location decided it,** the finding's details link to that location and show this location's own result.
+- **When the secret is in 2+ uploaded files,** the details list its result in each.
+- **In a PDF,** `*` after a status means the deciding result is outside that report.
+- **Rescans:** scan files carry no scan time, so the page cannot tell which is newer. **To see only the current state, load only the latest scan.**
+
+### Verification skipped
+
+TruffleHog writes `Verified: false` with or without `--no-verification`, so the page cannot tell on its own. **Mark the file yourself.**
+
+- **Where:** in **Files**, or from the banner.
+- **Banner:** shown when no result in a file is Verified, came from the verification cache, or has a `VerificationError` other than the two below.
+- **Errors written even with `--no-verification`,** so also Verification skipped in a marked file:
+  - the detector-overlap error ("more than one detector has found this result");
+  - the PrivateKey detector's errors for an encrypted key it could not crack locally (`ExtraData.encrypted: "true"`, e.g. "unable to crack encryption").
+- **Status:** a marked file's Unverified results take no part. The secret is Verification skipped only when no loaded file checked it.
 
 ## Secret handling
 
-- **Masked on upload.** `Raw`, `RawV2`, `Redacted`, `SecretParts` keep at most 6 leading characters. URL passwords, `password=` / `token:` pairs and secret-like `ExtraData` are masked everywhere. Links lose credentials and token parameters.
+- **Masked on upload.**
+  - `Raw`, `RawV2`, `Redacted`, `SecretParts` keep **at most 6** leading characters.
+  - URL passwords, `password=` / `token:` pairs and secret-like `ExtraData` are masked everywhere.
+  - The Link column loses credentials and token parameters. Links inside source metadata lose only credentials and `password=` / `token=`-style values.
 - **No network.** The build's Content-Security-Policy blocks every request. No analytics, error reporting, external scripts or fonts.
 - **Exports cannot confirm a guessed secret.** `credential_id` holds no secret or hash of one.
 - **CSV is spreadsheet-safe.** Formula starts (`=` `+` `-` `@`, also after `;` or a tab) get a leading `'`. UTF-8 with BOM.
