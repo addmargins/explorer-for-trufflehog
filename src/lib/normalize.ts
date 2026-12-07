@@ -268,8 +268,12 @@ const repositoryOf = (metadata: JsonObject, kind: string, explicit: string): str
   return kind === "Filesystem" ? directoryOf(asString(metadata.file)) : "";
 };
 
-const locationOf = (metadata: JsonObject, kind: string, sourceLabel: string) => {
-  const rawRepository = pick(metadata, repositoryKeys);
+const locationOf = (
+  metadata: JsonObject,
+  kind: string,
+  sourceLabel: string,
+  rawRepository: string,
+) => {
   const timestampKey = timestampKeys.find((key) => metadata[key] !== undefined);
   const timestampValue = timestampKey === undefined ? undefined : metadata[timestampKey];
   const org = deriveOrg(metadata, rawRepository, kind || sourceLabel || "unknown source");
@@ -294,10 +298,14 @@ const placeKeyOf = (
   kind: string,
   location: Location,
   sourceName: string,
+  bareRepository = false,
 ) => {
   const parts = [identity, location.repository, location.file, location.line ?? ""];
   if (location.repository === "" || location.file === "") {
     parts.push(kind, sourceName, location.link, location.timestampText);
+  } else if (bareRepository) {
+    // A bare name, such as an S3 or GCS bucket, names a place only within its own source.
+    parts.push(kind);
   }
   return sha256(parts.join("\u0000"));
 };
@@ -317,10 +325,12 @@ export const prepareOccurrence = (stored: MaskedRecord, fileName: string): Prepa
   const { kind, metadata } = unwrapSourceMetadata(record.SourceMetadata);
   const sourceTypeId = finding.SourceType ?? null;
   const sourceType = sourceTypeLabel(sourceTypeId);
-  const location = locationOf(metadata, kind, sourceType);
+  const rawRepository = pick(metadata, repositoryKeys);
+  const location = locationOf(metadata, kind, sourceType, rawRepository);
   const fields = flattenRecord(record);
   const derived = [kind, location.orgName, location.repository, fileName, sourceType];
   const sourceName = finding.SourceName ?? "";
+  const bareRepository = parseRepoUrl(rawRepository) === null;
 
   return {
     ...location,
@@ -329,8 +339,9 @@ export const prepareOccurrence = (stored: MaskedRecord, fileName: string): Prepa
     extraData: asStringMap(record.ExtraData),
     fields,
     fileName,
-    groupKey: placeKeyOf(stored.credentialKey, kind, location, sourceName),
+    groupKey: placeKeyOf(stored.credentialKey, kind, location, sourceName, bareRepository),
     fileLine: stored.line,
+    // Left unscoped by source so existing C-IDs keep their order.
     placeKey: placeKeyOf(
       finding.DetectorType ?? finding.DetectorName ?? "",
       kind,

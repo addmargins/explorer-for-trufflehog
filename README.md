@@ -38,7 +38,7 @@ Drop the files on the page. To try it first, click **Load sample data** on the f
 
 ## Terms
 
-- **Finding:** one secret at one location (repository, file, line). Rescans count once.
+- **Finding:** one secret at one location (repository, file, line). Rescans count once. A repository given by URL is one location whatever source scanned it (an ssh and an https clone match); a bare name such as a bucket is one only within its source, so an S3 and a GCS bucket with the same name stay apart.
 - **Credential:** one secret per detector, wherever it appears.
 - **Verified / Unknown / Unverified:** TruffleHog's verification outcome. Unknown means `VerificationError` is set. Unverified means the secret did not work when TruffleHog checked it, or its detector cannot verify it (e.g. custom regex detectors without a verification server); it does not mean safe.
 - **One status per credential:** a secret has one status wherever it appears, its riskiest checked result across the loaded files (Verified, then Unknown, then Unverified), whatever order the files were loaded in. Every location of the secret shows it. When another location decided it, the finding's details link to that location and show this location's own result. They also list the secret's result in each uploaded file. Scan files carry no scan time, so the page cannot tell which file is newer: to see only the current state, load only the latest scan.
