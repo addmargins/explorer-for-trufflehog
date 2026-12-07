@@ -265,6 +265,11 @@ small,
   white-space: nowrap;
 }
 
+.brand a {
+  color: inherit;
+  text-decoration: none;
+}
+
 .brand strong {
   color: var(--text);
 }
