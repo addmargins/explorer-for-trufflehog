@@ -282,14 +282,35 @@ const detectorOf = (finding: TruffleHogFinding) => ({
   detectorType: finding.DetectorType ?? null,
 });
 
+// Travis CI and CircleCI name the repository's owner in `username` and give the repository bare.
+const ownerKinds = new Set(["TravisCI", "Circleci"]);
+
+const placeMetadata = (kind: string, metadata: JsonObject): JsonObject => {
+  if (!ownerKinds.has(kind)) {
+    return metadata;
+  }
+  const { username, ...rest } = metadata;
+  const owner = asString(username).trim();
+  if (owner === "") {
+    return rest;
+  }
+  const repository = asString(rest.repository).trim();
+  return {
+    ...rest,
+    project_owner: owner,
+    repository: repository === "" ? owner : `${owner}/${repository}`,
+  };
+};
+
 export const prepareOccurrence = (stored: MaskedRecord, fileName: string): PreparedOccurrence => {
   const record = stored.data;
   const finding: TruffleHogFinding = findingSchema.parse(record);
   const { kind, metadata } = unwrapSourceMetadata(record.SourceMetadata);
   const sourceTypeId = finding.SourceType ?? null;
   const sourceType = sourceTypeLabel(sourceTypeId);
-  const rawRepository = pick(metadata, repositoryKeys);
-  const location = locationOf(metadata, kind, sourceType, rawRepository);
+  const place = placeMetadata(kind, metadata);
+  const rawRepository = pick(place, repositoryKeys);
+  const location = locationOf(place, kind, sourceType, rawRepository);
   const fields = flattenRecord(record);
   const derived = [kind, location.orgName, location.repository, fileName, sourceType];
   const sourceName = finding.SourceName ?? "";

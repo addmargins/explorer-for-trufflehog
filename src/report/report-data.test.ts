@@ -68,6 +68,32 @@ describe("PDF report data", () => {
     }
   });
 
+  it("keeps same-named buckets of different sources in separate repository rows", () => {
+    const text = (
+      [
+        ["S3", 13],
+        ["Gcs", 6],
+      ] as const
+    )
+      .map(([source, sourceType]) =>
+        JSON.stringify({
+          DetectorName: "AWS",
+          DetectorType: 2,
+          Raw: "AKIAS3S3S3S3S3S3",
+          SourceMetadata: { Data: { [source]: { bucket: "acme-backups", file: "a.sql" } } },
+          SourceType: sourceType,
+          Verified: false,
+        }),
+      )
+      .join("\n");
+    const file = { ...parseTruffleHogText(text), id: "b", lastModified: 0, name: "b.json" };
+    const report = reportOf({ ...file, notChecked: false, size: text.length });
+    expect(report.repositories.map((row) => `${row.label} ${row.detail}`).toSorted()).toEqual([
+      "acme-backups (Gcs)",
+      "acme-backups (S3)",
+    ]);
+  });
+
   it("counts credentials and keeps tables short", () => {
     const report = reportOf(sampleUpload());
     expect(report.counts.total.credentials).toBeGreaterThan(0);

@@ -63,7 +63,7 @@ Case is ignored.
 
 One row per credential, for the teams that revoke them.
 
-- **Columns:** `credential_id`, `status`, `detector`, `secret_preview` (masked), `locations` (`repo file:line`), `links`, `rotation_guide` (only a howtorotate.com link).
+- **Columns:** `credential_id`, `status`, `detector`, `secret_preview` (masked), `locations` (`repo file:line`; a bare name such as a bucket is followed by its source: `backups (S3) db.sql`), `links`, `rotation_guide` (only a howtorotate.com link).
 - **Several values in a cell:** separated by `|`. A `|` inside a location is `%7C`, and `%` is `%25`.
 - **Rows:** the current filters, or only the selected rows. **Every location** of each picked credential is listed.
 
@@ -86,6 +86,7 @@ One row per credential, for the teams that revoke them.
   - Rescans count once.
   - A repository given by URL is one location whatever source scanned it: an ssh and an https clone match.
   - A bare name, such as a bucket, is one location only within its source: an S3 and a GCS bucket with the same name stay apart.
+  - A Travis CI or CircleCI repository belongs to its owner: `acme/api` and `beta-corp/api` are two repositories.
 - **Credential:** one secret per detector, wherever it appears.
 - **Timestamp:** when the commit, file or log entry holding the secret was made, **not when it was scanned**.
   - The timeline, the Timestamp filter and the PDF's Period use each finding's **earliest** timestamp.

@@ -7,6 +7,7 @@ import { credentialVerification, verificationRank } from "../lib/normalize.ts";
 import { compileQuery, expressionText, fieldAliases, quotedByUser } from "../lib/query.ts";
 import {
   type BucketCounts,
+  byRisk,
   countValues,
   credentialSpread,
   hierarchyRows,
@@ -445,6 +446,7 @@ export const buildReportData = (
   const byOrg = Map.groupBy(findings, (finding) => finding.org);
   const orgGroups = orgRows.map((row) => ({
     findings: byOrg.get(row.key) ?? [],
+    key: row.key,
     label: row.detail === "" ? row.label : `${row.detail}/${row.label}`,
   }));
   const [detectors, moreDetectors] = topValues(
@@ -463,7 +465,17 @@ export const buildReportData = (
   );
   const counts = kpiCounts(findings, context.spread);
   const [orgs, moreOrgs] = top(orgRows, 10);
-  const [repositories, moreRepositories] = top(rowsOf(findings, "repository"), 10);
+  // Same-named buckets or CI repositories stay apart: each organization ranks its own rows.
+  const repositoryRows = orgGroups
+    .flatMap(({ findings: group, key, label: org }) =>
+      rowsOf(group, "repository").map((row) => ({
+        ...row,
+        detail: row.label.toLowerCase().startsWith(org.toLowerCase()) ? "" : org,
+        key: JSON.stringify([key, row.key]),
+      })),
+    )
+    .toSorted(byRisk);
+  const [repositories, moreRepositories] = top(repositoryRows, 10);
   const urgent = urgentOf(credentials, hasVerification);
   const [topRisks, moreRisks] = top(urgent, 10);
   const takeaways: Array<string> = [];

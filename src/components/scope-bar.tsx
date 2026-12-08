@@ -79,7 +79,7 @@ const ChoiceList = ({
               type="button"
             >
               <span className="option-label">
-                {choice.label || `(no ${noun})`}
+                {choice.label}
                 {choice.detail ? <small className="muted"> {choice.detail}</small> : null}
               </span>
               <span className="option-count">{formatNumber(choice.count)}</span>
@@ -96,7 +96,7 @@ export const repositoryChoices = (findings: ReadonlyArray<Finding>, org: string 
     findings.filter((finding) => org === null || finding.org === org),
     (finding) => [
       JSON.stringify([finding.org, finding.repository]),
-      finding.repository,
+      finding.repository || "(no repository)",
       org === null ? finding.orgName : "",
     ],
   );

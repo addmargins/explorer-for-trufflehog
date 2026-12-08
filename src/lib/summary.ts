@@ -75,7 +75,7 @@ const topDetectors = (findings: ReadonlyArray<Finding>) => {
     .map(([name]) => name);
 };
 
-const byRisk = (a: HierarchyRow, b: HierarchyRow) =>
+export const byRisk = (a: HierarchyRow, b: HierarchyRow) =>
   b.totals.verified - a.totals.verified ||
   b.totals.unknown - a.totals.unknown ||
   b.totals.total - a.totals.total ||
