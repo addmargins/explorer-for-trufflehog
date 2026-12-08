@@ -21,6 +21,7 @@ Drop the files on the page.
 - **Try it first:** click **Load sample data**. Uploading a scan with results removes the sample.
 - **Input:** `--json` output. Log lines are skipped.
 - **Size:** **max 512 MB per file.**
+- **Same file name twice,** such as two `results.json`: the second shows as `results.json (2)`.
 - **Nothing is saved.** Reload clears the page.
 
 ### Explore

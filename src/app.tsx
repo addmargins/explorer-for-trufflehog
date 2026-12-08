@@ -51,7 +51,7 @@ import { buildOccurrences, groupFindings } from "./lib/normalize.ts";
 import { compileQuery } from "./lib/query.ts";
 import { credentialSpread, type HierarchyLevel } from "./lib/summary.ts";
 import type { FieldFilter, Filters, Finding, ListFilterKey, Scope } from "./lib/types.ts";
-import { initialState, keyOf, reducer, unseen } from "./state.ts";
+import { distinctNames, initialState, keyOf, reducer, unseen } from "./state.ts";
 
 interface Toast {
   id: number;
@@ -195,10 +195,14 @@ export default function App() {
       files.forEach((file) => batch.add(keyOf(file)));
       setIsReading(true);
       readResultFiles(files, stopReading.current.signal)
-        .then((uploaded) => {
+        .then((read) => {
           if (batch !== reading.current) {
             return;
           }
+          const uploaded = distinctNames(
+            read,
+            latestFiles.current.map((file) => file.name),
+          );
           const real = uploaded.filter((file) => file.records.length > 0);
           const sampleRemoved = real.length > 0 && latestFiles.current.some((file) => file.sample);
           const existing = latestFiles.current.filter((file) => !sampleRemoved || !file.sample);

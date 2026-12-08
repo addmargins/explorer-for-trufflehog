@@ -12,7 +12,7 @@ import { valueCounts } from "../components/field-sidebar.tsx";
 import { capNotes } from "../components/dropdown.tsx";
 import { barListLimit, moreOf, tilesOf, topWithPicked } from "../components/overview.tsx";
 import { repositoryChoices } from "../components/scope-bar.tsx";
-import { defaultSorting, initialState, reducer } from "../state.ts";
+import { defaultSorting, distinctNames, initialState, keyOf, reducer } from "../state.ts";
 import { bounds } from "./collections.ts";
 import { csvCell, rotationGuide, toCredentialCsvExport } from "./export.ts";
 import { applyFilters, undatedByDateFilter } from "./filters.ts";
@@ -25,6 +25,7 @@ import {
   lacksVerification,
   parseRepoUrl,
   parseTimestamp,
+  prepareOccurrence,
   safeLink,
   unwrapSourceMetadata,
   verificationRank,
@@ -1588,6 +1589,30 @@ it("keeps two files with the same name and size saved at different times", () =>
     initialState,
   );
   expect(loaded.files.map((file) => file.id)).toEqual(["a", "b"]);
+});
+
+it("names a second upload of the same name apart everywhere, and still spots it again", () => {
+  const first = { ...upload(line(gitResult), "results.json"), id: "a", lastModified: 1 };
+  const other = { ...upload(line(githubResult), "results.json"), id: "b", lastModified: 2 };
+  const [renamed = other] = distinctNames([other], ["results.json"]);
+  expect(renamed.name).toBe("results.json (2)");
+  expect(keyOf(renamed)).toBe(keyOf(other));
+  expect(distinctNames([other, other], []).map((file) => file.name)).toEqual([
+    "results.json",
+    "results.json (2)",
+  ]);
+  const findings = findingsOf(first, renamed);
+  expect(
+    findings.flatMap((finding) => finding.fileResults.map((result) => result.fileName)),
+  ).toEqual(expect.arrayContaining(["results.json", "results.json (2)"]));
+  const fromWorker = {
+    ...renamed,
+    records: renamed.records.map((record) => ({
+      ...record,
+      prepared: prepareOccurrence(record, "results.json"),
+    })),
+  };
+  expect(buildOccurrences([fromWorker])[0]?.searchText).toContain("results.json (2)");
 });
 
 describe("upload report", () => {

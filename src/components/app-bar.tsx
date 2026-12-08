@@ -94,7 +94,7 @@ export const FilesMenu = ({
                       <small className="muted">
                         {verified
                           ? "Not available: verification ran for this file."
-                          : "This file's Unverified results show as Verification skipped, unless another file checked the same secret."}
+                          : "Unverified and some Unknown results show as Verification skipped."}
                       </small>
                     </span>
                   </label>
@@ -303,20 +303,15 @@ export const NotCheckedBanner = ({
   onNotChecked: (id: string, notChecked: boolean) => void;
 }) => {
   const unsure = files.filter((file) => !file.notChecked && lacksVerification(file.records));
+  const where =
+    unsure.length === 1 ? (unsure[0]?.name ?? "this file") : `${formatNumber(unsure.length)} files`;
   return unsure.length === 0 ? null : (
     <Banner
       action="Mark as run with --no-verification"
       onAction={() => unsure.forEach((file) => onNotChecked(file.id, true))}
     >
-      <strong>
-        {unsure.length === 1
-          ? `No result in ${unsure[0]?.name ?? "this file"} is Verified or has a VerificationError.`
-          : `No result in ${formatNumber(unsure.length)} files is Verified or has a VerificationError.`}
-      </strong>{" "}
-      So <em>Verified 0</em> here does not mean no live secrets. If you ran TruffleHog with{" "}
-      <code>--no-verification</code>,{" "}
-      {unsure.length === 1 ? "mark it so its" : "mark them so their"} Unverified results show as{" "}
-      <em>Verification skipped</em>.
+      <strong>No result in {where} is Verified.</strong> If TruffleHog ran with{" "}
+      <code>--no-verification</code>, that does not mean no live secrets.
     </Banner>
   );
 };

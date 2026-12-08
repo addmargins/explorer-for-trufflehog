@@ -39,7 +39,23 @@ export type Action =
   | { type: "removeFieldFilter"; index: number }
   | { type: "sortBy"; id: string; firstDesc: boolean };
 
-export const keyOf = (file: FileIdentity) => `${file.size}:${file.lastModified}:${file.name}`;
+export const keyOf = (file: FileIdentity & { pickedName?: string }) =>
+  `${file.size}:${file.lastModified}:${file.pickedName ?? file.name}`;
+
+export const distinctNames = (
+  files: ReadonlyArray<UploadedFile>,
+  taken: Iterable<string>,
+): Array<UploadedFile> => {
+  const used = new Set(taken);
+  return files.map((file) => {
+    let name = file.name;
+    for (let copy = 2; used.has(name); copy += 1) {
+      name = `${file.name} (${copy})`;
+    }
+    used.add(name);
+    return name === file.name ? file : { ...file, name, pickedName: file.name };
+  });
+};
 
 export const unseen = (taken: Set<string>) => (file: FileIdentity) => {
   const key = keyOf(file);
