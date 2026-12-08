@@ -1,7 +1,7 @@
 import type { ParserAst, TagToken } from "liqe";
 import { verificationHelp, verificationLabels, verificationOrder } from "../lib/enums.ts";
 import { bounds } from "../lib/collections.ts";
-import { dayParts, formatRange } from "../lib/dates.ts";
+import { dayParts, formatRange, minuteParts } from "../lib/dates.ts";
 import { activeFilterCount, dateRange } from "../lib/filters.ts";
 import { credentialVerification, verificationRank } from "../lib/normalize.ts";
 import { compileQuery, expressionText, fieldAliases, quotedByUser } from "../lib/query.ts";
@@ -98,15 +98,24 @@ const presetText: Record<DatePreset, string> = {
 
 export const reportDay = (time: number) => new Date(time).toLocaleDateString("en-US", dayParts);
 
-const windowText = ([from, to]: readonly [number, number]) => {
+const windowText = (
+  [from, to]: readonly [number, number],
+  parts: Intl.DateTimeFormatOptions = dayParts,
+) => {
   if (Number.isFinite(from) && Number.isFinite(to)) {
-    return formatRange("en-US", dayParts, from, to);
+    return formatRange("en-US", parts, from, to);
   }
   if (Number.isFinite(from)) {
     return `From ${reportDay(from)}`;
   }
   return Number.isFinite(to) ? `Up to ${reportDay(to)}` : "Any time";
 };
+
+const isDayStart = (time: number) => new Date(time).setHours(0, 0, 0, 0) === time;
+
+// A preset ends at the moment it was picked, so whole days would claim more than it holds.
+const filterWindowText = (window: readonly [number, number]) =>
+  windowText(window, isDayStart(window[0]) && isDayStart(window[1] + 1) ? dayParts : minuteParts);
 
 const utcOffset = (time: number) => {
   const minutes = -new Date(time).getTimezoneOffset();
@@ -203,8 +212,8 @@ export const describeFilters = (
     window === null
       ? ""
       : filters.datePreset === "custom"
-        ? windowText(window)
-        : `${presetText[filters.datePreset]} (${windowText(window)})`;
+        ? filterWindowText(window)
+        : `${presetText[filters.datePreset]} (${filterWindowText(window)})`;
   const query = filters.query.trim();
   const compiled = query === "" ? { error: "" } : compileQuery(query);
   return [
@@ -329,7 +338,7 @@ const periodOf = (
   [first, last]: [number | null, number | null],
 ) => {
   if (window !== null) {
-    return windowText(window);
+    return filterWindowText(window);
   }
   return first === null || last === null
     ? "no findings with a timestamp"
@@ -431,11 +440,18 @@ export const buildReportData = (
 ) => {
   const { findings } = input;
   const totals = totalsOf(findings);
+  const { files } = input.filters;
   const context: Context = {
     inScope: new Map(
       [...byCredential(findings)].map(([key, group]) => [
         key,
-        credentialVerification(group.map((finding) => finding.recordedVerification)),
+        credentialVerification(
+          group.flatMap((finding) =>
+            finding.occurrences
+              .filter((item) => files.length === 0 || files.includes(item.fileId))
+              .map((item) => item.verification),
+          ),
+        ),
       ]),
     ),
     spread: credentialSpread(input.allFindings),
@@ -538,11 +554,7 @@ export const buildReportData = (
       })),
       filtered: activeFilterCount(input.filters) > 0,
       covers: coversOf(input),
-      created: new Date(now).toLocaleString("en-US", {
-        ...dayParts,
-        hour: "numeric",
-        minute: "2-digit",
-      }),
+      created: new Date(now).toLocaleString("en-US", minuteParts),
       elsewhere: elsewhereText(credentials, topRisks),
       filters: describeFilters(input.filters, input.files, input.dateWindow),
       moreDetectors,

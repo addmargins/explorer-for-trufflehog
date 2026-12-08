@@ -9,7 +9,7 @@ import {
 } from "@react-pdf/renderer";
 import type { ReactElement, ReactNode } from "react";
 import { verificationLabels, verificationOrder } from "../lib/enums.ts";
-import { type BucketCounts, skippedOnlyDetail } from "../lib/summary.ts";
+import { type BucketCounts, percent, skippedOnlyDetail } from "../lib/summary.ts";
 import type { VerificationStatus } from "../lib/types.ts";
 import cjk from "./fonts/report-cjk.woff2?inline";
 import bold from "./fonts/report-sans-bold.woff2?inline";
@@ -234,9 +234,7 @@ const StackedBar = ({ totals }: { totals: ReportData["totals"] }) => {
             <Swatch color={printColors[status]} />
             <Text>
               {verificationLabels[status]} <Text style={styles.bold}>{number(totals[status])}</Text>{" "}
-              <Text style={styles.muted}>
-                ({total === 0 ? "0%" : `${Math.round((totals[status] / total) * 100)}%`})
-              </Text>
+              <Text style={styles.muted}>({percent(totals[status], total)})</Text>
             </Text>
           </View>
         ))}
@@ -303,6 +301,14 @@ const MetaItem = ({ label, children }: { label: string; children: ReactNode }) =
   </View>
 );
 
+const namesOf = (files: ReadonlyArray<{ name: string }>) => {
+  const names = files
+    .slice(0, 3)
+    .map((file) => file.name)
+    .join(", ");
+  return files.length > 3 ? `${names} and ${number(files.length - 3)} more` : names;
+};
+
 const Notices = ({ data }: { data: ReportData }) => {
   const unchecked = data.files.filter((file) => file.notChecked);
   return unchecked.length === 0 ? null : (
@@ -312,8 +318,9 @@ const Notices = ({ data }: { data: ReportData }) => {
           {unchecked.length === 1 ? "1 file is" : `${number(unchecked.length)} files are`} marked as
           run with --no-verification
         </Text>{" "}
-        ({unchecked.map((file) => file.name).join(", ")}). Their Unverified results show as
-        Verification skipped, unless another file checked the same secret.
+        ({namesOf(unchecked)}). Their Unverified results, and Unknown results from a detector
+        overlap or an encrypted private key, show as Verification skipped, unless another file
+        checked the same secret.
       </Text>
     </View>
   );
@@ -329,12 +336,21 @@ const CredentialsHeading = ({ data }: { data: ReportData }) => (
   </Text>
 );
 
+// The organization prints only when the repository does not already name it, so the summary fits.
+const RiskPlace = ({ row }: { row: ReportCredential }) => (
+  <View>
+    <Text>{row.repository || "—"}</Text>
+    {row.repository.toLowerCase().startsWith(row.org.toLowerCase()) ? null : (
+      <Text style={styles.small}>{row.org}</Text>
+    )}
+  </View>
+);
+
 const topRiskColumns: Array<Column<ReportCredential>> = [
   ["Credential", "11%", (row) => <Text style={styles.mono}>{row.id}</Text>],
-  ["TruffleHog", "14%", (row) => <CredentialStatus row={row} />],
-  ["Detector", "13%", (row) => row.detector],
-  ["Organization", "15%", (row) => row.org],
-  ["Repository / location", "24%", (row) => row.repository || "—"],
+  ["TruffleHog", "16%", (row) => <CredentialStatus row={row} />],
+  ["Detector", "14%", (row) => row.detector],
+  ["Repository / location", "36%", (row) => <RiskPlace row={row} />],
   ["Repos\n(all files)", "10%", (row) => number(row.repositories), "right"],
   ["Earliest timestamp", "13%", (row) => day(row.firstSeen), "right"],
 ];
@@ -369,13 +385,13 @@ const SummaryPage = ({ data }: { data: ReportData }) => (
 );
 
 const riskColumns = (first: string): Array<Column<ReportRow>> => [
-  [first, "26%", (row) => <Label row={row} />],
-  ["Verified findings", "9%", (row) => <Verified row={row} />, "right"],
-  ["Unknown findings", "9%", (row) => number(row.totals.unknown), "right"],
-  ["Verification skipped", "9%", (row) => number(row.totals.verification_skipped), "right"],
-  ["Unverified findings", "9%", (row) => number(row.totals.unverified), "right"],
-  ["Findings", "9%", (row) => number(row.totals.total), "right"],
-  ["Top detectors", "17%", (row) => row.detectors.join(", ")],
+  [first, "28%", (row) => <Label row={row} />],
+  ["Verified findings", "7.5%", (row) => <Verified row={row} />, "right"],
+  ["Unknown findings", "7.5%", (row) => number(row.totals.unknown), "right"],
+  ["Verification skipped", "8.5%", (row) => number(row.totals.verification_skipped), "right"],
+  ["Unverified findings", "7.5%", (row) => number(row.totals.unverified), "right"],
+  ["Findings", "7.5%", (row) => number(row.totals.total), "right"],
+  ["Top detectors", "21.5%", (row) => row.detectors.join(", ")],
   ["Latest timestamp", "12%", (row) => day(row.lastSeen), "right"],
 ];
 
