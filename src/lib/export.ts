@@ -25,10 +25,12 @@ const toCsv = (header: ReadonlyArray<string>, rows: ReadonlyArray<ReadonlyArray<
   `${excelUtf8Bom}${[header, ...rows].map((row) => row.map(csvCell).join(",")).join("\r\n")}`;
 
 // A filesystem result's repository is the file's own directory, which the path already shows.
-const place = ({ file, line, repository }: Finding) =>
-  [file.startsWith(repository) ? "" : repository, `${file}${line === null ? "" : `:${line}`}`]
-    .filter(Boolean)
-    .join(" ");
+// A bare name, such as a bucket, names a place only within its source, so the source follows it.
+const place = ({ file, line, org, repository }: Finding) => {
+  const shown = org === "(Filesystem)" && file.startsWith(repository) ? "" : repository;
+  const name = shown && org.startsWith("(") ? `${shown} ${org}` : shown;
+  return [name, `${file}${line === null ? "" : `:${line}`}`].filter(Boolean).join(" ") || org;
+};
 
 const credentialColumns: Array<[header: string, value: (group: Array<Finding>) => string]> = [
   ["credential_id", ([first]) => first?.credentialId ?? ""],

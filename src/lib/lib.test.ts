@@ -1213,6 +1213,68 @@ it("lists as many findings as a repository choice counts, per organization", () 
   }
 });
 
+it("keeps CI repositories of different owners apart and the owner out of users", () => {
+  const text = (
+    [
+      ["acme", false],
+      ["beta-corp", true],
+    ] as const
+  ).map(([owner, verified]) =>
+    line({
+      DetectorName: "NpmToken",
+      DetectorType: 40,
+      Raw: "npm_0000000000000000000000000000000000000",
+      SourceMetadata: {
+        Data: {
+          TravisCI: {
+            job_number: "1.1",
+            link: `https://app.travis-ci.com/github/${owner}/api/jobs/9`,
+            repository: "api",
+            username: owner,
+          },
+        },
+      },
+      SourceType: 32,
+      Verified: verified,
+    }),
+  );
+  const findings = findingsOf(upload(text.join("\n")));
+  expect(
+    findings.map((finding) => `${orgLabel(finding)} ${finding.repository}`).toSorted(),
+  ).toEqual(["app.travis-ci.com/acme acme/api", "app.travis-ci.com/beta-corp beta-corp/api"]);
+  expect(findings.flatMap((finding) => finding.users)).toEqual([]);
+  expect(kpiCounts(findings, credentialSpread(findings)).spreadVerified.credentials).toBe(1);
+});
+
+it("names each bucket and source in CSV locations, and the source when there is no place", () => {
+  const text = (
+    [
+      ["S3", 13, { bucket: "acme-backups", file: "acme-backups/config.json" }],
+      ["Gcs", 6, { bucket: "acme-backups", filename: "acme-backups/config.json" }],
+      ["Stdin", 40, {}],
+    ] as const
+  ).map(([source, sourceType, metadata]) =>
+    line({
+      DetectorName: "AWS",
+      DetectorType: 2,
+      Raw: "AKIAS3S3S3S3S3S3",
+      SourceMetadata: { Data: { [source]: metadata } },
+      SourceType: sourceType,
+      Verified: false,
+    }),
+  );
+  const findings = findingsOf(upload(text.join("\n")));
+  const locations = toCredentialCsvExport(findings).split("\r\n")[1]?.split(",")[4] ?? "";
+  expect(locations.split(" | ").toSorted()).toEqual([
+    "(Stdin)",
+    "acme-backups (Gcs) acme-backups/config.json",
+    "acme-backups (S3) acme-backups/config.json",
+  ]);
+  expect(repositoryChoices(findings, null).map((choice) => choice.label)).toContain(
+    "(no repository)",
+  );
+});
+
 describe("KPI tiles", () => {
   const findings = findingsOf(upload([gitResult, githubResult].map(line).join("\n")));
   const spread = credentialSpread(findings);
