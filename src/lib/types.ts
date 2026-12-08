@@ -22,6 +22,8 @@ export type UploadedFile = ParseResult & {
   lastModified: number;
   notChecked: boolean;
   sample?: true;
+  /** Name before distinctNames added "(2)", kept so keyOf still spots a re-upload. */
+  pickedName?: string;
 };
 
 export interface Occurrence {

@@ -318,9 +318,8 @@ const Notices = ({ data }: { data: ReportData }) => {
           {unchecked.length === 1 ? "1 file is" : `${number(unchecked.length)} files are`} marked as
           run with --no-verification
         </Text>{" "}
-        ({namesOf(unchecked)}). Their Unverified results, and Unknown results from a detector
-        overlap or an encrypted private key, show as Verification skipped, unless another file
-        checked the same secret.
+        ({namesOf(unchecked)}). Their Unverified and some Unknown results show as Verification
+        skipped: not checked, possibly live.
       </Text>
     </View>
   );

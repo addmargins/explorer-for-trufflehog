@@ -363,7 +363,10 @@ export const toOccurrence = (
   file: UploadedFile,
   index: number,
 ): Occurrence => {
-  const prepared = stored.prepared ?? prepareOccurrence(stored, file.name);
+  const prepared =
+    stored.prepared?.fileName === file.name
+      ? stored.prepared
+      : prepareOccurrence(stored, file.name);
   return {
     ...prepared,
     fileId: file.id,
