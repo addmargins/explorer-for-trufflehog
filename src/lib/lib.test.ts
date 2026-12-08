@@ -8,7 +8,6 @@ import {
   summarizeUploadReport,
   uploadedFindingCounts,
 } from "../hooks.ts";
-import { percent } from "../components/common.tsx";
 import { valueCounts } from "../components/field-sidebar.tsx";
 import { capNotes } from "../components/dropdown.tsx";
 import { barListLimit, moreOf, tilesOf, topWithPicked } from "../components/overview.tsx";
@@ -40,6 +39,7 @@ import {
   kpiCounts,
   maxTime,
   orgLabel,
+  percent,
   repositoriesOf,
   timelineOf,
   typicalRange,

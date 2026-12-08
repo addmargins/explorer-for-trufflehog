@@ -7,6 +7,14 @@ export const onlyVerificationSkipped = (findings: ReadonlyArray<Finding>) =>
   findings.length > 0 &&
   findings.every((finding) => finding.verification === "verification_skipped");
 
+export const percent = (part: number, total: number): string => {
+  const value = total === 0 ? 0 : (part / total) * 100;
+  if (value > 0 && value < 1) {
+    return "<1%";
+  }
+  return value > 99 && value < 100 ? ">99%" : `${Math.round(value)}%`;
+};
+
 export const totalsOf = (findings: ReadonlyArray<Finding>) => {
   const totals = {
     credentials: new Set(findings.map((finding) => finding.credentialKey)).size,

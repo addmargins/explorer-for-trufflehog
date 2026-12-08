@@ -1,12 +1,10 @@
 import type { ComponentProps, MouseEvent, ReactNode } from "react";
 import { verificationHelp, verificationLabels } from "../lib/enums.ts";
-import { dayParts, formatRange } from "../lib/dates.ts";
+import { dayParts, formatRange, minuteParts } from "../lib/dates.ts";
 import type { VerificationStatus } from "../lib/types.ts";
 
 const formatDate = (time: number | null): string =>
-  time === null
-    ? "—"
-    : new Date(time).toLocaleString(undefined, { ...dayParts, hour: "numeric", minute: "2-digit" });
+  time === null ? "—" : new Date(time).toLocaleString(undefined, minuteParts);
 
 export const formatDay = (time: number | null): string =>
   time === null ? "—" : new Date(time).toLocaleDateString(undefined, dayParts);
@@ -34,14 +32,6 @@ export const scrollBehavior = (): ScrollBehavior =>
 
 export const plural = (count: number, one: string, many = `${one}s`): string =>
   `${formatNumber(count)} ${count === 1 ? one : many}`;
-
-export const percent = (part: number, total: number): string => {
-  const value = total === 0 ? 0 : (part / total) * 100;
-  if (value > 0 && value < 1) {
-    return "<1%";
-  }
-  return value > 99 && value < 100 ? ">99%" : `${Math.round(value)}%`;
-};
 
 export const VerificationBadge = ({ status }: { status: VerificationStatus }) => (
   <span className={`badge check-${status}`} title={verificationHelp[status]}>

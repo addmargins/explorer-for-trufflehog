@@ -295,6 +295,13 @@ describe("PDF period and coverage", () => {
     expect(report.takeaways.join(" ")).not.toMatch(/days? ago/);
   });
 
+  it("prints a preset's window to the minute, since it ends when it was picked", () => {
+    const now = local("2026-12-07") + 12 * 3_600_000;
+    const window = [now - 365 * 86_400_000, now] as const;
+    const report = reportOf(sampleUpload(), { ...emptyFilters, datePreset: "365d" }, window);
+    expect(report.period).toMatch(/^Dec 7, 2025, 12:00\sPM – Dec 7, 2026, 12:00\sPM \(/);
+  });
+
   it("states the chosen window and what was left out", () => {
     const filters = {
       ...emptyFilters,
@@ -431,6 +438,19 @@ const marked = () =>
 
 describe("PDF and CSV exports agree", () => {
   it.each([
+    [
+      "a report of one rescan marks a status that only another file holds",
+      () =>
+        reportFrom(
+          [
+            uploadOf([result("acme/api", "1", true)], "old.jsonl"),
+            uploadOf([result("acme/api", "1")], "new.jsonl"),
+          ],
+          () => true,
+          { ...emptyFilters, files: ["new.jsonl"] },
+        ).topRisks.map((row) => [row.verification, row.outside]),
+      [["verified", true]],
+    ],
     [
       "a scoped PDF shows the status the CSV gives a credential",
       () => cedar().topRisks.map((row) => [row.verification, row.outside]),

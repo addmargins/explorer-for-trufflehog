@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { FieldFilter, Finding } from "../lib/types.ts";
-import { formatNumber, percent } from "./common.tsx";
+import { percent } from "../lib/summary.ts";
+import { formatNumber } from "./common.tsx";
 
 interface FieldStat {
   path: string;
