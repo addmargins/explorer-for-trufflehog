@@ -427,6 +427,8 @@ export default function App() {
               files={state.files}
               onClear={() => {
                 dispatch({ type: "clear" });
+                setOpenKey(null);
+                setTab("overview");
                 setUploadReport(null);
                 notifyUpload(null);
                 reading.current = new Set();

@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vite-plus/test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -80,5 +81,15 @@ describe("build", () => {
   it("runs TypeScript with vpx, not tsx or ts-node", () => {
     const installed = Object.keys({ ...packageJson.dependencies, ...packageJson.devDependencies });
     expect(installed.filter((name) => name === "tsx" || name === "ts-node")).toEqual([]);
+  });
+});
+
+const styles = readFileSync(new URL("index.css", import.meta.url), "utf8");
+const zIndexOf = (className: string) =>
+  Number(new RegExp(String.raw`\n\.${className} \{[^}]*z-index: (\d+)`).exec(styles)?.[1]);
+
+describe("styles", () => {
+  it("opens app bar menus above the finding drawer", () => {
+    expect(zIndexOf("appbar")).toBeGreaterThan(zIndexOf("drawer"));
   });
 });
